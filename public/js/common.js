@@ -71,7 +71,7 @@ async function bootSite() {
   if (s.favicon) { const l = document.createElement('link'); l.rel = 'icon'; l.href = asset(s.favicon); document.head.appendChild(l); }
   if (s.ogImage) { const og = document.createElement('meta'); og.setAttribute('property', 'og:image'); og.content = (s.siteUrl || location.origin) + s.ogImage; document.head.appendChild(og); }
   const md = document.querySelector('meta[name=description]');
-  if (md && (!md.content || IS_HOME)) md.content = s.seoDescription || '';
+  if (md && !document.body.dataset.geoRendered && (!md.content || IS_HOME)) md.content = s.seoDescription || '';
 
   renderTopbar(site);
   renderHeader(site);

@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const { CONTENT_SCHEMA, buildSeed } = require('./seed');
 const { makeRenderer } = require('./geo-render');
+const GEOCore = require('./admin/geo-core');
 
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = path.join(__dirname, 'data');
@@ -341,6 +342,8 @@ app.get('/api/admin/dashboard', auth, (req, res) => {
 });
 
 /* ===== 사이트 설정 / 콘텐츠 ===== */
+app.get('/api/admin/geo', auth, (req,res)=>res.json(GEOCore.report(db)));
+app.put('/api/admin/geo', auth, (req,res)=>{db.geoConfig=GEOCore.clean(req.body);save();res.json(GEOCore.report(db));});
 app.get('/api/admin/settings', auth, (req, res) => res.json(db.settings));
 app.put('/api/admin/settings', auth, (req, res) => {
   db.settings = { ...db.settings, ...(req.body || {}) };

@@ -14,7 +14,7 @@ function subNav(site, type, target) {
     if (id) {
       const { board, post, prev, next } = await api('/api/posts/' + encodeURIComponent(id));
       const nav = subNav(site, 'board', board.slug);
-      document.title = post.title + ' | ' + site.settings.siteName;
+      if (!document.body.dataset.geoRendered) document.title = post.title + ' | ' + site.settings.siteName;
       main.innerHTML = `<section class="sub-hero"><div class="wrap"><p class="crumb">HOME · ${esc(nav.parent?.label || '')} · ${esc(board.name)}</p><h1>${esc(board.name)}</h1>${board.description ? `<p>${esc(board.description)}</p>` : ''}</div></section>${nav.html}
         <div class="content-area"><div class="wrap" style="max-width:960px">
           <div class="post-hd"><h2>${post.isNotice ? '<i class="tag-n">공지</i>' : ''}${esc(post.title)}</h2><div class="meta"><span>${esc(post.author || '관리자')}</span>${board.showDate !== false ? `<span>${ymd(post.createdAt)}</span>` : ''}<span>조회 ${won(post.views)}</span></div></div>
@@ -26,7 +26,7 @@ function subNav(site, type, target) {
       const d = await api(`/api/boards/${encodeURIComponent(slug)}?page=${page}&q=${encodeURIComponent(q)}`);
       const b = d.board;
       const nav = subNav(site, 'board', b.slug);
-      document.title = b.name + ' | ' + site.settings.siteName;
+      if (!document.body.dataset.geoRendered) document.title = b.name + ' | ' + site.settings.siteName;
       const link = (p) => `board.html?b=${esc(b.slug)}&id=${p.id}`;
       const list = !d.posts.length ? `<div class="empty">${q ? '검색 결과가 없습니다.' : '등록된 글이 없습니다.'}</div>` :
         b.skin === 'gallery'

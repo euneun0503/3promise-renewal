@@ -1,4 +1,5 @@
 'use strict';
+const GEOCore = require('./admin/geo-core');
 // Public HTML from the same CMS data as the JavaScript client. No private records.
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const js = v => JSON.stringify(v).replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/&/g,'\\u0026');
@@ -57,22 +58,24 @@ function makeRenderer(db,opts={}) {
   };
   const desc=s.seoDescription||norm(basic('intro').desc).slice(0,155);
   function doc(template,d) {
+    const meta=GEOCore.override(db,d.key||'home');
+    d={...d,title:meta.title||d.title,description:meta.description||d.description};
     const url=abs(d.url), indexed=indexable&&d.indexable!==false;
     const graph={'@context':'https://schema.org','@graph':[org,{'@type':'WebSite',name,url:base||undefined},{'@type':d.article?'Article':'WebPage',name:d.title,description:d.description,url,...(d.article?{headline:d.heading}:{}),publisher:{'@id':abs('#organization')}},...(d.extra||[])]};
     const tags='<meta name="robots" content="'+(indexed?'index,follow':'noindex,follow')+'">\n'+(url?'<link rel="canonical" href="'+esc(url)+'">\n':'')+'<meta property="og:title" content="'+esc(d.title)+'">\n<meta property="og:description" content="'+esc(d.description)+'">\n'+(url?'<meta property="og:url" content="'+esc(url)+'">\n':'')+'<meta property="og:type" content="'+(d.article?'article':'website')+'">\n'+'<script type="application/ld+json">'+js(graph)+'</script>\n'+css;
     let out=template.replace(/<title>[\s\S]*?<\/title>/,()=>'<title>'+esc(d.title)+'</title>').replace(/<meta name="description" content="[^"]*">/,()=>'<meta name="description" content="'+esc(d.description)+'">').replace('</head>',()=>tags+'\n</head>').replace(/(<header\b[^>]*id="header"[^>]*>)[\s\S]*?<\/header>/,(_,a)=>a+nav+'</header>').replace(/(<footer\b[^>]*id="footer"[^>]*>)[\s\S]*?<\/footer>/,(_,a)=>a+footer+'</footer>');
     if(d.home)out=out.replace('<section class="hero" id="hero"></section>',()=>'<section class="hero" id="hero">'+wrap('<h1>'+esc(s.seoTitle||name+' 후불제상조')+'</h1>'+para(desc))+'</section>').replace('<div id="sections"></div>',()=>'<div id="sections">'+wrap(d.body)+'</div>');
     else out=out.replace('<main id="main"></main>',()=>'<main id="main">'+wrap(d.body)+'</main>');
-    if(d.attrs)out=out.replace(/<body\b[^>]*>/,m=>m.slice(0,-1)+' '+d.attrs+'>');
+    out=out.replace(/<body\b[^>]*>/,m=>m.slice(0,-1)+' data-geo-rendered="1" '+(d.attrs||'')+'>');
     return out;
   }
-  const homeData=()=>({home:true,url:home,title:s.seoTitle||name+' 후불제상조',description:desc,body:sections.map(x=>homeSections[x.key]?.()||'').join(''),extra:[
+  const homeData=()=>({key:'home',home:true,url:home,title:s.seoTitle||name+' 후불제상조',description:desc,body:sections.map(x=>homeSections[x.key]?.()||'').join(''),extra:[
     ...(shown('products')?products.map(p=>({'@type':'Service',name:p.name,description:p.summary||p.subtitle,provider:{'@id':abs('#organization')},offers:{'@type':'Offer',price:Number(p.price),priceCurrency:'KRW',url:abs(home+'#products')}})):[]),
     ...(shown('faq')&&faqs.length?[{'@type':'FAQPage',mainEntity:faqs.map(f=>({'@type':'Question',name:f.question,acceptedAnswer:{'@type':'Answer',text:f.answer}}))}]:[])
   ]});
-  const pageData=p=>({url:pageURL(p),title:p.title+' | '+name,description:norm(p.subtitle||p.content).slice(0,155),body:'<h1>'+esc(p.title)+'</h1>'+para(p.subtitle)+para(plain(p.content))+(p.hideCta?'':'<p>'+href(home+'#contact','상담 신청')+'</p>'),indexable:!['privacy','terms'].includes(p.slug)||!/교체해 주세요|입력해 주세요/.test(plain(p.content)),attrs:demo?'data-geo-page="'+esc(p.slug)+'"':''});
-  const boardData=(b,q='',page=1)=>{const all=postList(b).filter(p=>!q||(p.title||'').includes(q)||plain(p.content).includes(q));const per=Math.max(1,Number(b.perPage)||10);const items=demo?all:all.slice((page-1)*per,page*per);const url=boardURL(b);const links=demo?'':Array.from({length:Math.ceil(all.length/per)},(_,i)=>href(url+'&page='+(i+1)+(q?'&q='+encodeURIComponent(q):''),String(i+1))).join(' ');return {url,title:b.name+' | '+name,description:b.description||b.name,body:'<h1>'+esc(b.name)+'</h1>'+para(b.description)+list(items,p=>href(postURL(p,b),p.title))+'<nav>'+links+'</nav>',indexable:!q&&page===1,attrs:demo?'data-geo-board="'+esc(b.slug)+'"':''};};
-  const postData=(p,b)=>({url:postURL(p,b),title:p.title+' | '+name,heading:p.title,description:norm(p.content).slice(0,155),article:true,body:'<article><h1>'+esc(p.title)+'</h1>'+para(plain(p.content))+'</article><p>'+href(boardURL(b),'목록으로')+'</p>',attrs:demo?'data-geo-board="'+esc(b.slug)+'" data-geo-post="'+esc(p.id)+'"':''});
+  const pageData=p=>({key:'page:'+p.slug,url:pageURL(p),title:p.title+' | '+name,description:norm(p.subtitle||p.content).slice(0,155),body:'<h1>'+esc(p.title)+'</h1>'+para(p.subtitle)+para(plain(p.content))+(p.hideCta?'':'<p>'+href(home+'#contact','상담 신청')+'</p>'),indexable:!['privacy','terms'].includes(p.slug)||!/교체해 주세요|입력해 주세요/.test(plain(p.content)),attrs:demo?'data-geo-page="'+esc(p.slug)+'"':''});
+  const boardData=(b,q='',page=1)=>{const all=postList(b).filter(p=>!q||(p.title||'').includes(q)||plain(p.content).includes(q));const per=Math.max(1,Number(b.perPage)||10);const items=demo?all:all.slice((page-1)*per,page*per);const url=boardURL(b);const links=demo?'':Array.from({length:Math.ceil(all.length/per)},(_,i)=>href(url+'&page='+(i+1)+(q?'&q='+encodeURIComponent(q):''),String(i+1))).join(' ');return {key:'board:'+b.slug,url,title:b.name+' | '+name,description:b.description||b.name,body:'<h1>'+esc(b.name)+'</h1>'+para(b.description)+list(items,p=>href(postURL(p,b),p.title))+'<nav>'+links+'</nav>',indexable:!q&&page===1,attrs:demo?'data-geo-board="'+esc(b.slug)+'"':''};};
+  const postData=(p,b)=>({key:'post:'+p.id,url:postURL(p,b),title:p.title+' | '+name,heading:p.title,description:norm(p.content).slice(0,155),article:true,body:'<article><h1>'+esc(p.title)+'</h1>'+para(plain(p.content))+'</article><p>'+href(boardURL(b),'목록으로')+'</p>',attrs:demo?'data-geo-board="'+esc(b.slug)+'" data-geo-post="'+esc(p.id)+'"':''});
   const entries=()=>[homeData(),...pages.map(pageData),...boards.map(b=>boardData(b)),...posts.map(p=>postData(p,boards.find(b=>b.id===p.boardId)))];
   return {doc,homeData,pageData,boardData,postData,entries,pages,boards,posts,base,indexable,sitemap:()=> '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+(indexable?entries().filter(x=>x.indexable!==false).map(x=>'<url><loc>'+esc(abs(x.url))+'</loc></url>').join(''):'')+'</urlset>\n',robots:()=> 'User-agent: *\nAllow: /\nDisallow: /admin/\nDisallow: /api/admin/\n'+(indexable?'Sitemap: '+abs('sitemap.xml')+'\n':'')};
 }

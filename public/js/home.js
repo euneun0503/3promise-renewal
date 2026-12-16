@@ -4,7 +4,7 @@
   try { site = await bootSite(); } catch (e) { document.body.innerHTML = '<p style="padding:40px">사이트 정보를 불러오지 못했습니다.</p>'; return; }
   const c = site.content;
   const s = site.settings;
-  document.title = s.seoTitle || s.siteName;
+  if (!document.body.dataset.geoRendered) document.title = s.seoTitle || s.siteName;
 
   renderHero(site);
 
