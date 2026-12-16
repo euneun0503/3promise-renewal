@@ -25,7 +25,7 @@
       const cats = [...new Set(ps.flatMap((p) => (p.items || []).map((i) => i.category + '|' + i.name)))];
       return `<section class="sec" id="products"><div class="wrap">
       <div class="sec-head center reveal"><p class="eyebrow">${esc(c.products.eyebrow)}</p><h2 class="sec-title">${esc(c.products.title)}</h2><p class="sec-desc">${esc(c.products.desc)}</p>
-        <button class="btn btn-share" data-share>${icon('arrow')} 장례비용 공유하기</button></div>
+        <button class="btn btn-share-line" data-share>${icon('share')} 장례비용 공유하기</button></div>
       <div class="prod-grid">${ps.map((p) => `<article class="prod reveal ${p.recommended ? 'rec' : ''}">
         ${p.badge ? `<span class="badge">${esc(p.badge)}</span>` : ''}
         <span class="sub">${esc(p.subtitle)}</span><h3>${esc(p.name)}</h3><p class="sum">${esc(p.summary)}</p>
@@ -81,7 +81,7 @@
       if (!bs.length) return '';
       return `<section class="sec" id="board"><div class="wrap"><div class="latest-grid">${bs.map((b) => `<div class="latest reveal">
         <div class="latest-hd"><h3>${esc(b.name)}</h3><a href="board.html?b=${esc(b.slug)}">더보기 ${icon('arrow')}</a></div>
-        <ul>${b.latest.length ? b.latest.map((p) => `<li><a href="board.html?b=${esc(b.slug)}&id=${p.id}"><span>${p.isNotice ? '<i class="tag-n">공지</i>' : ''}${esc(p.title)}</span><time>${ymd(p.createdAt)}</time></a></li>`).join('') : '<li><a><span style="color:var(--muted)">등록된 글이 없습니다.</span></a></li>'}</ul>
+        <ul>${b.latest.length ? b.latest.map((p) => `<li><a href="board.html?b=${esc(b.slug)}&id=${p.id}"><span>${p.isNotice ? '<i class="tag-n">공지</i>' : ''}${esc(p.title)}</span><time>${b.showDate !== false ? ymd(p.createdAt) : '조회 ' + won(p.views)}</time></a></li>`).join('') : '<li><a><span style="color:var(--muted)">등록된 글이 없습니다.</span></a></li>'}</ul>
       </div>`).join('')}</div></div></section>`;
     },
 
@@ -123,7 +123,7 @@
         <div class="mb"><div class="table-wrap"><table class="tbl" style="min-width:0"><thead><tr><th>구분</th><th>항목</th><th>내용</th></tr></thead><tbody>
         ${(p.items || []).map((i) => `<tr><td class="cat">${esc(i.category)}</td><td>${esc(i.name)}</td><td>${esc(i.detail)}</td></tr>`).join('')}</tbody></table></div>
         <div class="total"><span>정찰가 (후불 정산)</span><strong>${won(p.price)}원</strong></div>
-        <div style="display:flex;gap:8px;margin-top:14px"><button class="btn btn-share" style="flex:1" data-share="${esc(p.name)}">${icon('arrow')} 비용 공유하기</button><a class="btn btn-accent" style="flex:1.4" href="#contact" data-close data-pick="${esc(p.name)}">이 상품으로 상담 신청</a></div></div>`;
+        <div class="modal-acts"><button class="btn btn-share-line" data-share="${esc(p.name)}">${icon('share')} 비용 공유하기</button><a class="btn btn-accent" href="#contact" data-close data-pick="${esc(p.name)}">이 상품으로 상담 신청</a></div></div>`;
       modal.classList.add('on');
     }
     if (e.target === modal || e.target.closest('[data-close]')) {

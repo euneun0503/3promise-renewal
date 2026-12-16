@@ -256,3 +256,10 @@ table.t { width: 100%; border-collapse: collapse; }
 .sumbox div { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
 .sumbox small { color: var(--muted); display: block; font-size: 12px; }
 .sumbox b { font-size: 18px; }
+
+.thumb-pick { display: flex; gap: 8px; flex-wrap: wrap; }
+.thumb-pick button { position: relative; width: 120px; height: 75px; border: 2px solid var(--line); border-radius: 6px; overflow: hidden; padding: 0; background: #f4f2ee; }
+.thumb-pick button img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb-pick button span { position: absolute; left: 4px; top: 4px; background: rgba(0,0,0,.6); color: #fff; font-size: 11px; padding: 0 6px; border-radius: 8px; }
+.thumb-pick button.on { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
+.thumb-pick button.busy { opacity: .5; }

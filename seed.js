@@ -225,6 +225,57 @@ function buildSeed(hash, initPw = 'admin1234') {
     },
 
 
+
+    brochure: {
+      pageSlug: 'corporate',
+      fileUrl: '/files/3promise_corporate_brochure.pptx',
+      fileName: '3일의약속_기업장례복지_소개서.pptx',
+      updatedAt: '',
+      kicker: 'CORPORATE FUNERAL WELFARE',
+      title: '기업 장례복지\n서비스 소개서',
+      subtitle: '가입비·연회비 없이 협약만으로\n임직원과 가족의 장례를 정찰가로 지원합니다',
+      company: '(주)헬스조선', brand: '3일의약속 후불제상조', footer: '3일의약속 기업 장례복지',
+      overviewTitle: '기업 장례복지란?',
+      overview: '임직원과 가족에게 장례가 생겼을 때, 회사가 미리 맺어둔 협약으로 장례 전 과정을 정찰가로 지원하는 복리후생 제도입니다. 실제 장례가 있을 때만 비용이 발생합니다.',
+      stats: [{ num: '0원', label: '가입비' }, { num: '0원', label: '연회비 · 적립금' }, { num: '2시간', label: '이내 의전팀장 출동' }, { num: '24시간', label: '365일 장례접수' }],
+      whyTitle: '왜 3일의약속인가',
+      why: [
+        { title: '후불 · 정찰제', desc: '선납 없이 장례 후 정산. 품목·인력 단가를 미리 공개해 인사·총무팀이 비용을 예측할 수 있습니다.' },
+        { title: '언론사 운영', desc: '조선미디어그룹 헬스조선이 직접 운영해 신뢰할 수 있습니다.' },
+        { title: '전국 출동', desc: '지방 사업장·지사 임직원도 지역별 협력 의전팀이 연락 후 2시간 안에 도착합니다.' },
+        { title: '법인 정산', desc: '회사 지원분은 월 단위 일괄 정산과 세금계산서 발행, 장례 지원 내역 보고서를 제공합니다.' },
+      ],
+      plansTitle: '기업 장례복지 상품 (예시)', planA: '베이직', planB: '스탠다드', planC: '프리미엄',
+      planRows: [
+        { label: '추천 대상', a: '중소기업 · 단체', b: '중견기업 (100명 이상)', c: '대기업 · 임원 · VIP' },
+        { label: '가입비 / 연회비', a: '0원 / 0원', b: '0원 / 0원', c: '0원 / 0원' },
+        { label: '지원 범위', a: '본인 · 배우자', b: '본인 · 배우자 · 양가 부모 · 자녀', c: '+ 조부모' },
+        { label: '장례 상품 할인', a: '정찰가 5%', b: '정찰가 10%', c: '정찰가 15% · 맞춤 구성' },
+        { label: '회사 명의 근조화환', a: '3단 1개', b: '3단 2개', c: '3단 3개 · 당일 배송' },
+        { label: '조문 접객용품', a: '기본 50인분', b: '기본 100인분', c: '고급 200인분' },
+        { label: '전담 매니저', a: '—', b: '지정', c: '전담 · 대표 조문 동행' },
+        { label: '정산', a: '건별', b: '월 일괄 · 세금계산서', c: '월 일괄 · 분기 리포트' },
+      ],
+      suppliesTitle: '상조용품 · 근조화환 정찰가 (예시)',
+      supplies: [
+        { item: '조문 접객용품 기본세트', comp: '50인분', price: '150,000원' }, { item: '조문 접객용품 기본세트', comp: '100인분', price: '280,000원' },
+        { item: '조문 접객용품 고급세트', comp: '100인분', price: '380,000원' }, { item: '근조화환 3단', comp: '회사명 리본 · 직배송', price: '100,000원' },
+        { item: '근조 바구니', comp: '회사명 리본', price: '80,000원' }, { item: '근조기 · 회사 안내판', comp: '대여', price: '무료 (스탠다드 이상)' },
+      ],
+      suppliesNote: '※ 예시 가격이며 실제 조건은 협약 상담에서 확정됩니다.',
+      productsTitle: '임직원 적용 장례 상품 정찰가', discountLabel: '스탠다드', discountRate: 10,
+      productsNote: '※ 장례식장 사용료·식대, 화장장·장지 비용은 시설에 직접 지불하는 비용으로 상품가에 포함되지 않습니다.',
+      stepsTitle: '이용 절차',
+      steps: [
+        { title: '협약 체결', desc: '지원 범위·할인율\n정산 방식 확정' }, { title: '임직원 안내', desc: '사내 공지문·배너\n안내 카드 제공' },
+        { title: '부고 접수', desc: '1668-0332로\n회사명과 함께 연락' }, { title: '출동 · 지원', desc: '의전팀장 출동\n화환·용품 배송' },
+        { title: '정산 · 보고', desc: '회사 지원분\n월 일괄 정산·리포트' },
+      ],
+      contactTitle: '기업 제휴 문의', email: 'yth@chosun.com', tel1Label: '제휴 상담 (평일 09~18시)', tel1: '1668-0331', tel2Label: '24시간 장례접수', tel2: '1668-0332', web: 'www.3promise.com',
+      contactNote: '회사명 · 임직원 수 · 담당자 연락처 · 희망 지원 범위를 보내주시면 맞춤 제안서를 드립니다.',
+      coverImage: '/img/site/page_corporate.jpg', suppliesImage: '/img/site/intro.jpg', closingImage: '/img/site/hero2.jpg',
+    },
+
     mainSections: [
       { key: 'promise', label: '3대 약속', visible: true },
       { key: 'intro', label: '회사소개', visible: true },
@@ -260,22 +311,22 @@ function buildSeed(hash, initPw = 'admin1234') {
     ],
 
     boards: [
-      { id: 'brd_notice', slug: 'notice', name: '공지사항', description: '3일의약속의 새로운 소식을 알려드립니다.', skin: 'list', perPage: 10, showOnMain: true, visible: true, order: 1, createdAt: t, updatedAt: t },
-      { id: 'brd_press', slug: 'press', name: '언론홍보', description: '언론에 소개된 3일의약속', skin: 'gallery', perPage: 9, showOnMain: false, visible: true, order: 2, createdAt: t, updatedAt: t },
-      { id: 'brd_guide', slug: 'guide', name: '장례 정보', description: '알아두면 도움이 되는 장례 상식', skin: 'gallery', perPage: 9, showOnMain: true, visible: true, order: 3, createdAt: t, updatedAt: t },
+      { id: 'brd_notice', slug: 'notice', name: '공지사항', description: '3일의약속의 새로운 소식을 알려드립니다.', skin: 'list', perPage: 10, showOnMain: true, showDate: true, viewStart: 0, visible: true, order: 1, createdAt: t, updatedAt: t },
+      { id: 'brd_press', slug: 'press', name: '언론홍보', description: '언론에 소개된 3일의약속', skin: 'gallery', perPage: 9, showOnMain: false, showDate: true, viewStart: 0, visible: true, order: 2, createdAt: t, updatedAt: t },
+      { id: 'brd_guide', slug: 'guide', name: '장례 정보', description: '알아두면 도움이 되는 장례 상식', skin: 'gallery', perPage: 9, showOnMain: true, showDate: false, viewStart: 689, visible: true, order: 3, createdAt: t, updatedAt: t },
     ],
 
     posts: [
       { id: 'pst_1', boardId: 'brd_notice', title: '3일의약속 홈페이지 리뉴얼 오픈 안내', content: '<p>안녕하세요, 3일의약속입니다.</p><p>정찰 가격표와 상품 구성을 더 쉽게 확인하실 수 있도록 홈페이지를 새롭게 단장했습니다.</p><ul><li>상품별 구성품 상세 공개</li><li>추가 품목 정찰가 공개</li><li>온라인 사전 상담 신청</li></ul><p>앞으로도 투명한 장례 서비스로 보답하겠습니다.</p>', thumbnail: '', author: '관리자', isNotice: true, visible: true, views: 0, createdAt: t, updatedAt: t },
-      { id: 'pst_2', boardId: 'brd_guide', title: '임종 직후 가장 먼저 해야 할 일 5가지', content: '<h3>1. 장례접수 연락</h3><p>24시간 장례접수(1668-0332)로 연락하시면 의전팀장이 출동합니다.</p><h3>2. 사망진단서 발급</h3><p>병원에서 임종하신 경우 담당 의사에게, 자택이라면 119 또는 지정 병원을 통해 발급받습니다. 최소 5~10부를 준비하세요.</p><h3>3. 장례식장 결정</h3><p>예상 조문객 수와 위치를 고려해 정합니다.</p><h3>4. 부고 알림</h3><p>가족·친지에게 장례식장과 발인 일시를 알립니다.</p><h3>5. 장지 방식 결정</h3><p>화장·매장, 봉안당·수목장 등 고인의 뜻을 확인합니다.</p>', thumbnail: '/img/site/post_guide1.jpg', author: '관리자', isNotice: false, visible: true, views: 0, createdAt: t, updatedAt: t },
-      { id: 'pst_3', boardId: 'brd_guide', title: '봉안당과 수목장, 무엇이 다를까요?', content: '<p>봉안당은 실내 시설에 유골함을 모시는 방식이고, 수목장은 나무 아래 유골을 묻는 자연장의 한 형태입니다.</p><table><tbody><tr><th>구분</th><th>봉안당</th><th>수목장</th></tr><tr><td>장소</td><td>실내 봉안시설</td><td>수목장림</td></tr><tr><td>관리</td><td>시설 관리</td><td>자연 상태</td></tr></tbody></table>', thumbnail: '/img/site/post_guide2.jpg', author: '관리자', isNotice: false, visible: true, views: 0, createdAt: t, updatedAt: t },
+      { id: 'pst_2', boardId: 'brd_guide', title: '임종 직후 가장 먼저 해야 할 일 5가지', content: '<p><img src="/img/site/post_guide1.jpg" alt="헌화하는 모습" style="width:100%"></p><h3>1. 장례접수 연락</h3><p>24시간 장례접수(1668-0332)로 연락하시면 의전팀장이 출동합니다.</p><h3>2. 사망진단서 발급</h3><p>병원에서 임종하신 경우 담당 의사에게, 자택이라면 119 또는 지정 병원을 통해 발급받습니다. 최소 5~10부를 준비하세요.</p><h3>3. 장례식장 결정</h3><p>예상 조문객 수와 위치를 고려해 정합니다.</p><h3>4. 부고 알림</h3><p>가족·친지에게 장례식장과 발인 일시를 알립니다.</p><h3>5. 장지 방식 결정</h3><p>화장·매장, 봉안당·수목장 등 고인의 뜻을 확인합니다.</p>', thumbnail: '/img/site/post_guide1.jpg', author: '관리자', isNotice: false, visible: true, views: 712, createdAt: t, updatedAt: t },
+      { id: 'pst_3', boardId: 'brd_guide', title: '봉안당과 수목장, 무엇이 다를까요?', content: '<p><img src="/img/site/post_guide2.jpg" alt="봉안당 내부" style="width:100%"></p><p>봉안당은 실내 시설에 유골함을 모시는 방식이고, 수목장은 나무 아래 유골을 묻는 자연장의 한 형태입니다.</p><table><tbody><tr><th>구분</th><th>봉안당</th><th>수목장</th></tr><tr><td>장소</td><td>실내 봉안시설</td><td>수목장림</td></tr><tr><td>관리</td><td>시설 관리</td><td>자연 상태</td></tr></tbody></table>', thumbnail: '/img/site/post_guide2.jpg', author: '관리자', isNotice: false, visible: true, views: 846, createdAt: t, updatedAt: t },
     ],
 
     pages: [
       { id: 'pg_privacy', slug: 'privacy', title: '개인정보처리방침', subtitle: '', heroImage: '', hideCta: true, content: '<p>(주)헬스조선(이하 회사)은 개인정보 보호법에 따라 이용자의 개인정보를 보호하고 이와 관련한 고충을 신속하게 처리하기 위하여 다음과 같이 개인정보처리방침을 수립·공개합니다.</p><h3>1. 수집하는 개인정보 항목</h3><p>성함, 연락처, 지역, 상담 내용</p><h3>2. 수집 및 이용 목적</h3><p>장례 상담 및 서비스 제공</p><h3>3. 보유 및 이용 기간</h3><p>상담 완료 후 1년. 관계 법령에 따라 보존할 필요가 있는 경우 해당 기간 동안 보관합니다.</p><p>※ 관리자 &gt; 페이지 관리에서 회사의 실제 방침으로 교체해 주세요.</p>', visible: true, createdAt: t, updatedAt: t },
       { id: 'pg_terms', slug: 'terms', title: '이용약관', subtitle: '', heroImage: '', hideCta: true, content: '<p>관리자 &gt; 페이지 관리에서 이용약관 내용을 입력해 주세요.</p>', visible: true, createdAt: t, updatedAt: t },
       { id: 'pg_jangji', slug: 'jangji', title: '장지 서비스', subtitle: '지역별 추천 장지와 방식 비교, 답사부터 안치까지 함께합니다', heroImage: '/img/site/page_jangji.jpg', heroStyle: 'gold', shareButton: true, content: "<h2>장지, 이렇게 고르세요</h2><table><tbody><tr><th>방식</th><th>특징</th><th>이런 분께</th></tr><tr><td>봉안당</td><td>실내 시설에 유골함을 모심. 날씨와 관계없이 참배 가능</td><td>자주 찾아뵙고 싶은 가족</td></tr><tr><td>자연장 (잔디·화초)</td><td>골분을 잔디·화초 아래 묻음. 비용이 비교적 낮고 관리 부담이 적음</td><td>간소하고 자연친화적인 장례를 원하는 분</td></tr><tr><td>수목장</td><td>골분을 나무 아래 묻음. 가족목·공동목으로 나뉨</td><td>숲에서 쉬기를 바라는 고인</td></tr></tbody></table><p>※ 자연장은 한 번 안장하면 유골을 돌려받거나 옮길 수 없는 방식이 일반적입니다. 가족과 충분히 상의해 결정하세요.</p><h2>지역별 추천 장지 (공설·국립 시설)</h2><p>이용 자격(관내 거주 등)·사용료·잔여 기수는 시설마다 다르고 수시로 바뀝니다. 상담 시 최신 정보로 다시 확인해 안내해 드립니다.</p><table><tbody><tr><th>권역</th><th>장지</th><th>운영</th><th>안장 방식</th><th>위치</th><th>참고</th></tr><tr><td>서울</td><td>서울시립 용미리 묘지 자연장지</td><td>서울시설공단</td><td>자연장 (수목형·정원형·잔디)</td><td>경기 파주시 광탄면 용미리</td><td>서울시립 봉안당은 2022년 이후 일반인 신규 봉안 중단 → 자연장 위주 상담</td></tr><tr><td>서울</td><td>서울시립승화원</td><td>서울시설공단</td><td>화장 · 유택동산(산골)</td><td>경기 고양시 덕양구 통일로 504</td><td>서울 서북권 화장</td></tr><tr><td>서울</td><td>서울추모공원</td><td>서울시설공단</td><td>화장 · 유택동산(산골)</td><td>서울 서초구 양재대로12길 74</td><td>서울 동남권 화장</td></tr><tr><td>경기 남부</td><td>용인 평온의숲</td><td>용인시</td><td>화장 · 봉안당 · 자연장 · 장례식장</td><td>경기 용인시 처인구 이동읍 어비리</td><td>장례부터 안장까지 한곳에서</td></tr><tr><td>경기 남부</td><td>수원 연화장</td><td>수원시</td><td>화장 · 봉안</td><td>경기 수원시 영통구</td><td>수원시민 우대</td></tr><tr><td>경기 서남부</td><td>함백산추모공원</td><td>화성시 등 6개 시 공동</td><td>화장</td><td>경기 화성시 매송면</td><td>화성·안양·부천·안산·광명·시흥 공동 이용</td></tr><tr><td>경기 동부</td><td>국립하늘숲추모원</td><td>산림청 (국립)</td><td>수목장 (가족목·공동목)</td><td>경기 양평군 양동면</td><td>국내 첫 국립 수목장림</td></tr><tr><td>인천</td><td>인천가족공원</td><td>인천시</td><td>화장 · 봉안당·봉안담 · 자연장(수목·잔디)</td><td>인천 부평구 평온로 61</td><td>도심형 대규모 종합 장사시설</td></tr><tr><td>세종·충청</td><td>세종 은하수공원</td><td>세종시</td><td>화장 · 봉안당 · 자연장 · 장례식장</td><td>세종 정안세종로 1527</td><td>공원형 종합 장사시설</td></tr><tr><td>충남</td><td>국립 기억의숲</td><td>산림청 (국립)</td><td>수목장</td><td>충남 보령시</td><td>제2 국립 수목장림</td></tr><tr><td>대전</td><td>대전추모공원</td><td>대전시설관리공단</td><td>봉안 · 자연장</td><td>대전 서구 상보안윗길 160</td><td>화장은 대전 정수원 이용</td></tr><tr><td>광주</td><td>광주 영락공원</td><td>광주시</td><td>매장 · 봉안당 · 자연장</td><td>광주 북구 효령동</td><td>자연장 확충 진행 중</td></tr><tr><td>울산</td><td>울산하늘공원</td><td>울산시설공단</td><td>화장 · 봉안 · 자연장</td><td>울산 울주군 삼동면 보삼길 550</td><td>울산 종합 장사시설</td></tr></tbody></table><p>부산·대구·경상·전라·강원·제주 지역과 사설 봉안당·수목장도 지역과 예산에 맞춰 비교해 안내해 드립니다.</p><h2>3일의약속 장지 서비스</h2><ul><li>장지 비교 상담 (무료)</li><li>현장 답사 동행</li><li>분양·사용 계약 및 안치 절차 대행</li><li>개장(이장)·화장 연계</li></ul><p>장지 상담: 1668-0331</p>", visible: true, createdAt: t, updatedAt: t },
-      { id: 'pg_corp', slug: 'corporate', title: '기업 장례복지', subtitle: '가입비·연회비 없이 협약만으로, 임직원과 가족의 장례를 지원합니다', heroImage: '/img/site/page_corporate.jpg', heroStyle: 'black', shareButton: true, content: "<h2>기업 장례복지란?</h2><p>임직원과 가족에게 장례가 생겼을 때, 회사가 미리 맺어둔 협약으로 <b>장례 전 과정을 정찰가로 지원</b>하는 복리후생 제도입니다. 3일의약속 기업 장례복지는 <b>가입비·연회비·적립금이 없습니다.</b> 협약만 체결하면 바로 적용되고, 실제 장례가 있을 때만 비용이 발생합니다.</p><h2>왜 3일의약속인가</h2><table><tbody><tr><th>후불·정찰제</th><td>선납 없이 장례 후 정산. 모든 품목과 인력 단가를 미리 공개해 인사·총무팀이 비용을 예측할 수 있습니다.</td></tr><tr><th>언론사 운영</th><td>조선미디어그룹 헬스조선이 직접 운영해 신뢰할 수 있습니다.</td></tr><tr><th>전국 출동</th><td>지방 사업장·지사 임직원도 지역별 협력 의전팀이 연락 후 2시간 안에 도착합니다.</td></tr><tr><th>법인 정산</th><td>회사 지원분은 월 단위 일괄 정산과 세금계산서 발행, 장례 지원 내역 보고서를 제공합니다.</td></tr></tbody></table><h2>기업 장례복지 상품 (예시)</h2><p>회사 규모와 복지 정책에 맞춰 조정할 수 있는 예시 구성입니다. 실제 조건은 협약 상담에서 정합니다.</p><table><tbody><tr><th>구분</th><th>베이직</th><th>스탠다드</th><th>프리미엄</th></tr><tr><td>추천 대상</td><td>중소기업 · 단체</td><td>중견기업 (임직원 100명 이상)</td><td>대기업 · 임원 · VIP</td></tr><tr><td>가입비 / 연회비</td><td>0원 / 0원</td><td>0원 / 0원</td><td>0원 / 0원</td></tr><tr><td>지원 범위</td><td>임직원 본인·배우자</td><td>본인·배우자·양가 부모·자녀</td><td>본인·배우자·양가 부모·자녀·조부모</td></tr><tr><td>장례 상품 할인</td><td>정찰가 5% 할인</td><td>정찰가 10% 할인</td><td>정찰가 15% 할인 · 맞춤 구성</td></tr><tr><td>회사 명의 근조화환</td><td>3단 1개</td><td>3단 2개</td><td>3단 3개 · 전국 당일 배송</td></tr><tr><td>조문 접객용품</td><td>기본세트 50인분</td><td>기본세트 100인분</td><td>고급세트 200인분</td></tr><tr><td>근조기 · 회사 안내판</td><td>—</td><td>제공</td><td>제공</td></tr><tr><td>전담 매니저</td><td>—</td><td>지정</td><td>전담 · 회사 대표 조문 동행 안내</td></tr><tr><td>정산 방식</td><td>건별 정산</td><td>월 일괄 정산 · 세금계산서</td><td>월 일괄 정산 · 분기 리포트</td></tr><tr><td>회사장 · 사회장</td><td>—</td><td>—</td><td>별도 견적</td></tr></tbody></table><h2>기업 상조용품 · 근조화환 정찰가 (예시)</h2><table><tbody><tr><th>품목</th><th>구성</th><th>정찰가</th></tr><tr><td>조문 접객용품 기본세트</td><td>일회용 식기·컵·수저·테이블보 (50인분)</td><td>150,000원</td></tr><tr><td>조문 접객용품 기본세트</td><td>100인분</td><td>280,000원</td></tr><tr><td>조문 접객용품 고급세트</td><td>고급 식기·물티슈·위생용품 포함 (100인분)</td><td>380,000원</td></tr><tr><td>근조화환 3단</td><td>회사명 리본 · 장례식장 직배송</td><td>100,000원</td></tr><tr><td>근조 바구니</td><td>회사명 리본</td><td>80,000원</td></tr><tr><td>근조기 · 회사 안내판</td><td>대여</td><td>무료 (스탠다드 이상)</td></tr></tbody></table><h2>이용 절차</h2><ol><li><b>협약 체결</b> — 지원 범위·할인율·정산 방식 확정 (가입비 없음)</li><li><b>임직원 안내</b> — 사내 공지문·인트라넷 배너·안내 카드 제공</li><li><b>부고 접수</b> — 임직원이 24시간 장례접수(1668-0332)로 회사명과 함께 연락</li><li><b>출동·지원</b> — 의전팀장 출동, 근조화환·접객용품·근조기 배송</li><li><b>정산·보고</b> — 유가족 부담분은 장례 후 정산, 회사 지원분은 월 일괄 정산</li></ol><h2>기업 제휴 문의</h2><table><tbody><tr><th>담당 이메일</th><td><a href=\"mailto:yth@chosun.com?subject=%5B%EA%B8%B0%EC%97%85%20%EC%A0%9C%ED%9C%B4%20%EB%AC%B8%EC%9D%98%5D\">yth@chosun.com</a></td></tr><tr><th>전화</th><td>1668-0331 (평일 09:00~18:00)</td></tr><tr><th>보내주실 내용</th><td>회사명 · 임직원 수 · 담당자 연락처 · 희망 지원 범위</td></tr></tbody></table><blockquote>※ 위 상품·가격은 예시이며, 실제 조건은 기업 협약 상담을 통해 확정됩니다.</blockquote>", visible: true, createdAt: t, updatedAt: t },
+      { id: 'pg_corp', slug: 'corporate', title: '기업 장례복지', subtitle: '가입비·연회비 없이 협약만으로, 임직원과 가족의 장례를 지원합니다', heroImage: '/img/site/page_corporate.jpg', heroStyle: 'black', shareButton: true, downloadUrl: '/files/3promise_corporate_brochure.pptx', downloadName: '3일의약속_기업장례복지_소개서.pptx', downloadLabel: '소개서 다운받기', content: "<h2>기업 장례복지란?</h2><p>임직원과 가족에게 장례가 생겼을 때, 회사가 미리 맺어둔 협약으로 <b>장례 전 과정을 정찰가로 지원</b>하는 복리후생 제도입니다. 3일의약속 기업 장례복지는 <b>가입비·연회비·적립금이 없습니다.</b> 협약만 체결하면 바로 적용되고, 실제 장례가 있을 때만 비용이 발생합니다.</p><h2>왜 3일의약속인가</h2><table><tbody><tr><th>후불·정찰제</th><td>선납 없이 장례 후 정산. 모든 품목과 인력 단가를 미리 공개해 인사·총무팀이 비용을 예측할 수 있습니다.</td></tr><tr><th>언론사 운영</th><td>조선미디어그룹 헬스조선이 직접 운영해 신뢰할 수 있습니다.</td></tr><tr><th>전국 출동</th><td>지방 사업장·지사 임직원도 지역별 협력 의전팀이 연락 후 2시간 안에 도착합니다.</td></tr><tr><th>법인 정산</th><td>회사 지원분은 월 단위 일괄 정산과 세금계산서 발행, 장례 지원 내역 보고서를 제공합니다.</td></tr></tbody></table><h2>기업 장례복지 상품 (예시)</h2><p>회사 규모와 복지 정책에 맞춰 조정할 수 있는 예시 구성입니다. 실제 조건은 협약 상담에서 정합니다.</p><table><tbody><tr><th>구분</th><th>베이직</th><th>스탠다드</th><th>프리미엄</th></tr><tr><td>추천 대상</td><td>중소기업 · 단체</td><td>중견기업 (임직원 100명 이상)</td><td>대기업 · 임원 · VIP</td></tr><tr><td>가입비 / 연회비</td><td>0원 / 0원</td><td>0원 / 0원</td><td>0원 / 0원</td></tr><tr><td>지원 범위</td><td>임직원 본인·배우자</td><td>본인·배우자·양가 부모·자녀</td><td>본인·배우자·양가 부모·자녀·조부모</td></tr><tr><td>장례 상품 할인</td><td>정찰가 5% 할인</td><td>정찰가 10% 할인</td><td>정찰가 15% 할인 · 맞춤 구성</td></tr><tr><td>회사 명의 근조화환</td><td>3단 1개</td><td>3단 2개</td><td>3단 3개 · 전국 당일 배송</td></tr><tr><td>조문 접객용품</td><td>기본세트 50인분</td><td>기본세트 100인분</td><td>고급세트 200인분</td></tr><tr><td>근조기 · 회사 안내판</td><td>—</td><td>제공</td><td>제공</td></tr><tr><td>전담 매니저</td><td>—</td><td>지정</td><td>전담 · 회사 대표 조문 동행 안내</td></tr><tr><td>정산 방식</td><td>건별 정산</td><td>월 일괄 정산 · 세금계산서</td><td>월 일괄 정산 · 분기 리포트</td></tr><tr><td>회사장 · 사회장</td><td>—</td><td>—</td><td>별도 견적</td></tr></tbody></table><h2>기업 상조용품 · 근조화환 정찰가 (예시)</h2><table><tbody><tr><th>품목</th><th>구성</th><th>정찰가</th></tr><tr><td>조문 접객용품 기본세트</td><td>일회용 식기·컵·수저·테이블보 (50인분)</td><td>150,000원</td></tr><tr><td>조문 접객용품 기본세트</td><td>100인분</td><td>280,000원</td></tr><tr><td>조문 접객용품 고급세트</td><td>고급 식기·물티슈·위생용품 포함 (100인분)</td><td>380,000원</td></tr><tr><td>근조화환 3단</td><td>회사명 리본 · 장례식장 직배송</td><td>100,000원</td></tr><tr><td>근조 바구니</td><td>회사명 리본</td><td>80,000원</td></tr><tr><td>근조기 · 회사 안내판</td><td>대여</td><td>무료 (스탠다드 이상)</td></tr></tbody></table><h2>이용 절차</h2><ol><li><b>협약 체결</b> — 지원 범위·할인율·정산 방식 확정 (가입비 없음)</li><li><b>임직원 안내</b> — 사내 공지문·인트라넷 배너·안내 카드 제공</li><li><b>부고 접수</b> — 임직원이 24시간 장례접수(1668-0332)로 회사명과 함께 연락</li><li><b>출동·지원</b> — 의전팀장 출동, 근조화환·접객용품·근조기 배송</li><li><b>정산·보고</b> — 유가족 부담분은 장례 후 정산, 회사 지원분은 월 일괄 정산</li></ol><h2>서비스 소개서</h2><p>기업 장례복지 상품·정찰가·이용 절차를 정리한 소개서입니다. 사내 검토용으로 내려받아 활용하세요.</p><p><a class=\"dl-link\" data-brochure href=\"files/3promise_corporate_brochure.pptx\" download=\"3일의약속_기업장례복지_소개서.pptx\">⬇ 소개서 다운받기 (PPT)</a></p><h2>기업 제휴 문의</h2><table><tbody><tr><th>담당 이메일</th><td><a href=\"mailto:yth@chosun.com?subject=%5B%EA%B8%B0%EC%97%85%20%EC%A0%9C%ED%9C%B4%20%EB%AC%B8%EC%9D%98%5D\">yth@chosun.com</a></td></tr><tr><th>전화</th><td>1668-0331 (평일 09:00~18:00)</td></tr><tr><th>보내주실 내용</th><td>회사명 · 임직원 수 · 담당자 연락처 · 희망 지원 범위</td></tr></tbody></table><blockquote>※ 위 상품·가격은 예시이며, 실제 조건은 기업 협약 상담을 통해 확정됩니다.</blockquote>", visible: true, createdAt: t, updatedAt: t },
     ],
 
     banners: [

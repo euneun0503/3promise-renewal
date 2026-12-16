@@ -38,6 +38,17 @@ async function optimizeImage(file, max = 1920, quality = 0.82) {
   const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
   return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.' + ext, { type: blob.type });
 }
+/* 본문 이미지 → 1200×750 썸네일 생성·업로드 */
+async function makeThumb(url, W = 1200, H = 750) {
+  const img = await new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = rej; i.src = asset(url); });
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const r = Math.max(W / img.naturalWidth, H / img.naturalHeight); const w = img.naturalWidth * r, hh = img.naturalHeight * r;
+  const ctx = c.getContext('2d'); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(img, (W - w) / 2, (H - hh) / 2, w, hh);
+  let blob = await new Promise((res) => c.toBlob(res, 'image/webp', 0.82));
+  if (!blob || blob.type !== 'image/webp') blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.85));
+  const fd = new FormData(); fd.append('file', new File([blob], 'thumb.' + (blob.type === 'image/webp' ? 'webp' : 'jpg'), { type: blob.type }));
+  return (await api('/api/admin/upload', { method: 'POST', body: fd })).url;
+}
 async function uploadFile(file) {
   const before = file.size;
   try { file = await optimizeImage(file); } catch {}
@@ -149,11 +160,20 @@ function buildForm(fields, data = {}, ctx = {}) {
           };
           im.src = asset(inp.value);
         };
-        inp.value = v; show(); inp.onchange = show;
+        inp.value = v; show(); inp.onchange = show; inp.oninput = show;
         $$('button', inner)[0].onclick = () => $('input[type=file]', inner).click();
         $$('button', inner)[1].onclick = () => { inp.value = ''; show(); };
         $('input[type=file]', inner).onchange = async (e) => { try { inp.value = await uploadFile(e.target.files[0]); show(); toast('업로드 완료'); } catch (er) { toast(er.message, 1); } };
         getters[f.key] = () => inp.value; break;
+      }
+      case 'file': {
+        inner = h(`<div class="row"><input class="inp" placeholder="파일 주소"><button type="button" class="btn">파일 올리기</button><a class="btn btn-sm" target="_blank">열기</a><input type="file" hidden accept=".pdf,.ppt,.pptx,.doc,.docx,.xls,.xlsx,.hwp,.hwpx,.zip"></div>`);
+        const inp = $('.inp', inner), op = $('a', inner);
+        const sync = () => { op.href = asset(inp.value); op.style.display = inp.value ? '' : 'none'; };
+        inp.value = v; sync(); inp.oninput = sync;
+        $('button', inner).onclick = () => $('input[type=file]', inner).click();
+        $('input[type=file]', inner).onchange = async (e) => { const fd = new FormData(); fd.append('file', e.target.files[0]); try { inp.value = (await api('/api/admin/upload-file', { method: 'POST', body: fd })).url; sync(); toast('파일을 올렸습니다'); } catch (er) { toast(er.message, 1); } };
+        getters[f.key] = () => inp.value.trim(); break;
       }
       case 'icon': {
         inner = h(`<div class="icon-pick">${FRONT_ICONS.map((n) => `<button type="button" data-i="${n}" title="${n}">${frontIcon(n)}</button>`).join('')}</div>`);
@@ -453,6 +473,7 @@ const R = {
       { key: 'description', label: '설명 (게시판 상단 문구)', type: 'text', full: true },
       { key: 'skin', label: '형태', type: 'select', options: [['list', '목록형 (공지·일반 게시판)'], ['gallery', '갤러리형 (썸네일 카드)']] }, { key: 'perPage', label: '페이지당 글 수', type: 'number' },
       { key: 'order', label: '순서', type: 'number' }, { key: 'showOnMain', label: '메인 최신글', type: 'switch', text: '메인 "최신 게시글"에 표시' },
+      { key: 'showDate', label: '작성일 표시', type: 'switch', text: '목록·본문에 날짜 표시', default: true }, { key: 'viewStart', label: '새 글 시작 조회수', type: 'number', hint: '예: 689 → 새 글의 조회수가 689~1,088 사이에서 시작 (0이면 0부터)' },
       { key: 'visible', label: '노출', type: 'switch', text: '게시판 공개' },
       ...(d.id ? [] : [{ key: 'addToMenu', label: '메뉴에 바로 추가', type: 'select', options: () => [['', '추가 안 함'], ['__top', '대메뉴로 추가'], ...(CACHE.menus || []).filter((m) => !m.parentId).map((m) => [m.id, `'${m.label}' 아래 서브메뉴로`])] }]),
     ],
@@ -478,10 +499,35 @@ const R = {
       { key: 'author', label: '작성자', type: 'text' },
       { key: 'title', label: '제목', type: 'text', required: true, full: true },
       { key: 'content', label: '내용', type: 'editor', copy: true },
-      { key: 'thumbnail', label: '대표 이미지 (갤러리형 썸네일)', type: 'image', size: '1200×750', note: '16:10', hint: '비우면 본문 첫 이미지를 사용합니다.' },
+      { key: 'thumbnail', label: '대표 이미지 (썸네일)', type: 'image', size: '1200×750', note: '16:10', hint: '아래에서 본문 이미지를 고르면 자동으로 1200×750 썸네일을 만들어 넣습니다. 비워두면 저장할 때 본문 첫 이미지로 자동 생성합니다.' },
       { key: 'isNotice', label: '공지로 고정', type: 'switch', text: '목록 맨 위에 고정' }, { key: 'visible', label: '노출', type: 'switch', text: '공개' },
     ],
     copyTransform: (r) => ({ ...r, title: r.title + ' (복사본)', visible: false, views: 0, isNotice: false }),
+    onFormReady: (form, data, d) => {
+      const box = h('<div class="full fld"><label>본문 이미지에서 대표 이미지 고르기</label><div class="thumb-pick"></div></div>');
+      $('[data-key=thumbnail]', form.el).after(box);
+      const pick = $('.thumb-pick', box);
+      const cur = () => $('[data-key=thumbnail] .inp', form.el);
+      const draw = () => {
+        const srcs = [...new Set([...form.get().content.matchAll(/<img[^>]+src=["']([^"']+)["']/gi)].map((m) => m[1]))];
+        pick.innerHTML = srcs.length ? srcs.map((u, i) => `<button type="button" data-u="${esc(u)}" title="대표 이미지로 사용"><img src="${esc(asset(u))}"><span>${i + 1}</span></button>`).join('') : '<p class="hint" style="margin:0">본문에 이미지가 없습니다. 에디터에서 이미지를 넣으면 여기에 나타납니다.</p>';
+      };
+      pick.onclick = async (e) => {
+        const b = e.target.closest('[data-u]'); if (!b) return;
+        b.classList.add('busy');
+        try { cur().value = await makeThumb(b.dataset.u); cur().dispatchEvent(new Event('input')); toast('대표 이미지를 만들었습니다 (1200×750)'); }
+        catch { cur().value = b.dataset.u; cur().dispatchEvent(new Event('input')); }
+        $$('button', pick).forEach((x) => x.classList.toggle('on', x === b)); b.classList.remove('busy');
+      };
+      $('[data-key=content] .ed-area', form.el)?.addEventListener('input', draw);
+      $('[data-key=content] .ed', form.el)?.addEventListener('click', () => setTimeout(draw, 300));
+      setInterval(() => box.isConnected && draw.lastHTML !== form.get().content && (draw.lastHTML = form.get().content, draw()), 1500);
+      draw();
+    },
+    beforeSave: async (b) => {
+      if (!b.thumbnail) { const m = String(b.content || '').match(/<img[^>]+src=["']([^"']+)["']/i); if (m) { try { b.thumbnail = await makeThumb(m[1]); } catch { b.thumbnail = m[1]; } } }
+      return b;
+    },
     rowActions: [{ key: 'view', label: '보기', fn: (r) => { const b = CACHE.boards.find((x) => x.id === r.boardId); open(`${window.BASE || ''}/board.html?b=${b?.slug}&id=${r.id}`); } }],
   },
   pages: {
@@ -494,7 +540,10 @@ const R = {
     fields: [
       { key: 'title', label: '페이지 제목', type: 'text', required: true }, { key: 'slug', label: '페이지 주소 (영문)', type: 'text', required: true, hint: 'page.html?p=영문주소' },
       { key: 'subtitle', label: '부제목 (공유 시 설명으로도 쓰임)', type: 'text', full: true }, { key: 'heroImage', label: '상단 배경 이미지', type: 'image', size: '1920×500', note: '왼쪽은 배경색으로 덮이고 오른쪽에 사진이 보임' },
-      { key: 'heroStyle', label: '상단 배경 스타일', type: 'select', options: [['black', '검정 배경 + 흰 글씨'], ['gold', '골드 배경 + 흰 글씨']] },
+      { key: 'heroStyle', label: '상단 배경 스타일', type: 'select', options: [['black', '블랙 + 흰 글씨'], ['beige', '베이지 + 검정 글씨'], ['gold', '골드 + 흰 글씨']] },
+      { key: 'ctaStyle', label: '하단 상담 배너 스타일', type: 'select', options: [['black', '블랙 + 골드 포인트'], ['gold', '골드 + 블랙 버튼'], ['beige', '베이지 + 골드 라인']] },
+      { key: 'downloadUrl', label: '다운로드 파일 (소개서 등)', type: 'file', hint: 'PPT·PDF·한글·워드·엑셀 파일 (20MB 이하). 넣으면 상단에 다운로드 버튼이 생깁니다.' },
+      { key: 'downloadLabel', label: '다운로드 버튼 문구', type: 'text', placeholder: '소개서 다운받기' }, { key: 'downloadName', label: '내려받을 파일 이름', type: 'text', placeholder: '3일의약속_소개서.pptx' },
       { key: 'shareButton', label: '나에게 공유하기 버튼', type: 'switch', text: '카카오톡 나에게 보내기·SNS 공유 버튼 표시', default: true },
       { key: 'content', label: '내용', type: 'editor', copy: true },
       { key: 'hideCta', label: '하단 상담 배너 숨기기', type: 'switch' }, { key: 'visible', label: '노출', type: 'switch', text: '공개' },
@@ -549,7 +598,7 @@ const R = {
 const NAV = [
   ['', [['dashboard', '대시보드', 'dash']]],
   ['고객관리', [['inquiries', '상담신청', 'inq'], ['customers', '고객 DB', 'users'], ['funerals', '장례 진행', 'flower'], ['settlement', '정산·매출', 'won'], ['staff', '의전팀장', 'staff'], ['retention', '보관기간·파기', 'lock']]],
-  ['사이트 관리', [['settings', '기본정보·SEO', 'set'], ['menus', '메뉴 관리', 'menu'], ['sections', '메인 섹션 노출', 'layout'], ['content', '화면 콘텐츠', 'text'], ['pages', '페이지 관리', 'page']]],
+  ['사이트 관리', [['settings', '기본정보·SEO', 'set'], ['menus', '메뉴 관리', 'menu'], ['sections', '메인 섹션 노출', 'layout'], ['content', '화면 콘텐츠', 'text'], ['pages', '페이지 관리', 'page'], ['brochure', '소개서(PPT) 관리', 'doc']]],
   ['배너·팝업', [['banners', '배너 관리', 'banner'], ['popups', '팝업 관리', 'pop']]],
   ['상품', [['products', '상품 관리', 'box'], ['extras', '추가품목 정찰가', 'tag']]],
   ['게시판', [['boards', '게시판 관리', 'board'], ['posts', '게시글 관리', 'doc'], ['reviews', '이용후기', 'star'], ['faqs', '자주 묻는 질문', 'faq']]],
@@ -573,7 +622,7 @@ function showLogin() {
 }
 
 async function boot() {
-  try { ME = await api('/api/admin/me'); } catch { showLogin(); return; }
+  try { const ss = await api('/api/admin/session'); if (!ss.loggedIn) { showLogin(); return; } ME = ss.admin; } catch { showLogin(); return; }
   document.body.innerHTML = `<div class="app"><aside class="side"><div class="brand"><b>3일의약속</b><small>ADMIN</small></div>
     ${NAV.map(([g, items]) => `<div class="grp">${g ? `<span>${g}</span>` : ''}${items.map(([k, t, i]) => `<a href="#/${k}" data-k="${k}">${icon(i)} ${t}${k === 'inquiries' ? '<b class="cnt" hidden></b>' : ''}</a>`).join('')}</div>`).join('')}
     <div class="grp"><a href="${(window.BASE || '') + '/index.html'}" target="_blank">${icon('ext')} 홈페이지 보기</a><a href="#" id="logout">${icon('out')} 로그아웃</a></div></aside>
@@ -1010,6 +1059,78 @@ SCREENS.settlement = async (root) => {
       <div class="card" style="margin-top:14px"><div class="card-h"><h3>의전팀 지급 현황 (대상별)</h3></div><div class="card-b stat-rows">${Object.entries(byPayee).map(([k, v]) => `<div><span>${esc(k)}</span><b>${won(v.amt)}원 ${v.amt > v.paid ? `<span class="pill warn">미지급 ${won(v.amt - v.paid)}</span>` : '<span class="pill ok">완료</span>'}</b></div>`).join('') || '<p class="hint">없음</p>'}</div></div></div></div>`;
   };
   $('#m').value = cur; $('#m').onchange = draw; draw();
+};
+
+/* 소개서(PPT) 관리 */
+SCREENS.brochure = async (root) => {
+  const [b, products] = await Promise.all([api('/api/admin/brochure'), api('/api/admin/products')]);
+  const live = products.filter((p) => p.visible).sort((a, c) => (a.order || 0) - (c.order || 0));
+  const F = [
+    { type: 'section', label: '연결 · 파일' },
+    { key: 'pageSlug', label: '다운로드 버튼을 붙일 페이지', type: 'select', options: CACHE.pages.map((p) => [p.slug, p.title]) },
+    { key: 'fileName', label: '내려받을 파일 이름', type: 'text' },
+    { type: 'section', label: '① 표지' },
+    { key: 'kicker', label: '영문 소제목', type: 'text' }, { key: 'brand', label: '브랜드 표기', type: 'text' },
+    { key: 'title', label: '제목 (줄바꿈 가능)', type: 'textarea', rows: 2 }, { key: 'subtitle', label: '부제목', type: 'textarea', rows: 2 },
+    { key: 'company', label: '회사명', type: 'text' }, { key: 'footer', label: '하단 표기 (모든 장)', type: 'text' },
+    { key: 'coverImage', label: '표지 사진', type: 'image', size: '1280×1280', note: '오른쪽 절반에 들어감', free: true },
+    { type: 'section', label: '② 개요' },
+    { key: 'overviewTitle', label: '제목', type: 'text' }, { key: 'overview', label: '설명', type: 'textarea', rows: 3 },
+    { key: 'stats', label: '수치 카드 (4개)', type: 'lines', columns: [{ key: 'num', label: '수치', width: '140px' }, { key: 'label', label: '설명' }] },
+    { type: 'section', label: '③ 강점' },
+    { key: 'whyTitle', label: '제목', type: 'text' },
+    { key: 'why', label: '강점 (4개)', type: 'lines', columns: [{ key: 'title', label: '제목', width: '160px' }, { key: 'desc', label: '설명' }] },
+    { type: 'section', label: '④ 상품 비교표' },
+    { key: 'plansTitle', label: '제목', type: 'text' }, { key: 'planA', label: '상품 1 이름', type: 'text' }, { key: 'planB', label: '상품 2 이름 (강조)', type: 'text' }, { key: 'planC', label: '상품 3 이름', type: 'text' },
+    { key: 'planRows', label: '비교 항목 (최대 9줄)', type: 'lines', columns: [{ key: 'label', label: '항목', width: '150px' }, { key: 'a', label: '상품 1' }, { key: 'b', label: '상품 2' }, { key: 'c', label: '상품 3' }] },
+    { type: 'section', label: '⑤ 상조용품 정찰가' },
+    { key: 'suppliesTitle', label: '제목', type: 'text' }, { key: 'suppliesNote', label: '하단 안내', type: 'text' },
+    { key: 'supplies', label: '품목 (최대 7줄)', type: 'lines', columns: [{ key: 'item', label: '품목' }, { key: 'comp', label: '구성' }, { key: 'price', label: '정찰가', width: '160px' }] },
+    { key: 'suppliesImage', label: '오른쪽 사진', type: 'image', size: '600×730', free: true },
+    { type: 'section', label: '⑥ 임직원 적용 장례 상품 — 상품 관리의 가격이 자동으로 들어갑니다' },
+    { key: 'productsTitle', label: '제목', type: 'text' }, { key: 'discountLabel', label: '할인 표기 (예: 스탠다드)', type: 'text' },
+    { key: 'discountRate', label: '할인율 (%) — 0이면 표시 안 함', type: 'number' }, { key: 'productsNote', label: '하단 안내', type: 'text', full: true },
+    { type: 'section', label: '⑦ 이용 절차' },
+    { key: 'stepsTitle', label: '제목', type: 'text' },
+    { key: 'steps', label: '단계 (최대 5개)', type: 'lines', columns: [{ key: 'title', label: '단계', width: '160px' }, { key: 'desc', label: '설명 (\\n 대신 줄바꿈은 "/" 사용 가능)' }] },
+    { type: 'section', label: '⑧ 문의' },
+    { key: 'contactTitle', label: '제목', type: 'text' }, { key: 'email', label: '담당 이메일', type: 'text' },
+    { key: 'tel1Label', label: '전화 1 설명', type: 'text' }, { key: 'tel1', label: '전화 1', type: 'text' },
+    { key: 'tel2Label', label: '전화 2 설명', type: 'text' }, { key: 'tel2', label: '전화 2', type: 'text' },
+    { key: 'web', label: '홈페이지', type: 'text' }, { key: 'contactNote', label: '하단 안내', type: 'text' },
+    { key: 'closingImage', label: '마지막 장 사진', type: 'image', size: '1280×1440', free: true },
+  ];
+  const form = buildForm(F, b);
+  const fixLines = (v) => ({ ...v, steps: (v.steps || []).map((x) => ({ ...x, desc: String(x.desc || '').replace(/\s*\/\s*/g, '\n') })) });
+  root.innerHTML = '';
+  const top = h(`<div class="card" style="margin-bottom:14px"><div class="card-b" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+    <div style="flex:1;min-width:260px"><b>현재 다운로드 파일</b><div class="hint" style="margin-top:4px">${b.fileUrl ? `<a href="${esc(asset(b.fileUrl))}" download="${esc(b.fileName || '')}" style="color:var(--accent)">${esc(b.fileName || b.fileUrl)}</a>` : '없음'}${b.updatedAt ? ' · 마지막 반영 ' + dt(b.updatedAt) : ''}</div>
+    <p class="hint">내용을 고친 뒤 <b>저장하고 PPT 만들기</b>를 누르면 새 PPT가 만들어지고, 홈페이지의 '소개서 다운받기' 버튼에 바로 반영됩니다. 6번째 장의 상품명·가격은 <a href="#/products" style="color:var(--accent)">상품 관리</a>에서 자동으로 가져옵니다.</p></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" id="bPrev">PPT 미리 받기</button><button class="btn" id="bUp">직접 만든 PPT 올리기</button><button class="btn" id="bSave">저장만</button><button class="btn btn-a" id="bGen">저장하고 PPT 만들기</button><input type="file" id="bFile" accept=".pptx,.ppt,.pdf" hidden></div></div></div>`);
+  root.appendChild(top);
+  const card = h('<div class="card"><div class="card-b"></div></div>'); $('.card-b', card).appendChild(form.el); root.appendChild(card);
+  const make = async () => { if (!window.buildBrochure) throw new Error('PPT 생성 모듈을 불러오지 못했습니다.'); return window.buildBrochure(fixLines(form.get()), live); };
+  const busy = (bt, on, txt) => { bt.disabled = on; if (txt) bt.textContent = txt; };
+  $('#bPrev', top).onclick = async (e) => { const bt = e.target; busy(bt, true, '만드는 중…'); try { const blob = await make(); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = form.get().fileName || 'brochure.pptx'; a.click(); } catch (er) { toast(er.message, 1); } busy(bt, false, 'PPT 미리 받기'); };
+  $('#bSave', top).onclick = async () => { await api('/api/admin/brochure', { method: 'PUT', body: fixLines(form.get()) }); toast('저장했습니다 (다운로드 파일은 그대로)'); };
+  $('#bGen', top).onclick = async (e) => {
+    const bt = e.target; busy(bt, true, 'PPT 만드는 중…');
+    try {
+      const v = fixLines(form.get());
+      const blob = await make();
+      const fd = new FormData(); fd.append('file', new File([blob], 'brochure.pptx', { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }));
+      const up = await api('/api/admin/upload-file', { method: 'POST', body: fd });
+      await api('/api/admin/brochure', { method: 'PUT', body: { ...v, fileUrl: up.url } });
+      toast('새 소개서를 만들어 홈페이지 다운로드에 반영했습니다'); SCREENS.brochure(root);
+    } catch (er) { toast(er.message, 1); busy(bt, false, '저장하고 PPT 만들기'); }
+  };
+  $('#bUp', top).onclick = () => $('#bFile', top).click();
+  $('#bFile', top).onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    if (!(await confirmBox(`'${f.name}' 파일을 홈페이지 다운로드 파일로 교체할까요?\n(이후 '저장하고 PPT 만들기'를 누르면 다시 자동 생성 파일로 바뀝니다)`))) return;
+    const fd = new FormData(); fd.append('file', f);
+    try { const up = await api('/api/admin/upload-file', { method: 'POST', body: fd }); await api('/api/admin/brochure', { method: 'PUT', body: { ...fixLines(form.get()), fileUrl: up.url, fileName: form.get().fileName || f.name } }); toast('업로드한 파일로 교체했습니다'); SCREENS.brochure(root); } catch (er) { toast(er.message, 1); }
+  };
 };
 
 /* 비밀번호 */

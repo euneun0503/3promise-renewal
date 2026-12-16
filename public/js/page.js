@@ -12,11 +12,13 @@
     const s = site.settings;
     const canShare = !p.hideCta && p.shareButton !== false;
     main.innerHTML = `<section class="sub-hero hero-${esc(p.heroStyle || 'black')}" style="${p.heroImage ? `background-image:url('${esc(asset(p.heroImage))}')` : ''}"><div class="wrap"><p class="crumb">HOME${parent ? ' · ' + esc(parent.label) : ''} · ${esc(p.title)}</p><h1>${esc(p.title)}</h1>${p.subtitle ? `<p>${esc(p.subtitle)}</p>` : ''}
-      ${canShare ? shareIcons() : ''}</div></section>
+      <div class="hero-acts">${p.downloadUrl ? `<a class="btn btn-dl" href="${esc(asset(p.downloadUrl))}" download="${esc(p.downloadName || '')}">⬇ ${esc(p.downloadLabel || '소개서 다운받기')}</a>` : ''}${canShare ? shareIcons() : ''}</div></div></section>
       ${sibs.length ? `<nav class="sub-tabs"><div class="wrap">${sibs.map((x) => `<a ${linkAttr(x)} class="${m && x.id === m.id ? 'on' : ''}">${esc(x.label)}</a>`).join('')}</div></nav>` : ''}
       <div class="content-area"><div class="wrap" style="max-width:960px"><div class="prose">${p.content || ''}</div>
-      ${p.hideCta ? '' : `<div class="page-cta"><div><span class="cta-eye">CONSULTING</span><strong>${esc(p.title)}, 전문 상담사가 함께 찾아드립니다</strong><p>장례상담 ${esc(s.phoneConsult)} · 24시간 장례접수 ${esc(s.phoneEmergency)}</p></div><div class="cta-acts">${canShare ? shareIcons('공유하기') : ''}${slug === 'corporate' && s.corpEmail ? `<a class="btn btn-ghost-light" href="mailto:${esc(s.corpEmail)}?subject=${encodeURIComponent('[기업 제휴 문의]')}">✉ ${esc(s.corpEmail)}</a>` : ''}<a class="btn btn-accent" href="index.html#contact">상담 신청하기</a></div></div>`}
+      ${p.hideCta ? '' : `<div class="page-cta cta-${esc(p.ctaStyle || 'black')}"><div><span class="cta-eye">CONSULTING</span><strong>${esc(p.title)}, 전문 상담사가 함께 찾아드립니다</strong><p>장례상담 ${esc(s.phoneConsult)} · 24시간 장례접수 ${esc(s.phoneEmergency)}</p></div><div class="cta-acts">${canShare ? shareIcons('공유하기') : ''}${p.downloadUrl ? `<a class="btn btn-ghost-light" href="${esc(asset(p.downloadUrl))}" download="${esc(p.downloadName || '')}">⬇ ${esc(p.downloadLabel || '소개서 다운받기')}</a>` : ''}${slug === 'corporate' && s.corpEmail ? `<a class="btn btn-ghost-light" href="mailto:${esc(s.corpEmail)}?subject=${encodeURIComponent('[기업 제휴 문의]')}">✉ ${esc(s.corpEmail)}</a>` : ''}<a class="btn btn-accent" href="index.html#contact">상담 신청하기</a></div></div>`}
       </div></div>`;
+    if (p.downloadUrl) main.querySelectorAll('[data-brochure]').forEach((a) => { a.href = asset(p.downloadUrl); if (p.downloadName) a.setAttribute('download', p.downloadName); });
+    main.querySelectorAll('.prose tr:first-child').forEach((tr) => { if (tr.querySelectorAll('th').length > 1) tr.classList.add('thead-row'); });
     main.addEventListener('click', (e) => {
       const me = e.target.closest('[data-share-me]'), op = e.target.closest('[data-share-open]');
       if (!me && !op) return;

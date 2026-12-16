@@ -72,6 +72,7 @@ const COLLECTIONS = {
 };
 for (const k of Object.keys(COLLECTIONS)) if (!Array.isArray(db[k])) db[k] = [];
 if (db.settings && db.settings.retentionDays == null) db.settings.retentionDays = 90;
+if (!db.brochure) db.brochure = buildSeed(hashPassword).brochure;
 if (!Array.isArray(db.mainSections)) db.mainSections = buildSeed(hashPassword).mainSections;
 
 /* ---------------- 세션 ---------------- */
@@ -177,6 +178,15 @@ app.put('/api/admin/main-sections', auth, (req, res) => {
   save();
   res.json(db.mainSections);
 });
+app.get('/api/admin/brochure', auth, (req, res) => res.json(db.brochure || {}));
+app.put('/api/admin/brochure', auth, (req, res) => {
+  db.brochure = { ...(db.brochure || {}), ...(req.body || {}), updatedAt: now() };
+  // 소개서 파일이 바뀌면 연결된 페이지의 다운로드 버튼도 함께 갱신
+  const pg = db.pages.find((p) => p.slug === db.brochure.pageSlug);
+  if (pg && db.brochure.fileUrl) { pg.downloadUrl = db.brochure.fileUrl; pg.downloadName = db.brochure.fileName; pg.updatedAt = now(); }
+  save();
+  res.json(db.brochure);
+});
 app.get('/api/admin/main-sections', auth, (req, res) => res.json(db.mainSections || []));
 
 const rate = new Map();
@@ -226,6 +236,12 @@ app.post('/api/admin/logout', (req, res) => {
   res.setHeader('Set-Cookie', 'sid=; HttpOnly; Path=/; Max-Age=0');
   res.json({ ok: true });
 });
+app.get('/api/admin/session', (req, res) => {
+  const t = parseCookies(req).sid; const s2 = t && sessions.get(t);
+  const a = s2 && s2.exp > Date.now() && db.admins.find((x) => x.id === s2.adminId && x.active !== false);
+  res.json(a ? { loggedIn: true, admin: publicAdmin(a) } : { loggedIn: false });
+});
+app.get('/favicon.ico', (req, res) => res.redirect(301, '/img/site/favicon.png'));
 app.get('/api/admin/me', auth, (req, res) => res.json(publicAdmin(req.admin)));
 app.post('/api/admin/password', auth, (req, res) => {
   const { current, next: nw } = req.body || {};
@@ -301,6 +317,17 @@ app.post('/api/admin/upload', auth, upload.single('file'), (req, res) => {
   res.json({ url: '/uploads/' + req.file.filename });
 });
 
+const uploadDoc = multer({
+  storage: multer.diskStorage({ destination: (req, file, cb) => { const d = path.join(UPLOAD_DIR, 'files'); fs.mkdirSync(d, { recursive: true }); cb(null, d); },
+    filename: (req, file, cb) => cb(null, uid('doc_') + (path.extname(file.originalname) || '').toLowerCase().replace(/[^.a-z0-9]/g, '')) }),
+  limits: { fileSize: 20 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => cb(null, /\.(pdf|pptx?|docx?|xlsx?|hwpx?|zip)$/i.test(file.originalname)),
+});
+app.post('/api/admin/upload-file', auth, uploadDoc.single('file'), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'PDF·PPT·워드·엑셀·한글·ZIP 파일(20MB 이하)만 올릴 수 있습니다.' });
+  res.json({ url: '/uploads/files/' + req.file.filename });
+});
+
 /* ===== 상담 메모 / 전환 ===== */
 app.post('/api/admin/inquiries/:id/log', auth, (req, res) => {
   const i = db.inquiries.find((x) => x.id === req.params.id);
@@ -371,6 +398,7 @@ app.post('/api/admin/:col', auth, guard, (req, res) => {
   }
   if (col === 'customers' && !item.no) item.no = 'C' + String(db.customers.length + 1).padStart(5, '0');
   if (col === 'funerals' && !item.no) item.no = 'F' + today().replace(/-/g, '') + '-' + String(db.funerals.length + 1).padStart(3, '0');
+  if (col === 'posts') { const bd = db.boards.find((x) => x.id === item.boardId); const vs = Number(bd?.viewStart) || 0; if (!item.views) item.views = vs ? vs + Math.floor(Math.random() * 400) : 0; }
   if (col === 'inquiries') { item.no = item.no || 'Q' + today().replace(/-/g, '') + '-' + String(db.inquiries.length + 1).padStart(4, '0'); item.logs = item.logs || []; item.status = item.status || '신규'; }
   db[col].unshift(item);
   save();

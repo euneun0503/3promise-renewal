@@ -267,12 +267,15 @@ function openShare(extra) {
 
 /* 글 속 전화번호를 전화 연결 링크로 (이미 링크인 곳은 제외) */
 function linkifyPhones(root = document.body) {
-  const re = /(?<![\d-])(1[5-9]\d{2}-\d{4}|0\d{1,2}-\d{3,4}-\d{4})(?![\d-])/g;
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (!re.test(n.nodeValue) ? NodeFilter.FILTER_REJECT : (re.lastIndex = 0, n.parentElement.closest('a,button,script,style,textarea,input,select,option,[data-notel]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)) });
-  const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
+  // 구형 Safari(iOS 16.3 이하) 호환: lookbehind 정규식 사용 안 함
+  const re = /(^|[^\d-])(1[5-9]\d{2}-\d{4}|0\d{1,2}-\d{3,4}-\d{4})(?![\d-])/g;
+  const skip = 'a,button,script,style,textarea,input,select,option,[data-notel]';
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+  const nodes = [];
+  while (walker.nextNode()) { const n = walker.currentNode; re.lastIndex = 0; if (re.test(n.nodeValue) && !(n.parentElement && n.parentElement.closest(skip))) nodes.push(n); }
   nodes.forEach((n) => {
     const span = document.createElement('span');
-    span.innerHTML = esc(n.nodeValue).replace(re, (m) => `<a class="tel-link" href="tel:${m.replace(/-/g, '')}">${m}</a>`);
+    span.innerHTML = esc(n.nodeValue).replace(re, (m, pre, num) => `${pre}<a class="tel-link" href="tel:${num.replace(/-/g, '')}">${num}</a>`);
     n.replaceWith(...span.childNodes);
   });
 }

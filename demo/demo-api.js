@@ -76,6 +76,7 @@
     if ((m = path.match(/^\/api\/pages\/([^/]+)$/))) { const p = db.pages.find((x) => x.slug === decodeURIComponent(m[1]) && x.visible); return p ? json(p) : err('페이지를 찾을 수 없습니다.', 404); }
 
     /* ---- 관리자 ---- */
+    if (path === '/api/admin/session') { await ready; if (!logged()) return json({ loggedIn: false }); const { password, ...a } = admin(); return json({ loggedIn: true, admin: { ...a, mustChange: false } }); }
     if (path === '/api/admin/login') { if (body.username === 'admin' && body.password === 'admin1234') { localStorage.setItem('demo_login', '1'); return json({ ok: true }); } return err('데모 계정은 admin / admin1234 입니다.', 401); }
     if (!path.startsWith('/api/admin/')) return err('없는 경로', 404);
     if (!logged()) return err('로그인이 필요합니다.', 401);
@@ -92,7 +93,12 @@
     if (path === '/api/admin/settings') { if (method === 'PUT') { db.settings = { ...db.settings, ...body }; save(); } return json(db.settings); }
     if (path === '/api/admin/content' && method === 'GET') return json({ schema: db._schema, content: db.content });
     if ((m = path.match(/^\/api\/admin\/content\/(\w+)$/))) { db.content[m[1]] = body; save(); return json(body); }
+    if (path === '/api/admin/brochure') {
+      if (method === 'PUT') { db.brochure = { ...(db.brochure || {}), ...body, updatedAt: now() }; const pg = db.pages.find((x) => x.slug === db.brochure.pageSlug); if (pg && db.brochure.fileUrl) { pg.downloadUrl = db.brochure.fileUrl; pg.downloadName = db.brochure.fileName; } save(); }
+      return json(db.brochure || {});
+    }
     if (path === '/api/admin/main-sections') { if (method === 'PUT') { db.mainSections = body; save(); } return json(db.mainSections); }
+    if (path === '/api/admin/upload-file') { const f = body.get('file'); if (!f) return err('파일을 선택하세요.'); if (f.size > 8e6) return err('데모에서는 8MB 이하 파일만 올릴 수 있습니다.'); return json({ url: await fileToDataUrl(f) }); }
     if (path === '/api/admin/upload') { const f = body.get('file'); if (!f || !f.type.startsWith('image/')) return err('이미지 파일만 올릴 수 있습니다.'); if (f.size > 3e6) return err('데모에서는 3MB 이하 이미지만 올릴 수 있습니다.'); return json({ url: await fileToDataUrl(f) }); }
     if ((m = path.match(/^\/api\/admin\/inquiries\/([^/]+)\/(log|convert)$/))) {
       const i = db.inquiries.find((x) => x.id === m[1]); if (!i) return err('없음', 404);
@@ -140,6 +146,7 @@
         const it = { id: uid(col.slice(0, 3) + '_'), ...body, createdAt: now(), updatedAt: now() };
         if (col === 'customers' && !it.no) it.no = 'C' + String(db.customers.length + 1).padStart(5, '0');
         if (col === 'funerals' && !it.no) it.no = 'F' + today().replace(/-/g, '') + '-' + String(db.funerals.length + 1).padStart(3, '0');
+        if (col === 'posts') { const bd = db.boards.find((x) => x.id === it.boardId); const vs = Number(bd && bd.viewStart) || 0; if (!it.views) it.views = vs ? vs + Math.floor(Math.random() * 400) : 0; }
         if (col === 'inquiries') { it.no = it.no || 'Q' + today().replace(/-/g, '') + '-' + String(db.inquiries.length + 1).padStart(4, '0'); it.logs = it.logs || []; }
         db[col].unshift(it); save(); return json(strip2(it));
       }
