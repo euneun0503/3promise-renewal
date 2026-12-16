@@ -43,6 +43,7 @@ const ICON_PATHS = {
   up: '<path d="M6 14l6-6 6 6"/>',
   chat: '<path d="M4 5h16v11H9l-5 4z"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  share: '<circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="M8.3 10.8l7.4-4.3M8.3 13.2l7.4 4.3"/>',
 };
 const icon = (n, extra = '') => `<svg class="ico ${extra}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICON_PATHS[n] || ICON_PATHS.check}</svg>`;
 
@@ -198,6 +199,16 @@ function shareData(extra = {}) {
   return { url, title: `${s.siteName} 정찰제 장례비용 안내`, text: `가입비·선납금 없는 후불 정산\n${prices}`, image: img, ...extra };
 }
 async function copyText(t) { try { await navigator.clipboard.writeText(t); return true; } catch { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); const ok = document.execCommand('copy'); a.remove(); return ok; } }
+function shareIcons(label = '') {
+  return `<div class="share-icons">${label ? `<span>${esc(label)}</span>` : ''}<button class="si-btn kakao" data-share-me title="카카오톡 나에게 보내기" aria-label="카카오톡 나에게 보내기">TALK</button><button class="si-btn" data-share-open title="공유하기" aria-label="공유하기">${icon('share')}</button></div>`;
+}
+async function shareToMe(extra) {
+  const s = window.SITE.settings; const d = shareData(extra);
+  if (s.kakaoMemo) { location.href = `${window.BASE || ''}/api/kakao/memo?url=${encodeURIComponent(d.url)}&title=${encodeURIComponent(d.title)}&desc=${encodeURIComponent(d.text)}`; return; }
+  if (navigator.share && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) { try { await navigator.share({ title: d.title, text: d.text, url: d.url }); } catch {} return; }
+  await copyText(`${d.title}\n${d.text}\n${d.url}`);
+  toast("안내 링크를 복사했습니다.\n카카오톡 '나와의 채팅'에 붙여넣어 보관하세요.", 4500);
+}
 function openShare(extra) {
   const s = window.SITE.settings; const d = shareData(extra);
   const enc = encodeURIComponent;
