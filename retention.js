@@ -84,12 +84,18 @@ module.exports = function mountRetention({ app, auth, db, save, now }) {
     if (!sel.length) return res.status(400).json({ error: '내보낼 고객을 선택하세요.' });
     const stamp = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
     res.setHeader('Content-Type', 'application/zip');
-    res.setHeader('Content-Disposition', `attachment; filename="customers_${stamp}.zip"`);
+    res.setHeader('Content-Disposition', `attachment; filename="3promise_customers_${stamp}.zip"; filename*=UTF-8''${encodeURIComponent(`3일의약속_고객자료_${stamp}.zip`)}`);
     const zip = archiver.create('zip-encrypted', { zlib: { level: 8 }, encryptionMethod: 'aes256', password: String(password) });
     zip.on('error', (e) => { console.error(e); res.destroy(e); });
     zip.pipe(res);
+    const used = new Set();
+    const safe = (v) => String(v || '').replace(/[\\/:*?"<>|\s]+/g, '');
     for (const g of sel) {
-      const name = `${g.customer.no || 'Q'}_${String(g.customer.name || '').replace(/[\\/:*?"<>|]/g, '')}.xlsx`;
+      const f = [...g.funerals].sort((a, b) => (b.startDate || '').localeCompare(a.startDate || ''))[0];
+      let base = ['3일의약속', safe(g.customer.name) || '고객', safe(f?.productName || g.inquiries[0]?.product) || '상품미정', safe(f?.startDate) || '장례전'].join('_');
+      let name = base + '.xlsx', n = 2;
+      while (used.has(name)) name = `${base}(${n++}).xlsx`;
+      used.add(name);
       zip.append(Buffer.from(await workbook(g)), { name });
     }
     await zip.finalize();

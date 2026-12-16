@@ -108,11 +108,6 @@
       if (!c) { c = { id: uid('cus_'), no: 'C' + String(db.customers.length + 1).padStart(5, '0'), name: i.name, phone: i.phone, address: i.region, grade: '일반', source: i.source, interest: i.product, status: '상담고객', memo: i.message, createdAt: now(), updatedAt: now() }; db.customers.unshift(c); }
       i.customerId = c.id; if (i.status === '신규') i.status = '상담중'; i.logs = [{ at: now(), by: A.name, text: `고객 DB 등록 (${c.no})` }, ...(i.logs || [])]; save(); return json({ inquiry: i, customer: c });
     }
-    if ((m = path.match(/^\/api\/admin\/export\/(\w+)$/))) {
-      const rows = db[m[1]] || []; const keys = [...new Set(rows.flatMap((r) => Object.keys(r)))].filter((k) => !['password', 'logs', 'items', 'content'].includes(k));
-      const e = (v) => { if (v == null) return ''; const s = typeof v === 'object' ? JSON.stringify(v) : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-      return new Response('﻿' + [keys.join(','), ...rows.map((r) => keys.map((k) => e(r[k])).join(','))].join('\n'), { headers: { 'Content-Type': 'text/csv' } });
-    }
     if (path === '/api/admin/retention/count') return json({ expired: 0, days: db.settings.retentionDays || 90 });
     if (path === '/api/admin/retention') return json({ days: db.settings.retentionDays || 90, targets: [], total: db.customers.length, purgeLog: [] });
     if (path.startsWith('/api/admin/retention/')) return err('암호화 엑셀 내보내기·파기는 실서버에서 동작합니다. (데모에서는 지원하지 않음)');

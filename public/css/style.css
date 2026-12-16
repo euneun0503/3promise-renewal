@@ -662,3 +662,8 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .ck-card strong { font-size: 16px; }
 .ck-card svg { width: 18px; height: 18px; color: var(--accent); }
 @media (max-width: 640px) { .ck-form input[type=tel] { font-size: 16px; } }
+
+/* 표 머리줄도 기업장례복지처럼 골드 포인트 */
+.light-page .prose tr.thead-row th { background: #b8925a; color: #fff; font-weight: 700; font-size: 14px; border-bottom: 0; border-right: 1px solid rgba(255,255,255,.22); }
+.light-page .prose tr.thead-row th:last-child { border-right: 0; }
+.light-page .prose tr:not(.thead-row) td:first-child { font-weight: 700; color: var(--ink); background: #faf6ef; }

@@ -18,10 +18,94 @@ async function api(path, opts = {}) {
 }
 function toast(msg, err) { const t = h(`<div class="toast ${err ? 'err' : ''}">${esc(msg)}</div>`); document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
 window.toast = toast;
-async function downloadCsv(col) {
-  const r = await fetch('/api/admin/export/' + col, { credentials: 'same-origin' });
-  if (!r.ok) return toast('다운로드 실패', 1);
-  const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = `${col}_${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+/* ===== 엑셀(.xlsx) 다운로드 — 목록에 보이는 검색·필터 결과 그대로 ===== */
+let _xlLib;
+function loadExcel() {
+  if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
+  return (_xlLib ||= new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = '../js/vendor/exceljs.min.js'; sc.onload = () => ok(window.ExcelJS); sc.onerror = () => { _xlLib = null; no(new Error('엑셀 모듈을 불러오지 못했습니다')); }; document.head.appendChild(sc); }));
+}
+const XL_COLS = {
+  inquiries: [['no', '접수번호'], ['createdAt', '신청일시', 'dt'], ['status', '상태'], ['type', '유형'], ['name', '성함'], ['phone', '연락처'], ['product', '관심 상품'], ['region', '지역'], ['message', '문의 내용', 'wrap'], ['source', '유입 경로'], ['manager', '담당자'], ['logs', '상담 이력', 'logs']],
+  funerals: [['no', '접수번호'], ['status', '진행'], ['startDate', '시작일'], ['deceased', '고인'], ['chiefMourner', '상주'], ['chiefPhone', '상주 연락처'], ['funeralHall', '장례식장'], ['productName', '상품'], ['customerItems', '고객 정산 항목 합계', 'sum'], ['discount', '할인', 'won'], ['totalAmount', '고객 청구액', 'won'], ['paidAmount', '입금액', 'won'], ['payStatus', '고객 정산'], ['teamItems', '의전팀 지급 합계', 'sum'], ['manager', '담당자'], ['memo', '메모', 'wrap']],
+};
+const XL_SKIP = ['section', 'readonly', 'image', 'file', 'editor', 'icon', 'list', 'color'];
+function xlColumns(cfg, rows) {
+  if (XL_COLS[cfg.col]) return XL_COLS[cfg.col].map(([key, label, kind]) => ({ key, label, kind }));
+  let fs = []; try { fs = typeof cfg.fields === 'function' ? cfg.fields(rows[0] || {}) : cfg.fields || []; } catch {}
+  const cols = [];
+  if (rows.some((r) => r.no)) cols.push({ key: 'no', label: '번호' });
+  fs.filter((f) => f.key && !XL_SKIP.includes(f.type) && f.inputType !== 'password').forEach((f) => cols.push({ key: f.key, label: f.label, kind: f.type === 'lines' ? 'sum' : f.type === 'money' ? 'won' : f.type === 'switch' ? 'yn' : f.type === 'textarea' ? 'wrap' : f.type === 'datetime' ? 'dt' : '' }));
+  if (!cols.some((c) => c.key === 'no') && !fs.length) Object.keys(rows[0] || {}).filter((k) => !['id', 'password', 'logs', 'content'].includes(k)).forEach((k) => cols.push({ key: k, label: k }));
+  cols.push({ key: 'createdAt', label: '등록일시', kind: 'dt' });
+  return cols;
+}
+function xlValue(r, c) {
+  const v = r[c.key];
+  if (c.kind === 'sum') return (v || []).reduce((t, i) => t + lineAmt(i), 0);
+  if (c.kind === 'won') return v === '' || v == null ? null : Number(v) || 0;
+  if (c.kind === 'yn') return v ? '예' : '아니오';
+  if (c.kind === 'dt') { if (!v) return ''; const d = new Date(v); return isNaN(d) ? String(v) : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }
+  if (c.kind === 'logs') return (v || []).map((l) => `[${xlValue({ a: l.at }, { key: 'a', kind: 'dt' })}${l.by ? ' ' + l.by : ''}] ${l.text || ''}`).join('\n');
+  if (v == null) return '';
+  if (Array.isArray(v)) return v.map((x) => (typeof x === 'object' ? x.name || x.label || x.title || JSON.stringify(x) : x)).join(', ');
+  if (typeof v === 'object') return JSON.stringify(v);
+  return v;
+}
+function xlSheet(wb, name, cols, rows) {
+  const ws = wb.addWorksheet(name.slice(0, 31), { views: [{ state: 'frozen', ySplit: 1 }] });
+  ws.columns = cols.map((c) => ({ header: c.label, key: c.key, width: c.width || (c.kind === 'wrap' || c.kind === 'logs' ? 46 : c.kind === 'dt' ? 18 : Math.min(30, Math.max(10, c.label.length * 2 + 4))) }));
+  rows.forEach((r) => ws.addRow(cols.map((c) => xlValue(r, c))));
+  cols.forEach((c, i) => {
+    const col = ws.getColumn(i + 1);
+    if (['won', 'sum', 'num'].includes(c.kind)) col.numFmt = '#,##0';
+    col.alignment = { vertical: 'top', wrapText: c.kind === 'wrap' || c.kind === 'logs' };
+  });
+  const head = ws.getRow(1); head.height = 24;
+  head.eachCell((cell) => { cell.font = { bold: true, color: { argb: 'FFFFFFFF' } }; cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1B2425' } }; cell.alignment = { vertical: 'middle', horizontal: 'center' }; });
+  if (rows.length) ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: cols.length } };
+  return ws;
+}
+async function xlSave(fileTitle, build, count) {
+  try {
+    toast('엑셀 파일을 만드는 중…');
+    const ExcelJS = await loadExcel();
+    const wb = new ExcelJS.Workbook(); wb.creator = '3일의약속 관리자'; wb.created = new Date();
+    build(wb);
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${fileTitle}.xlsx`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast(`${count}건을 엑셀로 내려받았습니다`);
+  } catch (e) { toast(e.message || '엑셀 다운로드 실패', 1); }
+}
+const XL_LINE_C = [['_no', '접수번호'], ['_deceased', '고인'], ['_date', '시작일'], ['category', '구분'], ['name', '항목'], ['detail', '내용'], ['qty', '수량', 'num'], ['price', '단가', 'won'], ['_amt', '금액', 'won']].map(([key, label, kind]) => ({ key, label, kind }));
+const XL_LINE_T = [['_no', '접수번호'], ['_deceased', '고인'], ['_date', '시작일'], ['type', '구분'], ['name', '항목'], ['payee', '지급 대상'], ['qty', '수량', 'num'], ['price', '단가', 'won'], ['_amt', '금액', 'won'], ['_paid', '지급 여부']].map(([key, label, kind]) => ({ key, label, kind }));
+const xlLines = (funs, k) => funs.flatMap((f) => (f[k] || []).map((r) => ({ ...r, _no: f.no, _deceased: f.deceased, _date: f.startDate, _amt: lineAmt(r), _paid: r.paid ? '지급' : '미지급' })));
+/* 파일 이름 규칙: 3일의약속_고객명_상품명_장례시작일 */
+const fnSafe = (v) => String(v || '').replace(/[\\/:*?"<>|\s]+/g, '').trim();
+function funeralFileBase(f) {
+  const cus = (CACHE.customers || []).find((c) => c.id === f.customerId);
+  return ['3일의약속', fnSafe(cus?.name || f.chiefMourner || f.deceased) || '고객', fnSafe(f.productName) || '상품미정', fnSafe(f.startDate) || '날짜미정'].join('_');
+}
+function downloadFuneralXlsx(f) {
+  f = migrateFuneral({ ...f });
+  const cus = (CACHE.customers || []).find((c) => c.id === f.customerId);
+  const cs = (f.customerItems || []).reduce((t, r) => t + lineAmt(r), 0), ts = (f.teamItems || []).reduce((t, r) => t + lineAmt(r), 0);
+  const info = [['접수번호', f.no], ['고객명', cus?.name || f.chiefMourner], ['고객 연락처', cus?.phone || f.chiefPhone], ['고인', f.deceased], ['상주', f.chiefMourner], ['상주 연락처', f.chiefPhone], ['고인과의 관계', f.relation], ['상품', f.productName], ['장례 시작일', f.startDate], ['발인일', f.endDate], ['장례식장', f.funeralHall], ['장지', f.burialPlace], ['진행 상태', f.status], ['고객 정산 항목 합계', cs, 'won'], ['할인', Number(f.discount) || 0, 'won'], ['고객 청구액', Number(f.totalAmount) || 0, 'won'], ['입금액', Number(f.paidAmount) || 0, 'won'], ['고객 정산 상태', f.payStatus], ['의전팀 지급 합계', ts, 'won'], ['차익 (청구액 − 의전팀 지급)', (Number(f.totalAmount) || 0) - ts, 'won'], ['담당자', f.manager], ['메모', f.memo, 'wrap']]
+    .filter(([, v]) => v !== undefined).map(([k, v, kind]) => ({ k, v: v ?? '', kind }));
+  return xlSave(funeralFileBase(f), (wb) => {
+    const ws = xlSheet(wb, '장례 정보', [{ key: 'k', label: '항목', width: 26 }, { key: 'v', label: '내용', width: 50 }], info);
+    info.forEach((r, i) => { const c = ws.getCell(i + 2, 2); if (r.kind === 'won') { c.numFmt = '#,##0'; c.alignment = { horizontal: 'left' }; } if (r.kind === 'wrap') c.alignment = { wrapText: true, vertical: 'top' }; ws.getCell(i + 2, 1).font = { bold: true }; });
+    xlSheet(wb, '고객 정산 항목', XL_LINE_C, xlLines([f], 'customerItems'));
+    xlSheet(wb, '의전팀 지급 항목', XL_LINE_T, xlLines([f], 'teamItems'));
+  }, 1);
+}
+function downloadXlsx(cfg, rows, title) {
+  const name = title || cfg.title || ({ inquiries: '상담신청', customers: '고객', funerals: '장례' }[cfg.col]) || cfg.col;
+  return xlSave(`3일의약속_${fnSafe(name)}_${new Date().toISOString().slice(0, 10)}`, (wb) => {
+    xlSheet(wb, name, xlColumns(cfg, rows), rows);
+    if (cfg.col === 'funerals') { xlSheet(wb, '고객 정산 항목', XL_LINE_C, xlLines(rows, 'customerItems')); xlSheet(wb, '의전팀 지급 항목', XL_LINE_T, xlLines(rows, 'teamItems')); }
+  }, rows.length);
 }
 /* 업로드 전 자동 리사이즈·압축: 긴 변 최대 1920px, WebP(미지원 시 JPEG) 82% — 원본이 더 작으면 원본 유지 */
 async function optimizeImage(file, max = 1920, quality = 0.82) {
@@ -287,12 +371,12 @@ const ST_FUN = { 접수: 'warn', 진행중: 'acc', 완료: 'ok', 취소: '' };
 const ST_PAY = { 미납: 'bad', 부분납: 'warn', 완납: 'ok' };
 
 async function listScreen(root, cfg) {
-  let rows = [], page = 1;
+  let rows = [], page = 1, lastList = [];
   const per = cfg.per || 20;
   root.innerHTML = '';
   if (cfg.desc) root.appendChild(h(`<p class="desc">${cfg.desc}</p>`));
   const tb = h(`<div class="toolbar"><input class="inp search" placeholder="검색 (${esc((cfg.searchLabel || '이름, 제목'))})">${(cfg.filters || []).map((f) => `<select class="sel" data-f="${f.key}"><option value="">${esc(f.label)} 전체</option>${(typeof f.options === 'function' ? f.options() : f.options).map((o) => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}">${esc(l)}</option>`; }).join('')}</select>`).join('')}<span class="sp"></span></div>`);
-  if (cfg.csv) tb.appendChild(btn('CSV 다운로드', '', () => downloadCsv(cfg.col)));
+  if (cfg.csv) tb.appendChild(btn('엑셀 다운로드', '', () => downloadXlsx(cfg, lastList)));
   (cfg.tools || []).forEach((t) => tb.appendChild(btn(t.label, t.cls, () => t.fn(reload))));
   if (cfg.fields && cfg.create !== false) tb.appendChild(btn('＋ 새로 등록', 'btn-p', () => openForm(cfg, null, reload)));
   root.appendChild(tb);
@@ -307,6 +391,7 @@ async function listScreen(root, cfg) {
     const fs = $$('[data-f]', tb).filter((s) => s.value);
     let list = rows.filter((r) => (!q || (cfg.search || ['name', 'title']).some((k) => String(r[k] ?? '').includes(q))) && fs.every((s) => String(r[s.dataset.f]) === s.value));
     if (cfg.sort) list.sort(cfg.sort);
+    lastList = list;
     const pages = Math.max(1, Math.ceil(list.length / per)); page = Math.min(page, pages);
     const view = list.slice((page - 1) * per, page * per);
     $('tbody', card).innerHTML = view.length ? view.map((r) => `<tr data-id="${r.id}" class="${cfg.fields || cfg.onRow ? 'click' : ''}">${cols.map((c) => `<td class="${c.num ? 'num' : ''}">${c.toggle ? `<label class="sw" data-tg="${c.key}"><input type="checkbox" ${r[c.key] ? 'checked' : ''}><span></span></label>` : c.render ? c.render(r) : esc(r[c.key] ?? '')}</td>`).join('')}
@@ -873,7 +958,7 @@ SCREENS.funerals = async (root) => {
     col: 'funerals', title: '장례', wide: true, csv: true, search: ['no', 'deceased', 'chiefMourner', 'chiefPhone', 'funeralHall'], searchLabel: '접수번호, 고인, 상주, 장례식장',
     desc: '장례 접수부터 발인·정산까지 관리합니다. <b>고객 결제 정산</b>과 <b>의전팀 정산</b>을 항목별 금액으로 따로 적고, 각각 정산서를 인쇄할 수 있습니다.',
     filters: [{ key: 'status', label: '진행', options: Object.keys(ST_FUN) }, { key: 'payStatus', label: '고객 정산', options: Object.keys(ST_PAY) }],
-    rowActions: [{ key: 'pc', label: '고객 정산서', fn: (r) => printStatement(migrateFuneral({ ...r }), 'customer') }, { key: 'pt', label: '의전팀 정산서', fn: (r) => printStatement(migrateFuneral({ ...r }), 'team') }],
+    rowActions: [{ key: 'xl', label: '엑셀', fn: (r) => downloadFuneralXlsx(r) }, { key: 'pc', label: '고객 정산서', fn: (r) => printStatement(migrateFuneral({ ...r }), 'customer') }, { key: 'pt', label: '의전팀 정산서', fn: (r) => printStatement(migrateFuneral({ ...r }), 'team') }],
     sort: (a, b) => (b.startDate || '').localeCompare(a.startDate || ''),
     columns: [{ label: '진행', render: (r) => pill(r.status, ST_FUN) }, { label: '접수번호', key: 'no' }, { label: '고인', render: (r) => `<span class="strong">${esc(r.deceased || '-')}</span>` }, { label: '상주', render: (r) => `${esc(r.chiefMourner)}<div class="sub">${esc(maskP(r.chiefPhone))}</div>` }, { label: '장례식장', key: 'funeralHall' }, { label: '상품', key: 'productName' }, { label: '의전팀장', key: 'staffName' }, { label: '일정', render: (r) => `${esc(r.startDate || '')} ~ ${esc(r.endDate || '')}` },
       { label: '고객 정산', num: true, render: (r) => `<b>${won(r.totalAmount)}</b><div class="sub">${pill(r.payStatus, ST_PAY)}</div>` }, { label: '의전팀 지급', num: true, render: (r) => `${won(r.teamTotal)}<div class="sub">${r.teamTotal ? (r.teamPaid >= r.teamTotal ? pill('지급완료', { 지급완료: 'ok' }) : pill('미지급 ' + won((r.teamTotal || 0) - (r.teamPaid || 0)), { ['미지급 ' + won((r.teamTotal || 0) - (r.teamPaid || 0))]: 'warn' })) : ''}</div>` }],
@@ -964,7 +1049,7 @@ function exportCustomers(keys, after) {
       const pw = $('#zpw', ov).value; if (pw.length < 6) return toast('비밀번호를 6자 이상 입력하세요', 1); if (pw !== $('#zpw2', ov).value) return toast('비밀번호가 서로 다릅니다', 1);
       const r = await fetch('/api/admin/retention/export', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ keys, password: pw }) });
       if (!r.ok) { const j = await r.json().catch(() => ({})); return toast(j.error || '내려받기 실패', 1); }
-      const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = `고객자료_${new Date().toISOString().slice(0, 10)}.zip`; a.click();
+      const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = `3일의약속_고객자료_${new Date().toISOString().slice(0, 10)}.zip`; a.click();
       c(); toast('내려받았습니다. 안전한 곳에 보관하세요.'); after?.();
     }],
   ]);
@@ -1038,7 +1123,7 @@ async function printStatement(f, kind = 'customer') {
       <p class="note">※ 내부 정산용 문서입니다. 유가족에게 제공하지 마세요.</p>
       <div class="sign"><div>의전팀장 ${esc(f.staffName || '')} 확인 (서명)</div><div>${esc(s.company)} 정산 담당 (인)</div></div>`;
   }
-  w.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${isTeam ? '의전팀 정산서' : '고객 결제정산서'} ${esc(f.no)}</title><style>${css}</style></head><body>
+  w.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${esc(funeralFileBase(f))}_${isTeam ? '의전팀정산서' : '고객결제정산서'}</title><style>${css}</style></head><body>
     <button onclick="print()" style="float:right;padding:8px 16px">인쇄 / PDF 저장</button>
     <h1>${isTeam ? '의전팀 정산서' : '장례 결제 정산서'}</h1><p class="sub">${esc(s.siteName)} ${isTeam ? '내부 지급 정산' : '후불 정산'} · 발행 ${new Date().toISOString().slice(0, 10)}</p>
     ${head}${body}<p class="note" style="text-align:center;margin-top:28px">${esc(s.company)} · ${esc(s.address)} · 사업자등록번호 ${esc(s.bizNo)} · 장례상담 ${esc(s.phoneConsult)}</p></body></html>`);
@@ -1050,7 +1135,7 @@ SCREENS.settlement = async (root) => {
   const fun = (await api('/api/admin/funerals')).filter((f) => f.status !== '취소');
   const months = [...new Set(fun.map((f) => (f.startDate || '').slice(0, 7)).filter(Boolean))].sort().reverse();
   const cur = new Date().toISOString().slice(0, 7); if (!months.includes(cur)) months.unshift(cur);
-  root.innerHTML = `<div class="toolbar"><select class="sel" id="m">${['all', ...months].map((m) => `<option value="${m}">${m === 'all' ? '전체 기간' : m}</option>`).join('')}</select><span class="sp"></span><button class="btn" onclick="downloadCsv('funerals')">CSV 다운로드</button></div><div id="rep"></div>`;
+  root.innerHTML = `<div class="toolbar"><select class="sel" id="m">${['all', ...months].map((m) => `<option value="${m}">${m === 'all' ? '전체 기간' : m}</option>`).join('')}</select><span class="sp"></span><button class="btn" id="xlBtn">엑셀 다운로드</button></div><div id="rep"></div>`;
   const draw = () => {
     const m = $('#m').value; const L = fun.filter((f) => m === 'all' || (f.startDate || '').startsWith(m));
     const sum = (k) => L.reduce((s, f) => s + (Number(f[k]) || 0), 0);
@@ -1062,6 +1147,7 @@ SCREENS.settlement = async (root) => {
       <div class="card" style="margin-top:14px"><div class="card-h"><h3>의전팀 지급 현황 (대상별)</h3></div><div class="card-b stat-rows">${Object.entries(byPayee).map(([k, v]) => `<div><span>${esc(k)}</span><b>${won(v.amt)}원 ${v.amt > v.paid ? `<span class="pill warn">미지급 ${won(v.amt - v.paid)}</span>` : '<span class="pill ok">완료</span>'}</b></div>`).join('') || '<p class="hint">없음</p>'}</div></div></div></div>`;
   };
   $('#m').value = cur; $('#m').onchange = draw; draw();
+  $('#xlBtn').onclick = () => { const m = $('#m').value; const L = fun.filter((f) => m === 'all' || (f.startDate || '').startsWith(m)); downloadXlsx({ col: 'funerals' }, L, `정산_${m === 'all' ? '전체' : m}`); };
 };
 
 /* 소개서(PPT) 관리 */

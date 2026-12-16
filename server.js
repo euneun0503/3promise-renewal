@@ -356,23 +356,6 @@ app.post('/api/admin/inquiries/:id/convert', auth, (req, res) => {
   res.json({ inquiry: i, customer: c });
 });
 
-/* ===== CSV 다운로드 ===== */
-app.get('/api/admin/export/:col', auth, (req, res) => {
-  const col = req.params.col;
-  if (!COLLECTIONS[col] || col === 'admins') return res.status(404).end();
-  const rows = db[col];
-  const keys = [...new Set(rows.flatMap((r) => Object.keys(r)))].filter((k) => !['password', 'logs', 'items', 'content'].includes(k));
-  const esc = (v) => {
-    if (v == null) return '';
-    const s = typeof v === 'object' ? JSON.stringify(v) : String(v);
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  const csv = '﻿' + [keys.join(','), ...rows.map((r) => keys.map((k) => esc(r[k])).join(','))].join('\n');
-  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="${col}_${today()}.csv"`);
-  res.send(csv);
-});
-
 /* ===== SNS 관리 ===== */
 require('./sns')({ app, auth, db, save, uid, now, DATA_DIR, UPLOAD_DIR });
 require('./retention')({ app, auth, db, save, now });
