@@ -67,7 +67,7 @@
       <div class="sec-head center reveal"><p class="eyebrow">${esc(c.services.eyebrow)}</p><h2 class="sec-title">${esc(c.services.title)}</h2></div>
       <div class="svc-grid">${(c.services.cards || []).map((cd) => `<div class="svc reveal"><div class="img" style="background-image:url('${esc(asset(cd.image))}')"></div><div class="body">
         <h3>${esc(cd.title)}</h3><p>${esc(cd.desc)}</p><ul>${String(cd.bullets || '').split('\n').filter(Boolean).map((b) => `<li>${esc(b)}</li>`).join('')}</ul>
-        ${cd.button ? `<a class="btn btn-line btn-sm" href="#contact" data-type="${esc(cd.title)}">${esc(cd.button)}</a>` : ''}</div></div>`).join('')}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">${cd.link ? `<a class="btn btn-dark btn-sm" href="${esc(cd.link)}">자세히 보기 ${icon('arrow')}</a>` : ''}${cd.button ? `<a class="btn btn-line btn-sm" href="#contact" data-type="${esc(cd.title)}">${esc(cd.button)}</a>` : ''}</div></div></div>`).join('')}</div>
     </div></section>`,
 
     reviews: () => site.reviews.length ? `<section class="sec bg-white" id="reviews"><div class="wrap">
@@ -136,7 +136,7 @@
     const q = e.target.closest('.faq-q');
     if (q) q.parentElement.classList.toggle('on');
     const typ = e.target.closest('[data-type]');
-    if (typ) { const sel = $('#contactForm [name=type]'); if (sel) sel.value = typ.dataset.type.includes('법인') ? '법인제휴' : '장지상담'; }
+    if (typ) { const sel = $('#contactForm [name=type]'); if (sel) sel.value = /법인|기업/.test(typ.dataset.type) ? '법인제휴' : '장지상담'; }
   });
   addEventListener('keydown', (e) => e.key === 'Escape' && modal.classList.remove('on'));
   const cmp = $('#cmpBtn');

@@ -478,3 +478,8 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 
 .header { background: rgba(255,255,255,.97); border-bottom-color: #efefef; }
 .header.scrolled { border-color: #e8e8e8; }
 
+
+/* 본문 표 */
+.prose table th { white-space: nowrap; }
+.prose ol li { margin-bottom: .4em; }
+@media (max-width: 760px) { .prose table { display: block; overflow-x: auto; white-space: nowrap; font-size: 14px; } .prose table td { white-space: normal; min-width: 120px; } }
