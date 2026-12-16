@@ -1,0 +1,8 @@
+{
+  "name": "3일의약속",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "postCreateCommand": "npm install",
+  "postStartCommand": "nohup npm start > server.log 2>&1 &",
+  "forwardPorts": [3000],
+  "portsAttributes": { "3000": { "label": "3일의약속", "onAutoForward": "openPreview" } }
+}

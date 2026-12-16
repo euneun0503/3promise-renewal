@@ -1,0 +1,893 @@
+/* 3일의약속 관리자 */
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const won = (n) => Number(n || 0).toLocaleString('ko-KR');
+const dt = (iso) => { if (!iso) return ''; const d = new Date(iso); if (isNaN(d)) return iso; const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+const day = (iso) => (iso ? dt(iso).slice(0, 10) : '');
+const asset = (u) => (u && u.startsWith('/') && !u.startsWith('//') ? (window.BASE || '') + u : u || '');
+const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+
+async function api(path, opts = {}) {
+  const isForm = opts.body instanceof FormData;
+  const r = await fetch(path, { credentials: 'same-origin', ...opts, headers: isForm ? {} : { 'Content-Type': 'application/json', ...(opts.headers || {}) }, body: opts.body && !isForm && typeof opts.body !== 'string' ? JSON.stringify(opts.body) : opts.body });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && !path.endsWith('/login')) { showLogin(); throw new Error(j.error || '로그인이 필요합니다.'); }
+  if (!r.ok) throw new Error(j.error || '요청 실패');
+  return j;
+}
+function toast(msg, err) { const t = h(`<div class="toast ${err ? 'err' : ''}">${esc(msg)}</div>`); document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
+window.toast = toast;
+async function downloadCsv(col) {
+  const r = await fetch('/api/admin/export/' + col, { credentials: 'same-origin' });
+  if (!r.ok) return toast('다운로드 실패', 1);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = `${col}_${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+}
+/* 업로드 전 자동 리사이즈·압축: 긴 변 최대 1920px, WebP(미지원 시 JPEG) 82% — 원본이 더 작으면 원본 유지 */
+async function optimizeImage(file, max = 1920, quality = 0.82) {
+  if (!/^image\/(jpeg|png|webp|bmp)$/.test(file.type)) return file; // gif(움짤)·svg는 그대로
+  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
+  const r = Math.min(1, max / Math.max(img.width, img.height));
+  const w = Math.round(img.width * r), hh = Math.round(img.height * r);
+  const c = document.createElement('canvas'); c.width = w; c.height = hh;
+  const ctx = c.getContext('2d'); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(img, 0, 0, w, hh);
+  URL.revokeObjectURL(img.src);
+  let blob = await new Promise((res) => c.toBlob(res, 'image/webp', quality));
+  if (!blob || blob.type !== 'image/webp') blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', quality));
+  if (!blob || (r === 1 && blob.size >= file.size)) return file;
+  const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
+  return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.' + ext, { type: blob.type });
+}
+async function uploadFile(file) {
+  const before = file.size;
+  try { file = await optimizeImage(file); } catch {}
+  const fd = new FormData(); fd.append('file', file);
+  const url = (await api('/api/admin/upload', { method: 'POST', body: fd })).url;
+  if (file.size < before * 0.9) toast(`이미지 최적화: ${(before / 1048576).toFixed(1)}MB → ${(file.size / 1024).toFixed(0)}KB`);
+  return url;
+}
+
+const IC = {
+  dash: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+  set: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>',
+  menu: '<path d="M4 6h16M4 12h10M4 18h16"/>', layout: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/>',
+  text: '<path d="M4 7V4h16v3M9 20h6M12 4v16"/>', page: '<path d="M14 3H6a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
+  img: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/>', pop: '<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M3 8h18"/>',
+  box: '<path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/>', tag: '<path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+  board: '<path d="M4 4h16v16H4zM4 9h16M9 9v11"/>', doc: '<path d="M6 3h9l5 5v13H6z"/><path d="M9 13h7M9 17h7M9 9h3"/>', star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>', faq: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 015 .5c0 1.5-2.5 2-2.5 3.5M12 17h.01"/>',
+  inq: '<path d="M4 5h16v11H9l-5 4z"/>', users: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c.8-3.5 3.4-5 7-5s6.2 1.5 7 5M16 4.5a3.5 3.5 0 010 7M22 20c-.5-2.5-2-4-4-4.6"/>',
+  flower: '<circle cx="12" cy="9" r="2.2"/><path d="M12 11.2V21M12 17c-2-2.5-5-2-5-2s1 4 5 4M12 15c2-2.5 5-2 5-2s-1 4-5 4M12 6.8C12 4 9.5 3 9.5 3s-1 3 2.5 3.8M12 6.8C12 4 14.5 3 14.5 3s1 3-2.5 3.8"/>',
+  won: '<path d="M4 6l3 12 5-10 5 10 3-12M3 11h18M3 14h18"/>', staff: '<circle cx="12" cy="7" r="4"/><path d="M5 21v-2a7 7 0 0114 0v2M12 11v5"/>',
+  share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>', key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>',
+  hist: '<path d="M3 12a9 9 0 109-9 9 9 0 00-6.4 2.6L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>', lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>', out: '<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/>',
+  ext: '<path d="M14 3h7v7M10 14L21 3M19 14v5a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h5"/>', bars: '<path d="M4 6h16M4 12h16M4 18h16"/>', banner: '<rect x="2" y="7" width="20" height="10" rx="1"/><path d="M6 11h8M6 14h5"/>',
+};
+const icon = (n) => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${IC[n] || IC.doc}</svg>`;
+const FRONT_ICONS = ['receipt', 'shield', 'news', 'clock', 'car', 'flower', 'user', 'heart', 'building', 'leaf', 'check', 'phone', 'map', 'card', 'star', 'hand'];
+
+/* ---------------- 오버레이 ---------------- */
+function drawer(title, { wide, footer = [] } = {}) {
+  const ov = h(`<div class="ov"><div class="drawer ${wide ? 'wide' : ''}"><div class="dh"><h3>${esc(title)}</h3><button class="btn btn-sm" data-x>닫기 ✕</button></div><div class="db"></div><div class="df"></div></div></div>`);
+  const close = () => ov.remove();
+  ov.addEventListener('mousedown', (e) => { if (e.target === ov) close(); });
+  $('[data-x]', ov).onclick = close;
+  footer.forEach((b) => $('.df', ov).appendChild(b));
+  if (!footer.length) $('.df', ov).remove();
+  document.body.appendChild(ov);
+  return { ov, body: $('.db', ov), foot: $('.df', ov), close };
+}
+function dialog(title, bodyHtml, buttons = []) {
+  const ov = h(`<div class="ov center"><div class="dialog"><div class="dh"><h3>${esc(title)}</h3><button class="btn btn-sm" data-x>✕</button></div><div class="db">${bodyHtml}</div><div class="df"></div></div></div>`);
+  const close = () => ov.remove();
+  ov.addEventListener('mousedown', (e) => { if (e.target === ov) close(); });
+  $('[data-x]', ov).onclick = close;
+  buttons.forEach(([label, cls, fn]) => { const b = h(`<button class="btn ${cls}">${label}</button>`); b.onclick = () => fn(close, ov); $('.df', ov).appendChild(b); });
+  document.body.appendChild(ov);
+  return { ov, body: $('.db', ov), close };
+}
+const confirmBox = (msg) => new Promise((res) => dialog('확인', `<p style="white-space:pre-line">${esc(msg)}</p>`, [['취소', '', (c) => { c(); res(false); }], ['확인', 'btn-p', (c) => { c(); res(true); }]]));
+const btn = (label, cls, fn) => { const b = h(`<button class="btn ${cls || ''}">${label}</button>`); b.onclick = fn; return b; };
+
+/* ---------------- 폼 엔진 ---------------- */
+function buildForm(fields, data = {}, ctx = {}) {
+  const el = h('<div class="fg"></div>');
+  const getters = {};
+  const wrap = (f, inner) => {
+    const d = h(`<div class="fld ${f.full || ['textarea', 'list', 'editor', 'image', 'icon'].includes(f.type) ? 'full' : ''}"><label>${esc(f.label)}${f.required ? ' <i>*</i>' : ''}</label></div>`);
+    d.appendChild(inner);
+    if (f.hint) d.appendChild(h(`<p class="hint">${esc(f.hint)}</p>`));
+    d.dataset.key = f.key;
+    return d;
+  };
+  for (const f of fields) {
+    if (f.type === 'section') { el.appendChild(h(`<div class="full sec-t">${esc(f.label)}</div>`)); continue; }
+    const v = data[f.key] ?? f.default ?? '';
+    let inner;
+    switch (f.type) {
+      case 'textarea':
+        inner = h(`<textarea class="ta" rows="${f.rows || 3}" placeholder="${esc(f.placeholder || '')}"></textarea>`); inner.value = v; getters[f.key] = () => inner.value; break;
+      case 'number': case 'money':
+        inner = h(`<input class="inp" type="number" step="${f.step || 1}" placeholder="${esc(f.placeholder || '')}">`); inner.value = v === '' ? '' : Number(v); getters[f.key] = () => (inner.value === '' ? '' : Number(inner.value)); break;
+      case 'select': {
+        const opts = typeof f.options === 'function' ? f.options(data) : f.options;
+        inner = h(`<select class="sel">${opts.map((o) => { const [val, lab] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(val)}">${esc(lab)}</option>`; }).join('')}</select>`);
+        inner.value = v; if (inner.value !== String(v) && opts.length) inner.selectedIndex = 0;
+        getters[f.key] = () => inner.value; break;
+      }
+      case 'switch':
+        inner = h(`<div class="row"><label class="sw"><input type="checkbox"><span></span></label><span class="hint" style="margin:0">${esc(f.text || '')}</span></div>`);
+        $('input', inner).checked = data[f.key] ?? f.default ?? false; getters[f.key] = () => $('input', inner).checked; break;
+      case 'date': inner = h('<input class="inp" type="date">'); inner.value = v; getters[f.key] = () => inner.value; break;
+      case 'datetime': inner = h('<input class="inp" type="datetime-local">'); inner.value = v ? String(v).slice(0, 16) : ''; getters[f.key] = () => inner.value; break;
+      case 'color':
+        inner = h(`<div class="color-fld"><input type="color"><input class="inp" style="width:120px"></div>`);
+        $('input[type=color]', inner).value = v || '#000000'; $('.inp', inner).value = v;
+        $('input[type=color]', inner).oninput = (e) => ($('.inp', inner).value = e.target.value);
+        getters[f.key] = () => $('.inp', inner).value; break;
+      case 'image': {
+        inner = h(`<div class="img-fld"><div class="pv"></div><div class="ctl"><div class="row"><input class="inp" placeholder="이미지 주소 또는 업로드"><button type="button" class="btn">업로드</button><button type="button" class="btn btn-d btn-sm" title="지우기">✕</button></div><input type="file" accept="image/*" hidden>${f.size ? `<p class="hint">권장 크기 ${esc(f.size)}</p>` : ''}</div></div>`);
+        const inp = $('.inp', inner), pv = $('.pv', inner);
+        const show = () => { pv.style.backgroundImage = inp.value ? `url('${asset(inp.value)}')` : ''; pv.textContent = inp.value ? '' : '이미지 없음'; };
+        inp.value = v; show(); inp.oninput = show;
+        $$('button', inner)[0].onclick = () => $('input[type=file]', inner).click();
+        $$('button', inner)[1].onclick = () => { inp.value = ''; show(); };
+        $('input[type=file]', inner).onchange = async (e) => { try { inp.value = await uploadFile(e.target.files[0]); show(); toast('업로드 완료'); } catch (er) { toast(er.message, 1); } };
+        getters[f.key] = () => inp.value; break;
+      }
+      case 'icon': {
+        inner = h(`<div class="icon-pick">${FRONT_ICONS.map((n) => `<button type="button" data-i="${n}" title="${n}">${frontIcon(n)}</button>`).join('')}</div>`);
+        let cur = v;
+        const mark = () => $$('button', inner).forEach((b) => b.classList.toggle('on', b.dataset.i === cur));
+        inner.onclick = (e) => { const b = e.target.closest('button'); if (b) { cur = b.dataset.i; mark(); } }; mark();
+        getters[f.key] = () => cur; break;
+      }
+      case 'list': {
+        inner = h('<div class="list-fld"><div class="items"></div><div class="list-add"><button type="button" class="btn btn-sm">＋ 항목 추가</button></div></div>');
+        const items = $('.items', inner); const subs = [];
+        const add = (val = {}) => {
+          const it = h(`<div class="list-item"><div class="li-h"><span class="no"></span><span class="sp"></span><button type="button" class="btn btn-xs" data-m="up">▲</button><button type="button" class="btn btn-xs" data-m="dn">▼</button><button type="button" class="btn btn-xs" data-m="cp">복제</button><button type="button" class="btn btn-xs btn-d" data-m="rm">삭제</button></div></div>`);
+          const sub = buildForm(f.fields, val); it.appendChild(sub.el); it._get = sub.get; items.appendChild(it); renum();
+          it.querySelector('.li-h').onclick = (e) => {
+            const m = e.target.dataset.m; if (!m) return;
+            if (m === 'rm') it.remove(); if (m === 'up' && it.previousElementSibling) items.insertBefore(it, it.previousElementSibling);
+            if (m === 'dn' && it.nextElementSibling) items.insertBefore(it.nextElementSibling, it); if (m === 'cp') { add(it._get()); items.insertBefore(items.lastElementChild, it.nextElementSibling); }
+            renum();
+          };
+        };
+        const renum = () => $$('.list-item', items).forEach((x, i) => ($('.no', x).textContent = `#${i + 1}`));
+        (Array.isArray(v) ? v : []).forEach(add);
+        $('.list-add button', inner).onclick = () => add({});
+        getters[f.key] = () => $$('.list-item', items).map((x) => x._get());
+        break;
+      }
+      case 'editor': {
+        inner = h('<div></div>');
+        const ed = new RichEditor(inner, { value: v, upload: uploadFile, onLoadPrev: f.copy ? (e) => copyPicker(e, ctx) : null });
+        getters[f.key] = () => ed.getHTML(); ctx.editor = ed; break;
+      }
+      case 'readonly': inner = h(`<div class="inp" style="background:#faf9f6;display:flex;align-items:center">${esc(f.render ? f.render(data) : v)}</div>`); break;
+      default:
+        inner = h(`<input class="inp" type="${f.inputType || 'text'}" placeholder="${esc(f.placeholder || '')}" ${f.maxlength ? `maxlength="${f.maxlength}"` : ''}>`); inner.value = v; getters[f.key] = () => inner.value.trim();
+    }
+    const node = wrap(f, inner);
+    if (f.onChange) inner.addEventListener('change', () => f.onChange(get(), api2));
+    el.appendChild(node);
+  }
+  const get = () => Object.fromEntries(Object.entries(getters).map(([k, g]) => [k, g()]));
+  const set = (k, val) => { const n = $(`[data-key="${k}"]`, el); if (!n) return; const i = $('input,select,textarea', n); if (i) { i.value = val; i.dispatchEvent(new Event('input')); } };
+  const api2 = { get, set, el };
+  return api2;
+}
+function frontIcon(n) {
+  const P = { receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>', shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>', news: '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M7 8h10M7 12h4M7 16h4M14 12h3v4h-3z"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>', car: '<path d="M3 16V11l2.5-5h13L21 11v5M3 16h18v2H3z"/><circle cx="7.5" cy="16" r="1.6"/><circle cx="16.5" cy="16" r="1.6"/>', flower: IC.flower, user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4-6.5 8-6.5s7 2 8 6.5"/>', heart: '<path d="M12 20s-8-5-8-11a4.5 4.5 0 018-2.8A4.5 4.5 0 0120 9c0 6-8 11-8 11z"/>', building: '<path d="M4 21V5l8-2v18M12 8h8v13M4 21h16"/>', leaf: '<path d="M5 19c0-9 6-14 15-14 0 9-5 15-14 15M5 19l8-8"/>', check: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 10"/>', phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/>', map: '<path d="M12 21s-7-6.5-7-12a7 7 0 0114 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>', card: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/>', star: IC.star, hand: '<path d="M7 11V6a1.5 1.5 0 013 0v4M10 10V4.5a1.5 1.5 0 013 0V10M13 10V5.5a1.5 1.5 0 013 0V11M16 11V8a1.5 1.5 0 013 0v6a7 7 0 01-7 7h-1a6 6 0 01-5-2.7L3.5 14"/>' };
+  return `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${P[n] || P.check}</svg>`;
+}
+
+/* ---------------- 이전 문서 불러오기 ---------------- */
+async function copyPicker(editor, ctx) {
+  const [posts, pages, boards] = await Promise.all([api('/api/admin/posts'), api('/api/admin/pages'), api('/api/admin/boards')]);
+  const bn = Object.fromEntries(boards.map((b) => [b.id, b.name]));
+  const docs = [...posts.map((p) => ({ ...p, kind: bn[p.boardId] || '게시글' })), ...pages.map((p) => ({ ...p, kind: '페이지' }))]
+    .filter((d) => d.id !== ctx.currentId).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+  const d = dialog('이전 문서 불러오기', `<div class="toolbar"><input class="inp search" placeholder="제목 검색"><select class="sel" style="width:auto"><option value="">전체</option>${[...new Set(docs.map((x) => x.kind))].map((k) => `<option>${esc(k)}</option>`).join('')}</select></div>
+    <div class="pick-list"></div><div class="pick-pv" hidden></div>
+    <div style="display:flex;gap:16px;margin-top:12px;flex-wrap:wrap">
+      <label><input type="radio" name="mode" value="replace" checked> 현재 내용을 바꾸기</label>
+      <label><input type="radio" name="mode" value="insert"> 커서 위치에 끼워넣기</label>
+      <label><input type="checkbox" name="title" checked> 제목도 가져오기</label></div>`, [
+    ['취소', '', (c) => c()],
+    ['가져오기', 'btn-p', (c, ov) => {
+      const id = $('input[name=doc]:checked', ov)?.value; if (!id) return toast('문서를 선택하세요', 1);
+      const doc = docs.find((x) => x.id === id);
+      if ($('input[name=mode]:checked', ov).value === 'replace') editor.setHTML(doc.content || ''); else editor.insertHTML(doc.content || '');
+      if ($('input[name=title]', ov).checked && ctx.form) ctx.form.set('title', doc.title + ' (복사)');
+      c(); toast('이전 문서 내용을 가져왔습니다.');
+    }],
+  ]);
+  const list = $('.pick-list', d.ov), q = $('.search', d.ov), k = $('select', d.ov), pv = $('.pick-pv', d.ov);
+  const draw = () => {
+    const rows = docs.filter((x) => (!q.value || x.title.includes(q.value)) && (!k.value || x.kind === k.value));
+    list.innerHTML = rows.length ? rows.map((x) => `<label><input type="radio" name="doc" value="${x.id}"><span style="flex:1"><b>${esc(x.title)}</b><br><small>${esc(x.kind)} · ${day(x.updatedAt)}</small></span></label>`).join('') : '<div class="empty">문서가 없습니다.</div>';
+  };
+  q.oninput = draw; k.onchange = draw; draw();
+  list.onchange = (e) => { const doc = docs.find((x) => x.id === e.target.value); pv.hidden = false; pv.innerHTML = doc.content || '(내용 없음)'; };
+}
+
+/* ---------------- 목록 엔진 ---------------- */
+const maskP = (p = '') => String(p).replace(/(\d{2,3})-?(\d{3,4})-?(\d{4})/, '$1-****-$3');
+const pill = (v, map = {}) => `<span class="pill ${map[v] || ''}">${esc(v || '-')}</span>`;
+const ST_INQ = { 신규: 'bad', 상담중: 'warn', 계약: 'info', 장례진행: 'acc', 완료: 'ok', 보류: '', 취소: '' };
+const ST_FUN = { 접수: 'warn', 진행중: 'acc', 완료: 'ok', 취소: '' };
+const ST_PAY = { 미납: 'bad', 부분납: 'warn', 완납: 'ok' };
+
+async function listScreen(root, cfg) {
+  let rows = [], page = 1;
+  const per = cfg.per || 20;
+  root.innerHTML = '';
+  if (cfg.desc) root.appendChild(h(`<p class="desc">${cfg.desc}</p>`));
+  const tb = h(`<div class="toolbar"><input class="inp search" placeholder="검색 (${esc((cfg.searchLabel || '이름, 제목'))})">${(cfg.filters || []).map((f) => `<select class="sel" data-f="${f.key}"><option value="">${esc(f.label)} 전체</option>${(typeof f.options === 'function' ? f.options() : f.options).map((o) => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}">${esc(l)}</option>`; }).join('')}</select>`).join('')}<span class="sp"></span></div>`);
+  if (cfg.csv) tb.appendChild(btn('CSV 다운로드', '', () => downloadCsv(cfg.col)));
+  (cfg.tools || []).forEach((t) => tb.appendChild(btn(t.label, t.cls, () => t.fn(reload))));
+  if (cfg.fields && cfg.create !== false) tb.appendChild(btn('＋ 새로 등록', 'btn-p', () => openForm(cfg, null, reload)));
+  root.appendChild(tb);
+  const card = h('<div class="card"><div class="tw"><table class="t"><thead></thead><tbody></tbody></table></div><div class="toolbar" style="padding:12px 16px;margin:0"><span class="cnt hint" style="margin:0"></span><span class="sp"></span><span class="pg"></span></div></div>');
+  root.appendChild(card);
+  if (cfg.filterPreset) Object.entries(cfg.filterPreset).forEach(([k, v]) => { const s = $(`[data-f="${k}"]`, tb); if (s) s.value = v; });
+
+  const cols = cfg.columns;
+  $('thead', card).innerHTML = `<tr>${cols.map((c) => `<th class="${c.num ? 'num' : ''}">${esc(c.label)}</th>`).join('')}<th></th></tr>`;
+  const draw = () => {
+    const q = $('.search', tb).value.trim();
+    const fs = $$('[data-f]', tb).filter((s) => s.value);
+    let list = rows.filter((r) => (!q || (cfg.search || ['name', 'title']).some((k) => String(r[k] ?? '').includes(q))) && fs.every((s) => String(r[s.dataset.f]) === s.value));
+    if (cfg.sort) list.sort(cfg.sort);
+    const pages = Math.max(1, Math.ceil(list.length / per)); page = Math.min(page, pages);
+    const view = list.slice((page - 1) * per, page * per);
+    $('tbody', card).innerHTML = view.length ? view.map((r) => `<tr data-id="${r.id}" class="${cfg.fields || cfg.onRow ? 'click' : ''}">${cols.map((c) => `<td class="${c.num ? 'num' : ''}">${c.toggle ? `<label class="sw" data-tg="${c.key}"><input type="checkbox" ${r[c.key] ? 'checked' : ''}><span></span></label>` : c.render ? c.render(r) : esc(r[c.key] ?? '')}</td>`).join('')}
+      <td class="acts">${(cfg.rowActions || []).map((a) => `<button class="btn btn-xs" data-ra="${a.key}">${a.label}</button>`).join('')}${cfg.copy ? '<button class="btn btn-xs" data-act="copy">복제</button>' : ''}${cfg.del !== false ? '<button class="btn btn-xs btn-d" data-act="del">삭제</button>' : ''}</td></tr>`).join('') : `<tr><td colspan="${cols.length + 1}" class="empty">${q || fs.length ? '검색 결과가 없습니다.' : '등록된 항목이 없습니다.'}</td></tr>`;
+    $('.cnt', card).textContent = `총 ${list.length}건`;
+    $('.pg', card).innerHTML = pages > 1 ? Array.from({ length: pages }, (_, i) => `<button class="btn btn-xs ${i + 1 === page ? 'btn-p' : ''}" data-pg="${i + 1}">${i + 1}</button>`).join(' ') : '';
+  };
+  const reload = async () => { rows = await api('/api/admin/' + cfg.col); if (cfg.transform) rows = cfg.transform(rows); draw(); cfg.onLoad?.(rows); };
+  $('.search', tb).oninput = () => { page = 1; draw(); };
+  $$('[data-f]', tb).forEach((s) => (s.onchange = () => { page = 1; draw(); }));
+  card.addEventListener('click', async (e) => {
+    const pg = e.target.closest('[data-pg]'); if (pg) { page = +pg.dataset.pg; return draw(); }
+    const tr = e.target.closest('tr[data-id]'); if (!tr) return;
+    const r = rows.find((x) => x.id === tr.dataset.id);
+    const tg = e.target.closest('[data-tg]');
+    if (tg) { if (e.target.tagName !== 'INPUT') return; await api(`/api/admin/${cfg.col}/${r.id}`, { method: 'PUT', body: { [tg.dataset.tg]: e.target.checked } }); r[tg.dataset.tg] = e.target.checked; toast(e.target.checked ? '노출로 변경했습니다' : '숨김으로 변경했습니다'); return; }
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (act === 'del') { if (await confirmBox(`'${r.title || r.name || r.question || r.label || r.no}' 항목을 삭제할까요?\n삭제 후에는 되돌릴 수 없습니다.`)) { await api(`/api/admin/${cfg.col}/${r.id}`, { method: 'DELETE' }); toast('삭제했습니다'); reload(); } return; }
+    if (act === 'copy') { const { id, createdAt, updatedAt, ...rest } = r; const c = cfg.copyTransform ? cfg.copyTransform(rest) : { ...rest, title: rest.title ? rest.title + ' (복사본)' : rest.title, name: rest.name && !rest.title ? rest.name + ' (복사본)' : rest.name, visible: false, active: false }; await api('/api/admin/' + cfg.col, { method: 'POST', body: c }); toast('복제했습니다. 숨김 상태로 만들어졌습니다.'); return reload(); }
+    const ra = e.target.closest('[data-ra]'); if (ra) return cfg.rowActions.find((a) => a.key === ra.dataset.ra).fn(r, reload);
+    if (e.target.closest('a,button,input,label')) return;
+    if (cfg.onRow) return cfg.onRow(r, reload);
+    if (cfg.fields) openForm(cfg, r, reload);
+  });
+  await reload();
+  return { reload };
+}
+
+function openForm(cfg, item, after) {
+  const isNew = !item;
+  const data = isNew ? { ...(typeof cfg.defaults === 'function' ? cfg.defaults() : cfg.defaults || {}) } : { ...item };
+  const ctx = { currentId: item?.id };
+  const save = btn(isNew ? '등록' : '저장', 'btn-p', async () => {
+    let body = form.get();
+    const miss = cfg.fields.find((f) => f.required && (body[f.key] === '' || body[f.key] == null));
+    if (miss) return toast(`${miss.label}을(를) 입력하세요`, 1);
+    if (cfg.beforeSave) { body = await cfg.beforeSave(body, item); if (!body) return; }
+    try {
+      const saved = isNew ? await api('/api/admin/' + cfg.col, { method: 'POST', body }) : await api(`/api/admin/${cfg.col}/${item.id}`, { method: 'PUT', body });
+      await cfg.afterSave?.(saved, body, isNew);
+      toast(isNew ? '등록했습니다' : '저장했습니다'); d.close(); after?.();
+    } catch (e) { toast(e.message, 1); }
+  });
+  const d = drawer((isNew ? '새 ' : '') + cfg.title + (isNew ? ' 등록' : ' 수정'), { wide: cfg.wide, footer: [btn('취소', '', () => d.close()), save] });
+  const fields = typeof cfg.fields === 'function' ? cfg.fields(data) : cfg.fields;
+  const form = buildForm(fields, data, ctx);
+  ctx.form = form;
+  if (cfg.formTop) d.body.appendChild(cfg.formTop(data));
+  d.body.appendChild(form.el);
+  cfg.onFormReady?.(form, data, d);
+}
+
+/* ---------------- 리소스 정의 ---------------- */
+let CACHE = {};
+const loadRefs = async () => { [CACHE.boards, CACHE.products, CACHE.staff, CACHE.customers, CACHE.extras, CACHE.pages] = await Promise.all(['boards', 'products', 'staff', 'customers', 'extras', 'pages'].map((c) => api('/api/admin/' + c))); };
+const dateIn = (r) => (!r.startDate && !r.endDate ? '상시' : `${r.startDate || '∞'} ~ ${r.endDate || '∞'}`);
+
+const R = {
+  banners: {
+    col: 'banners', title: '배너', copy: true, wide: true, search: ['title', 'subtitle'],
+    desc: '메인 슬라이드, 상단 띠배너, 중간 띠배너를 관리합니다. 노출 스위치와 기간으로 표시를 제어하세요.',
+    filters: [{ key: 'position', label: '위치', options: [['main', '메인 슬라이드'], ['top', '상단 띠배너'], ['middle', '중간 띠배너']] }],
+    sort: (a, b) => a.position.localeCompare(b.position) || (a.order || 0) - (b.order || 0),
+    columns: [
+      { label: '이미지', render: (r) => (r.image ? `<img class="th" src="${esc(asset(r.image))}">` : `<span class="ch-dot" style="width:64px;height:40px;border-radius:4px;background:${esc(r.bgColor || '#ccc')}"></span>`) },
+      { label: '위치', render: (r) => pill({ main: '메인 슬라이드', top: '상단 띠배너', middle: '중간 띠배너' }[r.position], { main: 'acc' }) },
+      { label: '제목', render: (r) => `<div class="strong">${esc(r.title).replace(/\n/g, ' ')}</div><div class="sub">${esc(r.subtitle || '')}</div>` },
+      { label: '기간', render: dateIn }, { label: '순서', key: 'order', num: true }, { label: '노출', key: 'active', toggle: true },
+    ],
+    defaults: { position: 'main', active: true, order: 1, theme: 'dark', textAlign: 'left', bgColor: '#1d2a2b', textColor: '#ffffff' },
+    fields: (d) => [
+      { key: 'position', label: '배너 위치', type: 'select', options: [['main', '메인 슬라이드 (상단 큰 배너)'], ['top', '상단 띠배너 (최상단 한 줄)'], ['middle', '중간 띠배너 (상품 아래)']], required: true },
+      { key: 'order', label: '노출 순서', type: 'number', hint: '작은 숫자가 먼저 나옵니다' },
+      { key: 'title', label: '제목', type: 'textarea', rows: 2, required: true, hint: '줄바꿈이 그대로 반영됩니다' },
+      { key: 'subtitle', label: '부제목', type: 'textarea', rows: 2 },
+      { key: 'eyebrow', label: '제목 위 작은 문구 (메인 슬라이드)', type: 'text', placeholder: '비워두면 "후불제상조 3일의약속"' },
+      { key: 'image', label: 'PC 이미지', type: 'image', size: '메인 1920×900 / 띠배너 1920×200' },
+      { key: 'mobileImage', label: '모바일 이미지 (선택)', type: 'image', size: '750×1100' },
+      { key: 'theme', label: '글자 색 테마', type: 'select', options: [['dark', '어두운 배경 + 흰 글씨'], ['light', '밝은 배경 + 검은 글씨']] },
+      { key: 'textAlign', label: '글 정렬', type: 'select', options: [['left', '왼쪽'], ['center', '가운데']] },
+      { key: 'buttonText', label: '버튼 1 문구', type: 'text' }, { key: 'buttonLink', label: '버튼 1 링크', type: 'text', placeholder: '#products, board.html?b=notice, https://...' },
+      { key: 'button2Text', label: '버튼 2 문구', type: 'text' }, { key: 'button2Link', label: '버튼 2 링크', type: 'text' },
+      { key: 'bgColor', label: '띠배너 배경색', type: 'color' }, { key: 'textColor', label: '띠배너 글자색', type: 'color' },
+      { key: 'startDate', label: '노출 시작일', type: 'date', hint: '비우면 즉시' }, { key: 'endDate', label: '노출 종료일', type: 'date', hint: '비우면 계속' },
+      { key: 'active', label: '노출', type: 'switch', text: '홈페이지에 표시' },
+    ],
+  },
+  popups: {
+    col: 'popups', title: '팝업', copy: true, search: ['title', 'content'],
+    desc: '메인 접속 시 뜨는 팝업입니다. 여러 개를 동시에 띄울 수 있고, 방문자는 "오늘 하루 보지 않기"를 누를 수 있습니다.',
+    columns: [
+      { label: '이미지', render: (r) => (r.image ? `<img class="th" src="${esc(asset(r.image))}">` : '<span class="sub">텍스트형</span>') },
+      { label: '제목', render: (r) => `<div class="strong">${esc(r.title)}</div><div class="sub">${esc((r.content || '').slice(0, 40))}</div>` },
+      { label: '기기', render: (r) => ({ all: 'PC+모바일', pc: 'PC', mobile: '모바일' }[r.device] || '') },
+      { label: '위치/크기', render: (r) => `${r.positionX}, ${r.positionY} · ${r.width}px` }, { label: '기간', render: dateIn }, { label: '노출', key: 'active', toggle: true },
+    ],
+    defaults: { active: true, device: 'all', width: 400, positionX: 80, positionY: 120, order: 1 },
+    fields: [
+      { key: 'title', label: '팝업 제목', type: 'text', required: true }, { key: 'device', label: '노출 기기', type: 'select', options: [['all', 'PC + 모바일'], ['pc', 'PC만'], ['mobile', '모바일만']] },
+      { key: 'image', label: '팝업 이미지', type: 'image', hint: '이미지만 넣으면 이미지 팝업, 비우면 텍스트 팝업이 됩니다.' },
+      { key: 'content', label: '내용 (텍스트)', type: 'textarea', rows: 4 },
+      { key: 'link', label: '클릭 시 이동 링크', type: 'text', placeholder: '#products 또는 https://' }, { key: 'linkText', label: '버튼 문구', type: 'text' },
+      { key: 'width', label: '가로 크기(px)', type: 'number' }, { key: 'order', label: '겹침 순서', type: 'number' },
+      { key: 'positionX', label: '왼쪽에서 위치(px)', type: 'number' }, { key: 'positionY', label: '위에서 위치(px)', type: 'number' },
+      { key: 'startDate', label: '시작일', type: 'date' }, { key: 'endDate', label: '종료일', type: 'date' },
+      { key: 'active', label: '노출', type: 'switch', text: '홈페이지에 표시' },
+    ],
+  },
+  products: {
+    col: 'products', title: '상품', copy: true, wide: true, search: ['name', 'subtitle', 'code'],
+    desc: '장례 상품과 가격, 구성품을 관리합니다. 구성품은 메인의 "구성 자세히 보기"와 비교표에 그대로 나옵니다.',
+    sort: (a, b) => (a.order || 0) - (b.order || 0),
+    columns: [
+      { label: '순서', key: 'order', num: true }, { label: '상품', render: (r) => `<div class="strong">${esc(r.name)} ${r.recommended ? '<span class="pill acc">추천</span>' : ''}</div><div class="sub">${esc(r.subtitle)} · ${esc(r.code || '')}</div>` },
+      { label: '정찰가', num: true, render: (r) => `<b>${won(r.price)}</b>원` }, { label: '구성품', num: true, render: (r) => (r.items || []).length + '개' }, { label: '노출', key: 'visible', toggle: true },
+    ],
+    defaults: { visible: true, order: 9, items: [], highlights: [] },
+    fields: [
+      { key: 'name', label: '상품명', type: 'text', required: true }, { key: 'subtitle', label: '부제 (예: 표준 3일장)', type: 'text' },
+      { key: 'code', label: '상품코드', type: 'text' }, { key: 'order', label: '노출 순서', type: 'number' },
+      { key: 'price', label: '정찰가 (원)', type: 'money', required: true }, { key: 'originalPrice', label: '정상가 (할인 표시용, 선택)', type: 'money' },
+      { key: 'badge', label: '뱃지 문구', type: 'text', placeholder: '가장 많이 선택' }, { key: 'recommended', label: '추천 강조', type: 'switch', text: '어두운 카드로 강조' },
+      { key: 'summary', label: '한 줄 소개', type: 'textarea', rows: 2 },
+      { key: 'highlightsText', label: '카드에 보일 핵심 항목 (한 줄에 하나)', type: 'textarea', rows: 4 },
+      { key: 'items', label: '상품 구성품', type: 'list', fields: [{ key: 'category', label: '구분', type: 'text', placeholder: '의전인력' }, { key: 'name', label: '항목', type: 'text', placeholder: '장례지도사' }, { key: 'detail', label: '내용', type: 'text', full: true, placeholder: '1명 / 3일 상주' }] },
+      { key: 'image', label: '상품 이미지 (선택)', type: 'image' }, { key: 'visible', label: '노출', type: 'switch', text: '홈페이지에 표시' },
+    ],
+    beforeSave: (b) => { b.highlights = String(b.highlightsText || '').split('\n').map((s) => s.trim()).filter(Boolean); delete b.highlightsText; return b; },
+  },
+  extras: {
+    col: 'extras', title: '추가품목', copy: true, search: ['name', 'category'], desc: '메인 상품 아래 "추가 선택 품목 정찰가" 표에 나오며, 장례 진행 정산에서도 선택할 수 있습니다.',
+    sort: (a, b) => (a.order || 0) - (b.order || 0),
+    columns: [{ label: '순서', key: 'order', num: true }, { label: '구분', key: 'category' }, { label: '품목', key: 'name' }, { label: '단위', key: 'unit' }, { label: '정찰가', num: true, render: (r) => won(r.price) + '원' }, { label: '노출', key: 'visible', toggle: true }],
+    defaults: { visible: true, order: 99 },
+    fields: [{ key: 'category', label: '구분', type: 'text', required: true }, { key: 'name', label: '품목명', type: 'text', required: true }, { key: 'unit', label: '단위', type: 'text' }, { key: 'price', label: '정찰가', type: 'money', required: true }, { key: 'order', label: '순서', type: 'number' }, { key: 'visible', label: '노출', type: 'switch' }],
+  },
+  boards: {
+    col: 'boards', title: '게시판', copy: true, search: ['name', 'slug'],
+    desc: '게시판을 새로 만들 수 있습니다. 만든 게시판은 메뉴 관리에서 대메뉴·서브메뉴에 연결하세요. (등록할 때 바로 메뉴에 추가할 수도 있습니다)',
+    sort: (a, b) => (a.order || 0) - (b.order || 0),
+    columns: [
+      { label: '게시판', render: (r) => `<div class="strong">${esc(r.name)}</div><div class="sub">board.html?b=${esc(r.slug)}</div>` },
+      { label: '형태', render: (r) => (r.skin === 'gallery' ? '갤러리형' : '목록형') }, { label: '글 수', num: true, render: (r) => (r._count ?? '') },
+      { label: '메인 최신글', key: 'showOnMain', toggle: true }, { label: '노출', key: 'visible', toggle: true },
+    ],
+    rowActions: [{ key: 'posts', label: '글 관리', fn: (r) => go('posts?board=' + r.id) }, { key: 'view', label: '보기', fn: (r) => open((window.BASE || '') + '/board.html?b=' + r.slug) }],
+    copyTransform: (r) => ({ ...r, name: r.name + ' (복사본)', slug: r.slug + '-copy', visible: false }),
+    transform: (rows) => rows.map((b) => ({ ...b, _count: (CACHE.posts || []).filter((p) => p.boardId === b.id).length })),
+    defaults: { skin: 'list', perPage: 10, visible: true, showOnMain: false, order: 9, addToMenu: '' },
+    fields: (d) => [
+      { key: 'name', label: '게시판 이름', type: 'text', required: true }, { key: 'slug', label: '게시판 주소 (영문)', type: 'text', required: true, placeholder: 'notice', hint: '홈페이지 주소: board.html?b=영문주소' },
+      { key: 'description', label: '설명 (게시판 상단 문구)', type: 'text', full: true },
+      { key: 'skin', label: '형태', type: 'select', options: [['list', '목록형 (공지·일반 게시판)'], ['gallery', '갤러리형 (썸네일 카드)']] }, { key: 'perPage', label: '페이지당 글 수', type: 'number' },
+      { key: 'order', label: '순서', type: 'number' }, { key: 'showOnMain', label: '메인 최신글', type: 'switch', text: '메인 "최신 게시글"에 표시' },
+      { key: 'visible', label: '노출', type: 'switch', text: '게시판 공개' },
+      ...(d.id ? [] : [{ key: 'addToMenu', label: '메뉴에 바로 추가', type: 'select', options: () => [['', '추가 안 함'], ['__top', '대메뉴로 추가'], ...(CACHE.menus || []).filter((m) => !m.parentId).map((m) => [m.id, `'${m.label}' 아래 서브메뉴로`])] }]),
+    ],
+    beforeSave: (b) => { b.slug = String(b.slug).toLowerCase().replace(/[^a-z0-9-_]/g, ''); if (!b.slug) { toast('영문 주소를 입력하세요', 1); return null; } return b; },
+    afterSave: async (saved, b, isNew) => {
+      if (isNew && b.addToMenu) await api('/api/admin/menus', { method: 'POST', body: { parentId: b.addToMenu === '__top' ? '' : b.addToMenu, label: saved.name, type: 'board', target: saved.slug, visible: true, order: 99 } });
+      if (b.addToMenu) await api(`/api/admin/boards/${saved.id}`, { method: 'PUT', body: { addToMenu: '' } });
+    },
+  },
+  posts: {
+    col: 'posts', title: '게시글', copy: true, wide: true, search: ['title', 'author'],
+    desc: '게시글을 작성합니다. 에디터 오른쪽 위 <b>"이전 문서 불러오기"</b>로 예전 글·페이지 내용을 복사해 올 수 있고, 목록의 <b>복제</b>로 글을 통째로 복사할 수 있습니다.',
+    filters: [{ key: 'boardId', label: '게시판', options: () => (CACHE.boards || []).map((b) => [b.id, b.name]) }],
+    sort: (a, b) => (b.isNotice ? 1 : 0) - (a.isNotice ? 1 : 0) || (b.createdAt || '').localeCompare(a.createdAt || ''),
+    columns: [
+      { label: '게시판', render: (r) => esc((CACHE.boards || []).find((b) => b.id === r.boardId)?.name || '-') },
+      { label: '제목', render: (r) => `${r.isNotice ? '<span class="pill bad">공지</span> ' : ''}<span class="strong">${esc(r.title)}</span>` },
+      { label: '작성자', key: 'author' }, { label: '작성일', render: (r) => day(r.createdAt) }, { label: '조회', num: true, render: (r) => won(r.views) }, { label: '노출', key: 'visible', toggle: true },
+    ],
+    defaults: () => ({ visible: true, author: ME?.name || '관리자', boardId: new URLSearchParams(location.hash.split('?')[1]).get('board') || CACHE.boards?.[0]?.id }),
+    fields: [
+      { key: 'boardId', label: '게시판', type: 'select', options: () => (CACHE.boards || []).map((b) => [b.id, b.name]), required: true },
+      { key: 'author', label: '작성자', type: 'text' },
+      { key: 'title', label: '제목', type: 'text', required: true, full: true },
+      { key: 'content', label: '내용', type: 'editor', copy: true },
+      { key: 'thumbnail', label: '대표 이미지 (갤러리형 썸네일)', type: 'image', hint: '비우면 본문 첫 이미지를 사용합니다.' },
+      { key: 'isNotice', label: '공지로 고정', type: 'switch', text: '목록 맨 위에 고정' }, { key: 'visible', label: '노출', type: 'switch', text: '공개' },
+    ],
+    copyTransform: (r) => ({ ...r, title: r.title + ' (복사본)', visible: false, views: 0, isNotice: false }),
+    rowActions: [{ key: 'view', label: '보기', fn: (r) => { const b = CACHE.boards.find((x) => x.id === r.boardId); open(`${window.BASE || ''}/board.html?b=${b?.slug}&id=${r.id}`); } }],
+  },
+  pages: {
+    col: 'pages', title: '페이지', copy: true, wide: true, search: ['title', 'slug'],
+    desc: '회사소개·장지 안내·약관처럼 고정된 내용을 자유롭게 편집하는 페이지입니다. 메뉴 관리에서 대메뉴·서브메뉴에 연결할 수 있습니다.',
+    columns: [{ label: '제목', render: (r) => `<div class="strong">${esc(r.title)}</div><div class="sub">page.html?p=${esc(r.slug)}</div>` }, { label: '수정일', render: (r) => day(r.updatedAt) }, { label: '노출', key: 'visible', toggle: true }],
+    rowActions: [{ key: 'view', label: '보기', fn: (r) => open(`${window.BASE || ''}/page.html?p=${r.slug}`) }],
+    copyTransform: (r) => ({ ...r, title: r.title + ' (복사본)', slug: r.slug + '-copy', visible: false }),
+    defaults: { visible: true },
+    fields: [
+      { key: 'title', label: '페이지 제목', type: 'text', required: true }, { key: 'slug', label: '페이지 주소 (영문)', type: 'text', required: true, hint: 'page.html?p=영문주소' },
+      { key: 'subtitle', label: '부제목', type: 'text', full: true }, { key: 'heroImage', label: '상단 배경 이미지', type: 'image' },
+      { key: 'content', label: '내용', type: 'editor', copy: true },
+      { key: 'hideCta', label: '하단 상담 배너 숨기기', type: 'switch' }, { key: 'visible', label: '노출', type: 'switch', text: '공개' },
+    ],
+    beforeSave: (b) => { b.slug = String(b.slug).toLowerCase().replace(/[^a-z0-9-_]/g, ''); return b.slug ? b : (toast('영문 주소를 입력하세요', 1), null); },
+  },
+  reviews: {
+    col: 'reviews', title: '이용후기', copy: true, search: ['title', 'author', 'content'],
+    desc: '메인 "이용후기" 영역에 최신순 6개까지 표시됩니다. 실제 고객의 동의를 받은 후기만 게시하세요.',
+    columns: [{ label: '제목', render: (r) => `<div class="strong">${esc(r.title)}</div><div class="sub">${esc((r.content || '').slice(0, 50))}</div>` }, { label: '작성자', key: 'author' }, { label: '상품', key: 'product' }, { label: '날짜', key: 'date' }, { label: '노출', key: 'visible', toggle: true }],
+    defaults: () => ({ visible: true, rating: 5, date: new Date().toISOString().slice(0, 10) }),
+    fields: [{ key: 'title', label: '제목', type: 'text', required: true, full: true }, { key: 'content', label: '내용', type: 'textarea', rows: 5 }, { key: 'author', label: '작성자 (예: 김○○ 님)', type: 'text' }, { key: 'region', label: '지역', type: 'text' }, { key: 'product', label: '이용 상품', type: 'select', options: () => ['', ...(CACHE.products || []).map((p) => p.name)] }, { key: 'rating', label: '별점', type: 'select', options: [5, 4, 3, 2, 1] }, { key: 'date', label: '날짜', type: 'date' }, { key: 'visible', label: '노출', type: 'switch' }],
+    beforeSave: (b) => ({ ...b, rating: Number(b.rating) }),
+  },
+  faqs: {
+    col: 'faqs', title: 'FAQ', copy: true, search: ['question', 'answer'], sort: (a, b) => (a.order || 0) - (b.order || 0),
+    columns: [{ label: '순서', key: 'order', num: true }, { label: '분류', key: 'category' }, { label: '질문', render: (r) => `<span class="strong">${esc(r.question)}</span>` }, { label: '노출', key: 'visible', toggle: true }],
+    defaults: { visible: true, order: 99 },
+    fields: [{ key: 'category', label: '분류', type: 'text' }, { key: 'order', label: '순서', type: 'number' }, { key: 'question', label: '질문', type: 'text', required: true, full: true }, { key: 'answer', label: '답변', type: 'textarea', rows: 6, required: true }, { key: 'visible', label: '노출', type: 'switch' }],
+  },
+  customers: {
+    col: 'customers', title: '고객', csv: true, wide: true, search: ['name', 'phone', 'no', 'memo', 'tags'], searchLabel: '이름, 연락처, 고객번호, 메모',
+    desc: '상담·계약·장례 고객을 한곳에서 관리합니다. 상담신청에서 "고객 DB 등록"을 누르면 자동으로 등록됩니다.',
+    filters: [{ key: 'status', label: '상태', options: ['상담고객', '계약고객', '장례진행', '장례완료', '휴면'] }, { key: 'grade', label: '등급', options: ['일반', 'VIP', '법인'] }],
+    columns: [{ label: '고객번호', key: 'no' }, { label: '이름', render: (r) => `<span class="strong">${esc(r.name)}</span>` }, { label: '연락처', render: (r) => esc(maskP(r.phone)) }, { label: '지역', key: 'address' }, { label: '관심상품', key: 'interest' }, { label: '등급', render: (r) => pill(r.grade, { VIP: 'acc', 법인: 'info' }) }, { label: '상태', render: (r) => pill(r.status, { 계약고객: 'info', 장례진행: 'acc', 장례완료: 'ok' }) }, { label: '등록일', render: (r) => day(r.createdAt) }],
+    defaults: { status: '상담고객', grade: '일반', source: '전화' },
+    formTop: (d) => { if (!d.id) return h('<div></div>'); const fs = (CACHE.funerals || []).filter((f) => f.customerId === d.id); const iq = (CACHE.inquiries || []).filter((i) => i.phone === d.phone); const top = h(`<div class="card" style="margin-bottom:16px"><div class="card-b"><div class="sec-t">이력 <span style="flex:1"></span><button class="btn btn-sm" data-xl>엑셀 다운로드 (암호화)</button></div>${iq.map((i) => `<div>📞 ${day(i.createdAt)} 상담신청 ${esc(i.type)} · ${pill(i.status, ST_INQ)}</div>`).join('')}${fs.map((f) => `<div>⚱ ${esc(f.startDate)} 장례 ${esc(f.productName)} · ${won(f.totalAmount)}원 ${pill(f.payStatus, ST_PAY)}</div>`).join('') || (iq.length ? '' : '<span class="hint">이력 없음</span>')}</div></div>`); $('[data-xl]', top).onclick = () => exportCustomers(['c:' + d.id]); return top; },
+    fields: [
+      { type: 'section', label: '기본 정보' }, { key: 'name', label: '이름', type: 'text', required: true }, { key: 'phone', label: '연락처', type: 'text', required: true }, { key: 'phone2', label: '보조 연락처', type: 'text' }, { key: 'email', label: '이메일', type: 'text' },
+      { key: 'address', label: '주소/지역', type: 'text', full: true },
+      { type: 'section', label: '관리 정보' }, { key: 'status', label: '상태', type: 'select', options: ['상담고객', '계약고객', '장례진행', '장례완료', '휴면'] }, { key: 'grade', label: '등급', type: 'select', options: ['일반', 'VIP', '법인'] },
+      { key: 'source', label: '유입 경로', type: 'select', options: ['홈페이지', '홈페이지(빠른상담)', '전화', '지인소개', '법인제휴', '병원', '기타'] }, { key: 'interest', label: '관심 상품', type: 'select', options: () => ['', ...(CACHE.products || []).map((p) => p.name)] },
+      { key: 'tags', label: '태그 (쉼표로 구분)', type: 'text', full: true }, { key: 'memo', label: '메모', type: 'textarea', rows: 5 },
+    ],
+  },
+  staff: {
+    col: 'staff', title: '의전팀장', search: ['name', 'phone', 'region'],
+    columns: [{ label: '이름', render: (r) => `<span class="strong">${esc(r.name)}</span>` }, { label: '직책', key: 'role' }, { label: '연락처', key: 'phone' }, { label: '담당 지역', key: 'region' }, { label: '자격', key: 'license' }, { label: '상태', render: (r) => pill(r.status, { 대기: 'ok', 출동중: 'acc', 휴무: '' }) }, { label: '진행 건', num: true, render: (r) => (CACHE.funerals || []).filter((f) => f.staffId === r.id && ['접수', '진행중'].includes(f.status)).length }],
+    defaults: { role: '의전팀장', status: '대기' },
+    fields: [{ key: 'name', label: '이름', type: 'text', required: true }, { key: 'role', label: '직책', type: 'select', options: ['의전팀장', '부팀장', '입관보조', '접객도우미', '상담사'] }, { key: 'phone', label: '연락처', type: 'text' }, { key: 'region', label: '담당 지역', type: 'text' }, { key: 'license', label: '자격', type: 'text' }, { key: 'status', label: '상태', type: 'select', options: ['대기', '출동중', '휴무'] }, { key: 'memo', label: '메모', type: 'textarea' }],
+  },
+  admins: {
+    col: 'admins', title: '관리자 계정', search: ['username', 'name'],
+    desc: '관리자 계정을 추가합니다. 최고관리자만 계정·SNS 비밀번호 열람이 가능합니다.',
+    columns: [{ label: '아이디', render: (r) => `<span class="strong">${esc(r.username)}</span>` }, { label: '이름', key: 'name' }, { label: '권한', render: (r) => pill(r.role === 'super' ? '최고관리자' : '일반관리자', { 최고관리자: 'acc' }) }, { label: '최근 로그인', render: (r) => dt(r.lastLogin) }, { label: '사용', key: 'active', toggle: true }],
+    defaults: { role: 'staff', active: true },
+    fields: (d) => [{ key: 'username', label: '아이디', type: 'text', required: !d.id }, { key: 'name', label: '이름', type: 'text' }, { key: 'password', label: d.id ? '새 비밀번호 (변경 시에만)' : '비밀번호', type: 'text', inputType: 'password', required: !d.id }, { key: 'role', label: '권한', type: 'select', options: [['staff', '일반관리자'], ['super', '최고관리자']] }, { key: 'active', label: '사용', type: 'switch' }],
+  },
+};
+
+/* ---------------- 화면 ---------------- */
+const NAV = [
+  ['', [['dashboard', '대시보드', 'dash']]],
+  ['고객관리', [['inquiries', '상담신청', 'inq'], ['customers', '고객 DB', 'users'], ['funerals', '장례 진행', 'flower'], ['settlement', '정산·매출', 'won'], ['staff', '의전팀장', 'staff'], ['retention', '보관기간·파기', 'lock']]],
+  ['사이트 관리', [['settings', '기본정보·SEO', 'set'], ['menus', '메뉴 관리', 'menu'], ['sections', '메인 섹션 노출', 'layout'], ['content', '화면 콘텐츠', 'text'], ['pages', '페이지 관리', 'page']]],
+  ['배너·팝업', [['banners', '배너 관리', 'banner'], ['popups', '팝업 관리', 'pop']]],
+  ['상품', [['products', '상품 관리', 'box'], ['extras', '추가품목 정찰가', 'tag']]],
+  ['게시판', [['boards', '게시판 관리', 'board'], ['posts', '게시글 관리', 'doc'], ['reviews', '이용후기', 'star'], ['faqs', '자주 묻는 질문', 'faq']]],
+  ['SNS', [['sns-studio', 'SNS 배포', 'share'], ['sns-history', '배포 이력', 'hist'], ['sns-accounts', 'SNS 계정', 'key']]],
+  ['설정', [['admins', '관리자 계정', 'lock'], ['password', '비밀번호 변경', 'key']]],
+];
+const TITLES = Object.fromEntries(NAV.flatMap(([, items]) => items.map(([k, t]) => [k, t])));
+const SCREENS = {};
+let ME = null;
+
+function showLogin() {
+  document.body.innerHTML = `<div class="login"><form><h1>3일의약속</h1><p>관리자 로그인</p>
+    <div class="fld"><input class="inp" name="u" placeholder="아이디" autocomplete="username" style="height:46px"></div>
+    <div class="fld"><input class="inp" name="p" type="password" placeholder="비밀번호" autocomplete="current-password" style="height:46px"></div>
+    <button class="btn btn-p">로그인</button>${window.BASE !== undefined ? '<p class="hint" style="margin-top:14px">데모: admin / admin1234</p>' : ''}</form></div>`;
+  $('form').onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api('/api/admin/login', { method: 'POST', body: { username: e.target.u.value, password: e.target.p.value } }); boot(); }
+    catch (er) { toast(er.message, 1); }
+  };
+}
+
+async function boot() {
+  try { ME = await api('/api/admin/me'); } catch { showLogin(); return; }
+  document.body.innerHTML = `<div class="app"><aside class="side"><div class="brand"><b>3일의약속</b><small>ADMIN</small></div>
+    ${NAV.map(([g, items]) => `<div class="grp">${g ? `<span>${g}</span>` : ''}${items.map(([k, t, i]) => `<a href="#/${k}" data-k="${k}">${icon(i)} ${t}${k === 'inquiries' ? '<b class="cnt" hidden></b>' : ''}</a>`).join('')}</div>`).join('')}
+    <div class="grp"><a href="${(window.BASE || '') + '/index.html'}" target="_blank">${icon('ext')} 홈페이지 보기</a><a href="#" id="logout">${icon('out')} 로그아웃</a></div></aside>
+    <div class="main"><div class="topbar"><button class="mbtn">${icon('bars')}</button><h2 id="ttl"></h2><span class="sp"></span><span class="who">${esc(ME.name || ME.username)} (${ME.role === 'super' ? '최고관리자' : '관리자'})</span></div><div class="content" id="content"></div></div></div>`;
+  $('#logout').onclick = async (e) => { e.preventDefault(); await api('/api/admin/logout', { method: 'POST' }); showLogin(); };
+  $('.mbtn').onclick = () => $('.side').classList.toggle('on');
+  if (ME.mustChange) setTimeout(() => toast('초기 비밀번호를 사용 중입니다. [설정 > 비밀번호 변경]에서 바꿔주세요.', 1), 600);
+  addEventListener('hashchange', route);
+  route();
+}
+function go(r) { location.hash = '#/' + r; }
+async function route() {
+  $$('.ov').forEach((o) => o.remove());
+  const [path] = location.hash.replace(/^#\//, '').split('?');
+  const key = path || 'dashboard';
+  $$('.side a').forEach((a) => a.classList.toggle('on', a.dataset.k === key));
+  $('.side').classList.remove('on');
+  $('#ttl').textContent = TITLES[key] || '';
+  const root = $('#content');
+  root.innerHTML = '<div class="empty">불러오는 중…</div>';
+  try {
+    await loadRefs();
+    [CACHE.posts, CACHE.menus, CACHE.inquiries, CACHE.funerals] = await Promise.all(['posts', 'menus', 'inquiries', 'funerals'].map((c) => api('/api/admin/' + c)));
+    const n = CACHE.inquiries.filter((i) => i.status === '신규').length; const c = $('.side .cnt'); c.hidden = !n; c.textContent = n;
+    if (SCREENS[key]) await SCREENS[key](root);
+    else if (R[key]) {
+      const cfg = { ...R[key] };
+      if (key === 'posts') { const b = new URLSearchParams(location.hash.split('?')[1]).get('board'); if (b) cfg.filterPreset = { boardId: b }; }
+      await listScreen(root, cfg);
+      if (cfg.filterPreset) $$('[data-f]', root).forEach((s) => s.dispatchEvent(new Event('change')));
+    } else root.innerHTML = '<div class="empty">없는 메뉴입니다.</div>';
+  } catch (e) { root.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+
+/* 대시보드 */
+SCREENS.dashboard = async (root) => {
+  const d = await api('/api/admin/dashboard');
+  const max = Math.max(1, ...d.trend.map((t) => t.count));
+  const rc = await api('/api/admin/retention/count').catch(() => ({ expired: 0 }));
+  root.innerHTML = (rc.expired ? `<a href="#/retention" class="card" style="display:flex;gap:10px;align-items:center;padding:14px 18px;margin-bottom:14px;border-color:#f0c4bd;background:var(--bad-bg);color:var(--bad);font-weight:600">${icon('lock')} 보관기간(${rc.days}일)이 지난 고객 ${rc.expired}명이 있습니다. 엑셀로 보관한 뒤 파기해 주세요. →</a>` : '') + `<div class="kpis">
+    <div class="kpi hl"><small>신규 상담 (미처리)</small><strong>${d.newInquiries}<em>건</em></strong></div>
+    <div class="kpi"><small>오늘 상담신청</small><strong>${d.todayInquiries}<em>건</em></strong></div>
+    <div class="kpi"><small>진행 중 장례</small><strong>${d.ongoingFunerals}<em>건</em></strong></div>
+    <div class="kpi"><small>이번 달 매출 (${d.monthFunerals}건)</small><strong>${won(d.monthRevenue)}<em>원</em></strong></div></div>
+  <div class="grid2"><div class="card"><div class="card-h"><h3>최근 14일 상담신청</h3></div><div class="card-b"><div class="chart">${d.trend.map((t) => `<div class="b"><b>${t.count || ''}</b><i style="height:${(t.count / max) * 120}px"></i><span>${t.day.slice(8)}</span></div>`).join('')}</div></div></div>
+    <div class="card"><div class="card-h"><h3>상담 상태</h3></div><div class="card-b stat-rows">${['신규', '상담중', '계약', '장례진행', '완료', '보류', '취소'].map((s) => `<div><span>${pill(s, ST_INQ)}</span><b>${d.byStatus[s] || 0}건</b></div>`).join('')}<div><span>미수금 합계</span><b style="color:var(--bad)">${won(d.unpaid)}원</b></div><div><span>고객 DB</span><b>${d.customers}명</b></div></div></div></div>
+  <div class="grid2"><div class="card"><div class="card-h"><h3>최근 상담신청</h3><span class="sp"></span><a class="btn btn-sm" href="#/inquiries">전체 보기</a></div><div class="tw"><table class="t"><tbody>${d.recentInquiries.map((i) => `<tr><td>${pill(i.status, ST_INQ)}</td><td class="strong">${esc(i.name)}</td><td>${esc(i.phone)}</td><td>${esc(i.type)}</td><td class="sub">${dt(i.createdAt)}</td></tr>`).join('') || '<tr><td class="empty">없음</td></tr>'}</tbody></table></div></div>
+    <div class="card"><div class="card-h"><h3>진행 중 장례</h3><span class="sp"></span><a class="btn btn-sm" href="#/funerals">전체 보기</a></div><div class="tw"><table class="t"><tbody>${d.activeFunerals.map((f) => `<tr><td>${pill(f.status, ST_FUN)}</td><td class="strong">${esc(f.deceased)}</td><td>${esc(f.funeralHall)}</td><td>${esc(f.staffName || '')}</td></tr>`).join('') || '<tr><td class="empty">없음</td></tr>'}</tbody></table></div></div></div>`;
+};
+
+/* 기본정보 */
+SCREENS.settings = async (root) => {
+  const s = await api('/api/admin/settings');
+  const f = buildForm([
+    { type: 'section', label: '로고·브랜드' }, { key: 'siteName', label: '사이트명', type: 'text' }, { key: 'slogan', label: '슬로건', type: 'text' },
+    { key: 'logoText', label: '로고 글자', type: 'text' }, { key: 'logoSub', label: '로고 옆 작은 글자', type: 'text' },
+    { key: 'logoImage', label: '로고 이미지 (넣으면 글자 대신 표시)', type: 'image', size: '높이 80px PNG' }, { key: 'favicon', label: '파비콘', type: 'image', size: '64×64' },
+    { key: 'accentColor', label: '포인트 색상', type: 'color', hint: '버튼·강조색이 모두 바뀝니다' }, { key: 'siteUrl', label: '홈페이지 주소', type: 'text', placeholder: 'https://www.3promise.com', hint: 'SNS 배포 시 이미지·링크 주소에 사용합니다' },
+    { type: 'section', label: '연락처' }, { key: 'phoneConsult', label: '장례상담 번호', type: 'text' }, { key: 'phoneConsultHours', label: '상담 운영시간', type: 'text' },
+    { key: 'phoneEmergency', label: '긴급 장례접수 번호', type: 'text' }, { key: 'phoneEmergencyHours', label: '접수 운영시간', type: 'text' },
+    { key: 'kakaoUrl', label: '카카오톡 상담 링크', type: 'text' }, { key: 'blogUrl', label: '블로그 링크', type: 'text' }, { key: 'youtubeUrl', label: '유튜브 링크', type: 'text' },
+    { type: 'section', label: '사업자 정보 (하단)' }, { key: 'company', label: '상호', type: 'text' }, { key: 'ceo', label: '대표자', type: 'text' }, { key: 'address', label: '주소', type: 'text', full: true },
+    { key: 'bizNo', label: '사업자등록번호', type: 'text' }, { key: 'mailOrderNo', label: '통신판매업신고', type: 'text' }, { key: 'fax', label: '팩스', type: 'text' }, { key: 'email', label: '이메일', type: 'text' },
+    { key: 'privacyOfficer', label: '개인정보 보호책임자', type: 'text' }, { key: 'copyright', label: '저작권 문구', type: 'text' },
+    { type: 'section', label: '검색엔진 (SEO)' }, { key: 'seoTitle', label: '브라우저 제목', type: 'text', full: true }, { key: 'seoDescription', label: '검색 설명문', type: 'textarea', rows: 3 },
+  ], s);
+  root.innerHTML = '';
+  const card = h('<div class="card"><div class="card-b"></div><div class="card-h" style="border-top:1px solid var(--line2);border-bottom:0;justify-content:flex-end"></div></div>');
+  $('.card-b', card).appendChild(f.el);
+  $('.card-h', card).appendChild(btn('저장', 'btn-p', async () => { await api('/api/admin/settings', { method: 'PUT', body: f.get() }); toast('저장했습니다. 홈페이지에 바로 반영됩니다.'); }));
+  root.appendChild(card);
+};
+
+/* 메뉴 관리 */
+SCREENS.menus = async (root) => {
+  const menus = (await api('/api/admin/menus')).sort((a, b) => (a.order || 0) - (b.order || 0));
+  const tops = menus.filter((m) => !m.parentId);
+  const tlabel = (m) => ({ section: '메인 섹션 #' + m.target, board: '게시판 · ' + ((CACHE.boards.find((b) => b.slug === m.target) || {}).name || m.target), page: '페이지 · ' + ((CACHE.pages.find((p) => p.slug === m.target) || {}).title || m.target), link: '링크 · ' + m.target }[m.type]);
+  const row = (m, child) => `<div class="node ${child ? 'child' : ''} ${m.visible ? '' : 'off'}" data-id="${m.id}">
+    <span class="ord"><button class="btn btn-xs" data-m="up">▲</button><button class="btn btn-xs" data-m="dn">▼</button></span>
+    <span class="lbl">${child ? '└ ' : ''}${esc(m.label)}</span><span class="tg">${esc(tlabel(m))}</span>
+    <label class="sw" title="노출/숨김"><input type="checkbox" data-m="vis" ${m.visible ? 'checked' : ''}><span></span></label>
+    ${child ? '' : '<button class="btn btn-xs" data-m="addsub">＋ 서브</button>'}<button class="btn btn-xs" data-m="edit">수정</button><button class="btn btn-xs btn-d" data-m="del">삭제</button></div>`;
+  root.innerHTML = `<p class="desc">홈페이지 상단 메뉴입니다. <b>스위치를 끄면 메뉴가 숨겨집니다</b> (대메뉴를 숨기면 서브메뉴도 함께 숨겨집니다). ▲▼로 순서를 바꾸세요.</p>
+    <div class="toolbar"><span class="sp"></span><button class="btn btn-p" data-m="addtop">＋ 대메뉴 추가</button></div>
+    <div class="card tree">${tops.map((t) => row(t) + menus.filter((c) => c.parentId === t.id).map((c) => row(c, 1)).join('')).join('') || '<div class="empty">메뉴가 없습니다.</div>'}</div>`;
+  const reload = () => SCREENS.menus(root);
+  const edit = (m, parentId) => {
+    const isNew = !m;
+    const data = m || { parentId: parentId || '', type: 'section', target: 'intro', visible: true, order: (menus.filter((x) => x.parentId === (parentId || '')).length + 1) };
+    const fields = [
+      { key: 'label', label: '메뉴 이름', type: 'text', required: true },
+      { key: 'parentId', label: '위치', type: 'select', options: [['', '대메뉴'], ...tops.filter((t) => t.id !== data.id).map((t) => [t.id, `'${t.label}'의 서브메뉴`])] },
+      { key: 'type', label: '연결 종류', type: 'select', options: [['section', '메인 화면 섹션'], ['board', '게시판'], ['page', '페이지'], ['link', '직접 입력 링크']] },
+      { key: 'tSection', label: '연결할 섹션', type: 'select', options: [['promise', '3대 약속'], ['intro', '회사소개'], ['products', '상품안내'], ['extras', '추가품목 정찰가'], ['included', '기본 포함 서비스'], ['process', '장례 절차'], ['services', '장지·법인'], ['reviews', '이용후기'], ['board', '최신 게시글'], ['faq', '자주 묻는 질문'], ['contact', '상담신청']], default: data.type === 'section' ? data.target : 'intro' },
+      { key: 'tBoard', label: '연결할 게시판', type: 'select', options: CACHE.boards.map((b) => [b.slug, b.name]), default: data.type === 'board' ? data.target : '' },
+      { key: 'tPage', label: '연결할 페이지', type: 'select', options: CACHE.pages.map((p) => [p.slug, p.title]), default: data.type === 'page' ? data.target : '' },
+      { key: 'tLink', label: '링크 주소', type: 'text', placeholder: 'https://', default: data.type === 'link' ? data.target : '' },
+      { key: 'newWindow', label: '새 창으로 열기', type: 'switch' }, { key: 'visible', label: '노출', type: 'switch', text: '메뉴에 표시' },
+    ];
+    const f = buildForm(fields, data);
+    const sync = () => { const t = $('[data-key=type] select', f.el).value; ['tSection', 'tBoard', 'tPage', 'tLink'].forEach((k) => ($(`[data-key=${k}]`, f.el).style.display = { section: 'tSection', board: 'tBoard', page: 'tPage', link: 'tLink' }[t] === k ? '' : 'none')); };
+    $('[data-key=type] select', f.el).onchange = sync; sync();
+    const dd = dialog(isNew ? '메뉴 추가' : '메뉴 수정', '', [['취소', '', (c) => c()], [isNew ? '추가' : '저장', 'btn-p', async (c) => {
+      const v = f.get(); if (!v.label) return toast('메뉴 이름을 입력하세요', 1);
+      const target = { section: v.tSection, board: v.tBoard, page: v.tPage, link: v.tLink }[v.type];
+      if (!target) return toast('연결 대상을 선택하세요', 1);
+      const body = { label: v.label, parentId: v.parentId, type: v.type, target, newWindow: v.newWindow, visible: v.visible, order: data.order };
+      if (isNew) await api('/api/admin/menus', { method: 'POST', body }); else await api('/api/admin/menus/' + m.id, { method: 'PUT', body });
+      c(); toast('저장했습니다'); reload();
+    }]]);
+    dd.body.appendChild(f.el); $('.fg', dd.body).style.gridTemplateColumns = '1fr';
+  };
+  root.onclick = async (e) => {
+    const b = e.target.closest('[data-m]'); if (!b) return;
+    const id = b.closest('[data-id]')?.dataset.id; const m = menus.find((x) => x.id === id);
+    const act = b.dataset.m;
+    if (act === 'addtop') return edit(null, '');
+    if (act === 'addsub') return edit(null, id);
+    if (act === 'edit') return edit(m);
+    if (act === 'vis') { if (e.target.tagName !== 'INPUT') return; await api('/api/admin/menus/' + id, { method: 'PUT', body: { visible: e.target.checked } }); toast(e.target.checked ? `'${m.label}' 메뉴를 노출합니다` : `'${m.label}' 메뉴를 숨깁니다`); return reload(); }
+    if (act === 'del') { const kids = menus.filter((x) => x.parentId === id); if (!(await confirmBox(`'${m.label}' 메뉴를 삭제할까요?${kids.length ? `\n서브메뉴 ${kids.length}개도 함께 삭제됩니다.` : ''}`))) return; for (const k of [...kids, m]) await api('/api/admin/menus/' + k.id, { method: 'DELETE' }); return reload(); }
+    if (act === 'up' || act === 'dn') {
+      const sibs = menus.filter((x) => x.parentId === m.parentId); const i = sibs.indexOf(m); const j = act === 'up' ? i - 1 : i + 1;
+      if (j < 0 || j >= sibs.length) return;
+      [sibs[i], sibs[j]] = [sibs[j], sibs[i]];
+      await Promise.all(sibs.map((x, k) => api('/api/admin/menus/' + x.id, { method: 'PUT', body: { order: k + 1 } })));
+      reload();
+    }
+  };
+};
+
+/* 메인 섹션 노출·순서 */
+SCREENS.sections = async (root) => {
+  let list = await api('/api/admin/main-sections');
+  const draw = () => {
+    root.innerHTML = `<p class="desc">메인 화면에 보일 섹션과 순서를 정합니다. 내용 수정은 <a href="#/content" style="color:var(--accent)">화면 콘텐츠</a>에서 할 수 있습니다.</p><div class="card tree">${list.map((s, i) => `<div class="node ${s.visible ? '' : 'off'}" data-i="${i}"><span class="ord"><button class="btn btn-xs" data-m="up">▲</button><button class="btn btn-xs" data-m="dn">▼</button></span><span class="lbl">${i + 1}. ${esc(s.label)}</span><span class="tg">#${esc(s.key)}</span><label class="sw"><input type="checkbox" data-m="vis" ${s.visible ? 'checked' : ''}><span></span></label></div>`).join('')}</div>
+    <div class="toolbar" style="margin-top:14px"><span class="sp"></span><a class="btn" href="${(window.BASE || '') + '/index.html'}" target="_blank">홈페이지 확인</a><button class="btn btn-p" id="sv">저장</button></div>`;
+    $('#sv').onclick = async () => { await api('/api/admin/main-sections', { method: 'PUT', body: list }); toast('저장했습니다'); };
+  };
+  root.onclick = (e) => {
+    const b = e.target.closest('[data-m]'); if (!b || b.dataset.m === 'vis') return;
+    const i = +b.closest('[data-i]').dataset.i, j = b.dataset.m === 'up' ? i - 1 : i + 1;
+    if (j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]]; draw();
+  };
+  root.onchange = (e) => { if (e.target.dataset.m === 'vis') { list[+e.target.closest('[data-i]').dataset.i].visible = e.target.checked; draw(); } };
+  draw();
+};
+
+/* 화면 콘텐츠 (스키마 기반) */
+SCREENS.content = async (root) => {
+  const { schema, content } = await api('/api/admin/content');
+  root.innerHTML = `<p class="desc">홈페이지 각 영역의 글자와 이미지를 바꿉니다. 저장하면 홈페이지에 바로 반영됩니다.</p><div style="display:grid;grid-template-columns:220px 1fr;gap:14px;align-items:start" class="cgrid"><div class="card" id="secs"></div><div id="ed"></div></div>`;
+  const secs = $('#secs');
+  secs.innerHTML = schema.map((s, i) => `<a href="#" data-i="${i}" style="display:block;padding:11px 16px;border-bottom:1px solid var(--line2)">${esc(s.label)}</a>`).join('');
+  const show = (i) => {
+    $$('a', secs).forEach((a) => { a.style.background = a.dataset.i == i ? 'var(--accent-bg)' : ''; a.style.fontWeight = a.dataset.i == i ? 700 : 400; });
+    const s = schema[i];
+    const f = buildForm(s.fields, content[s.key] || {});
+    const ed = $('#ed'); ed.innerHTML = '';
+    const card = h(`<div class="card"><div class="card-h"><h3>${esc(s.label)}</h3><span class="sp"></span></div><div class="card-b"></div></div>`);
+    $('.card-h', card).appendChild(btn('저장', 'btn-p', async () => { content[s.key] = await api('/api/admin/content/' + s.key, { method: 'PUT', body: f.get() }); toast('저장했습니다'); }));
+    $('.card-b', card).appendChild(f.el); ed.appendChild(card);
+  };
+  secs.onclick = (e) => { const a = e.target.closest('a'); if (a) { e.preventDefault(); show(+a.dataset.i); } };
+  show(0);
+};
+
+/* 상담신청 */
+SCREENS.inquiries = async (root) => {
+  await listScreen(root, {
+    col: 'inquiries', csv: true, search: ['name', 'phone', 'message', 'no', 'region'], searchLabel: '이름, 연락처, 내용',
+    desc: '홈페이지·전화로 들어온 상담입니다. 행을 누르면 상세·상담 메모·고객 등록·장례 접수를 할 수 있습니다.',
+    filters: [{ key: 'status', label: '상태', options: Object.keys(ST_INQ) }, { key: 'type', label: '유형', options: ['사전상담', '긴급접수', '장지상담', '법인제휴', '기타'] }],
+    sort: (a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''),
+    columns: [{ label: '상태', render: (r) => pill(r.status, ST_INQ) }, { label: '접수번호', key: 'no' }, { label: '이름', render: (r) => `<span class="strong">${esc(r.name)}</span>` }, { label: '연락처', render: (r) => esc(maskP(r.phone)) }, { label: '유형', key: 'type' }, { label: '관심상품', key: 'product' }, { label: '지역', key: 'region' }, { label: '담당', key: 'manager' }, { label: '접수일시', render: (r) => dt(r.createdAt) }],
+    tools: [{ label: '＋ 전화 상담 등록', cls: 'btn-p', fn: (reload) => inquiryDetail(null, reload) }],
+    onRow: (r, reload) => inquiryDetail(r, reload),
+  });
+};
+function inquiryDetail(r, reload) {
+  const isNew = !r; r = r || { status: '신규', type: '사전상담', source: '전화', logs: [] };
+  const f = buildForm([
+    { key: 'name', label: '이름', type: 'text', required: true }, { key: 'phone', label: '연락처', type: 'text', required: true },
+    { key: 'type', label: '유형', type: 'select', options: ['사전상담', '긴급접수', '장지상담', '법인제휴', '기타'] }, { key: 'product', label: '관심 상품', type: 'select', options: ['', ...CACHE.products.map((p) => p.name)] },
+    { key: 'region', label: '지역', type: 'text' }, { key: 'source', label: '유입', type: 'select', options: ['홈페이지', '홈페이지(빠른상담)', '전화', '지인소개', '법인제휴', '병원', '기타'] },
+    { key: 'status', label: '처리 상태', type: 'select', options: Object.keys(ST_INQ) }, { key: 'manager', label: '담당자', type: 'text' },
+    { key: 'message', label: '문의 내용', type: 'textarea', rows: 4 },
+  ], r);
+  const save = btn(isNew ? '등록' : '저장', 'btn-p', async () => {
+    const b = f.get(); if (!b.name || !b.phone) return toast('이름과 연락처를 입력하세요', 1);
+    if (isNew) await api('/api/admin/inquiries', { method: 'POST', body: b }); else await api('/api/admin/inquiries/' + r.id, { method: 'PUT', body: b });
+    toast('저장했습니다'); d.close(); reload();
+  });
+  const d = drawer(isNew ? '전화 상담 등록' : `상담 ${r.no}`, { footer: [btn('닫기', '', () => d.close()), save] });
+  if (!isNew) {
+    const bar = h(`<div class="toolbar"><a class="btn" href="tel:${esc(r.phone)}">📞 전화걸기</a><span class="sp"></span></div>`);
+    bar.appendChild(btn(r.customerId ? '고객 DB 보기' : '고객 DB 등록', '', async () => { if (r.customerId) return go('customers'); await api(`/api/admin/inquiries/${r.id}/convert`, { method: 'POST' }); toast('고객 DB에 등록했습니다'); d.close(); reload(); }));
+    bar.appendChild(btn('장례 접수 생성', 'btn-a', async () => {
+      const conv = await api(`/api/admin/inquiries/${r.id}/convert`, { method: 'POST' });
+      const prod = CACHE.products.find((p) => p.name === r.product);
+      await api('/api/admin/funerals', { method: 'POST', body: { customerId: conv.customer.id, chiefMourner: r.name, chiefPhone: r.phone, productId: prod?.id || '', productName: prod?.name || '', basePrice: prod?.price || 0, totalAmount: prod?.price || 0, paidAmount: 0, payStatus: '미납', status: '접수', startDate: new Date().toISOString().slice(0, 10), extraItems: [], inquiryId: r.id } });
+      await api('/api/admin/inquiries/' + r.id, { method: 'PUT', body: { status: '장례진행' } });
+      await api(`/api/admin/inquiries/${r.id}/log`, { method: 'POST', body: { text: '장례 접수 생성' } });
+      toast('장례 진행에 등록했습니다'); d.close(); go('funerals');
+    }));
+    d.body.appendChild(bar);
+  }
+  d.body.appendChild(h('<div class="card" style="margin-bottom:16px"><div class="card-b"></div></div>'));
+  $('.card .card-b', d.body).appendChild(f.el);
+  if (!isNew) {
+    const logs = h(`<div class="card"><div class="card-h"><h3>상담 메모·이력</h3></div><div class="card-b"><div class="row" style="display:flex;gap:8px;margin-bottom:16px"><input class="inp" placeholder="통화 내용, 다음 연락 일정 등을 남기세요"><button class="btn btn-p">메모 추가</button></div><div class="timeline">${(r.logs || []).map((l) => `<div class="tl"><small>${dt(l.at)} · ${esc(l.by)}</small><div>${esc(l.text)}</div></div>`).join('') || '<p class="hint">기록이 없습니다.</p>'}</div></div></div>`);
+    $('button', logs).onclick = async () => {
+      const v = $('input', logs).value.trim(); if (!v) return;
+      const u = await api(`/api/admin/inquiries/${r.id}/log`, { method: 'POST', body: { text: v } }); r.logs = u.logs; $('input', logs).value = '';
+      $('.timeline', logs).innerHTML = u.logs.map((l) => `<div class="tl"><small>${dt(l.at)} · ${esc(l.by)}</small><div>${esc(l.text)}</div></div>`).join(''); reload();
+    };
+    d.body.appendChild(logs);
+  }
+}
+
+/* 장례 진행 */
+SCREENS.funerals = async (root) => {
+  const cfg = {
+    col: 'funerals', title: '장례', wide: true, csv: true, search: ['no', 'deceased', 'chiefMourner', 'chiefPhone', 'funeralHall'], searchLabel: '접수번호, 고인, 상주, 장례식장',
+    desc: '장례 접수부터 발인·정산까지 관리합니다. 상품과 추가품목을 고르면 정산 금액이 자동 계산됩니다.',
+    filters: [{ key: 'status', label: '진행', options: Object.keys(ST_FUN) }, { key: 'payStatus', label: '정산', options: Object.keys(ST_PAY) }],
+    rowActions: [{ key: 'print', label: '정산서', fn: (r) => printStatement(r) }],
+    sort: (a, b) => (b.startDate || '').localeCompare(a.startDate || ''),
+    columns: [{ label: '진행', render: (r) => pill(r.status, ST_FUN) }, { label: '접수번호', key: 'no' }, { label: '고인', render: (r) => `<span class="strong">${esc(r.deceased || '-')}</span>` }, { label: '상주', render: (r) => `${esc(r.chiefMourner)}<div class="sub">${esc(maskP(r.chiefPhone))}</div>` }, { label: '장례식장', key: 'funeralHall' }, { label: '상품', key: 'productName' }, { label: '의전팀장', key: 'staffName' }, { label: '일정', render: (r) => `${esc(r.startDate || '')} ~ ${esc(r.endDate || '')}` }, { label: '정산액', num: true, render: (r) => `<b>${won(r.totalAmount)}</b>` }, { label: '정산', render: (r) => pill(r.payStatus, ST_PAY) }],
+    defaults: () => ({ status: '접수', payStatus: '미납', startDate: new Date().toISOString().slice(0, 10), extraItems: [], discount: 0, paidAmount: 0 }),
+    fields: [
+      { type: 'section', label: '고인·상주' }, { key: 'deceased', label: '고인 성함', type: 'text', required: true }, { key: 'deceasedAge', label: '향년', type: 'text' },
+      { key: 'chiefMourner', label: '상주', type: 'text', required: true }, { key: 'chiefPhone', label: '상주 연락처', type: 'text', required: true },
+      { key: 'relation', label: '고인과의 관계', type: 'text' }, { key: 'customerId', label: '고객 DB 연결', type: 'select', options: () => [['', '연결 안 함'], ...CACHE.customers.map((c) => [c.id, `${c.name} (${c.phone})`])] },
+      { type: 'section', label: '장례 정보' }, { key: 'funeralHall', label: '장례식장', type: 'text', full: true }, { key: 'startDate', label: '시작일', type: 'date' }, { key: 'endDate', label: '발인일', type: 'date' },
+      { key: 'burial', label: '장지 방식', type: 'text', placeholder: '화장 후 봉안 / 매장 / 수목장' }, { key: 'staffId', label: '담당 의전팀장', type: 'select', options: () => [['', '미배정'], ...CACHE.staff.map((s) => [s.id, `${s.name} (${s.status})`])] },
+      { key: 'status', label: '진행 상태', type: 'select', options: Object.keys(ST_FUN) },
+      { type: 'section', label: '정산 (후불)' }, { key: 'productId', label: '상품', type: 'select', options: () => [['', '선택'], ...CACHE.products.map((p) => [p.id, `${p.name} (${won(p.price)}원)`])] },
+      { key: 'basePrice', label: '상품 금액', type: 'money' },
+      { key: 'extraItems', label: '추가 품목', type: 'list', fields: [{ key: 'name', label: '품목', type: 'text' }, { key: 'qty', label: '수량', type: 'number' }, { key: 'price', label: '단가', type: 'money' }] },
+      { key: 'discount', label: '할인 금액', type: 'money' }, { key: 'totalAmount', label: '정산 합계 (자동 계산)', type: 'money' },
+      { key: 'paidAmount', label: '입금액', type: 'money' }, { key: 'payMethod', label: '결제 방법', type: 'select', options: ['', '계좌이체', '신용카드', '현금', '복합'] },
+      { key: 'memo', label: '메모', type: 'textarea' },
+    ],
+    onFormReady: (form) => {
+      const calc = () => {
+        const v = form.get();
+        const t = (Number(v.basePrice) || 0) + (v.extraItems || []).reduce((s, x) => s + (Number(x.qty) || 0) * (Number(x.price) || 0), 0) - (Number(v.discount) || 0);
+        $('[data-key=totalAmount] input', form.el).value = t;
+      };
+      $('[data-key=productId] select', form.el).addEventListener('change', (e) => { const p = CACHE.products.find((x) => x.id === e.target.value); if (p) $('[data-key=basePrice] input', form.el).value = p.price; calc(); });
+      form.el.addEventListener('input', (e) => { if (!e.target.closest('[data-key=totalAmount]')) calc(); });
+      const pick = h(`<div style="margin-top:6px;display:flex;gap:6px;align-items:center"><select class="sel" style="width:auto"><option value="">정찰가 품목에서 추가…</option>${CACHE.extras.map((x) => `<option value="${x.id}">${esc(x.name)} · ${esc(x.unit)} · ${won(x.price)}원</option>`).join('')}</select></div>`);
+      $('select', pick).onchange = (e) => {
+        const x = CACHE.extras.find((y) => y.id === e.target.value); if (!x) return;
+        $('[data-key=extraItems] .list-add button', form.el).click();
+        const last = $$('[data-key=extraItems] .list-item', form.el).pop();
+        $('[data-key=name] input', last).value = x.name; $('[data-key=qty] input', last).value = 1; $('[data-key=price] input', last).value = x.price;
+        e.target.value = ''; calc();
+      };
+      $('[data-key=extraItems]', form.el).appendChild(pick);
+    },
+    beforeSave: (b) => {
+      const p = CACHE.products.find((x) => x.id === b.productId); const s = CACHE.staff.find((x) => x.id === b.staffId);
+      b.productName = p?.name || ''; b.staffName = s?.name || '';
+      b.payStatus = !b.paidAmount ? '미납' : Number(b.paidAmount) >= Number(b.totalAmount) ? '완납' : '부분납';
+      return b;
+    },
+    afterSave: async (saved) => {
+      if (saved.staffId && ['접수', '진행중'].includes(saved.status)) await api('/api/admin/staff/' + saved.staffId, { method: 'PUT', body: { status: '출동중' } });
+      if (saved.customerId) await api('/api/admin/customers/' + saved.customerId, { method: 'PUT', body: { status: saved.status === '완료' ? '장례완료' : '장례진행' } });
+    },
+  };
+  await listScreen(root, cfg);
+};
+
+/* 고객 엑셀(암호화 ZIP) 내보내기 */
+function exportCustomers(keys, after) {
+  dialog('엑셀 내려받기 (암호화 ZIP)', `<p>고객별 엑셀(고객정보·상담이력·장례·정산)을 <b>비밀번호가 걸린 ZIP</b>으로 내려받습니다.</p>
+    <div class="fld" style="margin-top:14px"><label>압축 비밀번호 (6자 이상)</label><input class="inp" type="password" id="zpw" autocomplete="new-password"></div>
+    <div class="fld" style="margin-top:8px"><label>비밀번호 확인</label><input class="inp" type="password" id="zpw2" autocomplete="new-password"></div>
+    <p class="hint" style="margin-top:10px">AES-256 암호화 ZIP입니다. 반디집·7-Zip·알집으로 열 수 있습니다 (윈도우 기본 압축풀기는 지원하지 않음). 비밀번호는 서버에 저장되지 않으니 잊지 마세요.</p>`, [
+    ['취소', '', (c) => c()],
+    ['내려받기', 'btn-p', async (c, ov) => {
+      const pw = $('#zpw', ov).value; if (pw.length < 6) return toast('비밀번호를 6자 이상 입력하세요', 1); if (pw !== $('#zpw2', ov).value) return toast('비밀번호가 서로 다릅니다', 1);
+      const r = await fetch('/api/admin/retention/export', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ keys, password: pw }) });
+      if (!r.ok) { const j = await r.json().catch(() => ({})); return toast(j.error || '내려받기 실패', 1); }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = `고객자료_${new Date().toISOString().slice(0, 10)}.zip`; a.click();
+      c(); toast('내려받았습니다. 안전한 곳에 보관하세요.'); after?.();
+    }],
+  ]);
+}
+
+/* 보관기간·파기 */
+SCREENS.retention = async (root) => {
+  const d = await api('/api/admin/retention');
+  const sel = new Set();
+  root.innerHTML = `<p class="desc">개인정보는 필요한 기간만 보관합니다. <b>마지막 활동(상담·장례·수정) 후 ${d.days}일</b>이 지난 고객이 아래에 표시됩니다. 진행 중인 장례나 미수금이 있는 고객은 파기 대상에서 자동 제외됩니다.<br>
+    ① 고객을 선택해 <b>암호화 엑셀로 내려받고</b> → ② <b>파기</b>하면 DB에서 완전히 삭제되고, 파기 대장에는 이름을 가린 기록만 남습니다.</p>
+    <div class="toolbar"><label style="display:flex;align-items:center;gap:8px">보관기간 <input class="inp" type="number" id="days" value="${d.days}" style="width:90px"> 일</label><button class="btn" id="saveDays">적용</button><span class="sp"></span>
+      <button class="btn" id="exp">선택 고객 엑셀 내려받기</button><button class="btn btn-d" id="purge">선택 고객 파기</button></div>
+    <div class="card"><div class="tw"><table class="t"><thead><tr><th><input type="checkbox" id="all"></th><th>고객번호</th><th>이름</th><th>연락처</th><th class="num">상담</th><th class="num">장례</th><th>마지막 활동</th><th>엑셀 보관</th><th>비고</th></tr></thead><tbody>
+    ${d.targets.map((g) => `<tr><td><input type="checkbox" data-k="${esc(g.key)}" ${g.hold ? 'disabled' : ''}></td><td>${esc(g.no || '')}</td><td class="strong">${esc(g.name)}</td><td>${esc(g.phone)}</td><td class="num">${g.inquiries}</td><td class="num">${g.funerals}</td><td>${day(g.lastActivity)}</td><td>${g.exportedAt ? pill('완료 ' + day(g.exportedAt), { ['완료 ' + day(g.exportedAt)]: 'ok' }) : pill('미보관', { 미보관: 'warn' })}</td><td>${g.hold ? pill(g.hold, { [g.hold]: 'bad' }) : ''}</td></tr>`).join('') || `<tr><td colspan="9" class="empty">보관기간(${d.days}일)이 지난 고객이 없습니다.</td></tr>`}
+    </tbody></table></div></div>
+    <div class="card" style="margin-top:14px"><div class="card-h"><h3>내보내기·파기 기록 대장</h3></div><div class="tw"><table class="t"><thead><tr><th>일시</th><th>처리</th><th>처리자</th><th class="num">건수</th><th>대상 (이름 가림)</th></tr></thead><tbody>
+    ${d.purgeLog.map((l) => `<tr><td>${dt(l.at)}</td><td>${pill(l.action, { 파기: 'bad', 내보내기: 'info' })}</td><td>${esc(l.by)}</td><td class="num">${l.count}</td><td class="sub">${esc(l.items)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">기록이 없습니다.</td></tr>'}</tbody></table></div></div>`;
+  const reload = () => SCREENS.retention(root);
+  root.onchange = (e) => {
+    if (e.target.id === 'all') $$('[data-k]:not(:disabled)', root).forEach((c) => { c.checked = e.target.checked; c.checked ? sel.add(c.dataset.k) : sel.delete(c.dataset.k); });
+    else if (e.target.dataset.k) e.target.checked ? sel.add(e.target.dataset.k) : sel.delete(e.target.dataset.k);
+  };
+  $('#saveDays').onclick = async () => { const v = Math.max(30, +$('#days').value || 90); await api('/api/admin/settings', { method: 'PUT', body: { retentionDays: v } }); toast(`보관기간을 ${v}일로 정했습니다`); reload(); };
+  $('#exp').onclick = () => (sel.size ? exportCustomers([...sel], reload) : toast('고객을 선택하세요', 1));
+  $('#purge').onclick = async () => {
+    if (!sel.size) return toast('고객을 선택하세요', 1);
+    if (!(await confirmBox(`선택한 ${sel.size}명의 고객정보·상담·장례 기록을 완전히 삭제(파기)합니다.\n엑셀로 내려받지 않은 고객은 건너뜁니다.\n삭제 후에는 되돌릴 수 없습니다.`))) return;
+    try { const r = await api('/api/admin/retention/purge', { method: 'POST', body: { keys: [...sel] } }); toast(`${r.purged}명 파기 완료${r.skipped.length ? ` · 건너뜀 ${r.skipped.length}명` : ''}`); if (r.skipped.length) dialog('건너뛴 고객', `<p>${r.skipped.map(esc).join('<br>')}</p>`, [['확인', 'btn-p', (c) => c()]]); reload(); }
+    catch (e) { toast(e.message, 1); }
+  };
+};
+
+/* 정산 명세서 (인쇄/PDF 저장) */
+async function printStatement(f) {
+  const s = await api('/api/admin/settings');
+  const p = CACHE.products.find((x) => x.id === f.productId);
+  const extras = f.extraItems || [];
+  const w = open('', '_blank');
+  w.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>정산명세서 ${esc(f.no)}</title><style>
+    body{font-family:'Pretendard','Noto Sans KR','Noto Sans CJK KR',sans-serif;color:#1b2425;max-width:760px;margin:30px auto;padding:0 24px;font-size:13px}
+    h1{font-family:'Noto Serif KR','Noto Serif CJK KR',serif;text-align:center;font-size:26px;letter-spacing:.3em;margin:0 0 6px}
+    .sub{text-align:center;color:#777;margin-bottom:26px} table{width:100%;border-collapse:collapse;margin-bottom:18px}
+    th,td{border:1px solid #cfc8bb;padding:8px 10px;text-align:left} th{background:#f3efe7;width:18%;font-weight:600} .r{text-align:right} .tot td{font-weight:800;font-size:15px;background:#f8f5ef}
+    .sign{display:flex;justify-content:space-between;margin-top:40px} .sign div{width:45%;border-top:1px solid #1b2425;padding-top:8px;text-align:center}
+    .note{color:#666;font-size:12px;line-height:1.7} @media print{button{display:none}}</style></head><body>
+    <button onclick="print()" style="float:right;padding:8px 16px">인쇄 / PDF 저장</button>
+    <h1>장례 정산 명세서</h1><p class="sub">${esc(s.siteName)} 후불 정산 · 접수번호 ${esc(f.no)}</p>
+    <table><tr><th>고인</th><td>${esc(f.deceased)} ${f.deceasedAge ? '(향년 ' + esc(f.deceasedAge) + ')' : ''}</td><th>상주</th><td>${esc(f.chiefMourner)} ${esc(f.chiefPhone)}</td></tr>
+    <tr><th>장례식장</th><td>${esc(f.funeralHall)}</td><th>일정</th><td>${esc(f.startDate)} ~ ${esc(f.endDate)}</td></tr>
+    <tr><th>장지</th><td>${esc(f.burial)}</td><th>의전팀장</th><td>${esc(f.staffName)}</td></tr></table>
+    <table><tr><th style="width:auto">구분</th><th style="width:auto">항목</th><th class="r" style="width:12%">수량</th><th class="r" style="width:18%">단가</th><th class="r" style="width:18%">금액</th></tr>
+    <tr><td>상품</td><td><b>${esc(f.productName || '-')}</b>${p ? `<div class="note">${(p.items || []).map((i) => esc(i.name + (i.detail ? ' ' + i.detail : ''))).join(' · ')}</div>` : ''}</td><td class="r">1</td><td class="r">${won(f.basePrice)}</td><td class="r">${won(f.basePrice)}</td></tr>
+    ${extras.map((x) => `<tr><td>추가</td><td>${esc(x.name)}</td><td class="r">${esc(x.qty)}</td><td class="r">${won(x.price)}</td><td class="r">${won((+x.qty || 0) * (+x.price || 0))}</td></tr>`).join('')}
+    ${+f.discount ? `<tr><td>할인</td><td colspan="3"></td><td class="r">-${won(f.discount)}</td></tr>` : ''}
+    <tr class="tot"><td colspan="4">정산 합계</td><td class="r">${won(f.totalAmount)}원</td></tr>
+    <tr><td colspan="4">입금액 ${f.payMethod ? '(' + esc(f.payMethod) + ')' : ''}</td><td class="r">${won(f.paidAmount)}원</td></tr>
+    <tr><td colspan="4"><b>잔액</b></td><td class="r"><b>${won(Math.max(0, (+f.totalAmount || 0) - (+f.paidAmount || 0)))}원</b></td></tr></table>
+    <p class="note">※ 장례식장 시설 사용료·식대, 화장장·장지 비용은 해당 시설에 직접 지불하시는 비용으로 본 명세서에 포함되지 않습니다.<br>※ 위 금액은 정찰 가격표 기준이며, 사용하신 항목만 정산되었습니다.</p>
+    <div class="sign"><div>상주 확인 (서명)</div><div>${esc(s.company)} 담당 ${esc(f.staffName || '')} (인)</div></div>
+    <p class="note" style="text-align:center;margin-top:30px">${esc(s.company)} · ${esc(s.address)} · 사업자등록번호 ${esc(s.bizNo)} · 장례상담 ${esc(s.phoneConsult)}</p></body></html>`);
+  w.document.close();
+}
+
+/* 정산·매출 */
+SCREENS.settlement = async (root) => {
+  const fun = (await api('/api/admin/funerals')).filter((f) => f.status !== '취소');
+  const months = [...new Set(fun.map((f) => (f.startDate || '').slice(0, 7)).filter(Boolean))].sort().reverse();
+  const cur = new Date().toISOString().slice(0, 7); if (!months.includes(cur)) months.unshift(cur);
+  root.innerHTML = `<div class="toolbar"><select class="sel" id="m">${['all', ...months].map((m) => `<option value="${m}">${m === 'all' ? '전체 기간' : m}</option>`).join('')}</select><span class="sp"></span><button class="btn" onclick="downloadCsv('funerals')">CSV 다운로드</button></div><div id="rep"></div>`;
+  const draw = () => {
+    const m = $('#m').value; const L = fun.filter((f) => m === 'all' || (f.startDate || '').startsWith(m));
+    const sum = (k) => L.reduce((s, f) => s + (Number(f[k]) || 0), 0);
+    const byP = {}; L.forEach((f) => { const k = f.productName || '미지정'; byP[k] = byP[k] || { n: 0, amt: 0 }; byP[k].n++; byP[k].amt += Number(f.totalAmount) || 0; });
+    $('#rep').innerHTML = `<div class="kpis"><div class="kpi hl"><small>정산 합계</small><strong>${won(sum('totalAmount'))}<em>원</em></strong></div><div class="kpi"><small>입금액</small><strong>${won(sum('paidAmount'))}<em>원</em></strong></div><div class="kpi"><small>미수금</small><strong style="color:var(--bad)">${won(sum('totalAmount') - sum('paidAmount'))}<em>원</em></strong></div><div class="kpi"><small>장례 건수</small><strong>${L.length}<em>건</em></strong></div></div>
+      <div class="grid2"><div class="card"><div class="card-h"><h3>건별 정산</h3></div><div class="tw"><table class="t"><thead><tr><th>발인일</th><th>고인</th><th>상품</th><th class="num">정산액</th><th class="num">입금</th><th>상태</th></tr></thead><tbody>${L.map((f) => `<tr><td>${esc(f.endDate || f.startDate)}</td><td>${esc(f.deceased)}</td><td>${esc(f.productName)}</td><td class="num">${won(f.totalAmount)}</td><td class="num">${won(f.paidAmount)}</td><td>${pill(f.payStatus, ST_PAY)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">없음</td></tr>'}</tbody></table></div></div>
+      <div class="card"><div class="card-h"><h3>상품별 매출</h3></div><div class="card-b stat-rows">${Object.entries(byP).map(([k, v]) => `<div><span>${esc(k)} (${v.n}건)</span><b>${won(v.amt)}원</b></div>`).join('') || '<p class="hint">없음</p>'}</div></div></div>`;
+  };
+  $('#m').value = cur; $('#m').onchange = draw; draw();
+};
+
+/* 비밀번호 */
+SCREENS.password = async (root) => {
+  root.innerHTML = `<div class="card" style="max-width:460px"><div class="card-b"><div class="fld" style="margin-bottom:12px"><label>현재 비밀번호</label><input class="inp" type="password" id="c"></div><div class="fld" style="margin-bottom:12px"><label>새 비밀번호 (8자 이상)</label><input class="inp" type="password" id="n"></div><div class="fld" style="margin-bottom:16px"><label>새 비밀번호 확인</label><input class="inp" type="password" id="n2"></div><button class="btn btn-p" id="s">변경</button></div></div>`;
+  $('#s').onclick = async () => { if ($('#n').value !== $('#n2').value) return toast('새 비밀번호가 서로 다릅니다', 1); try { await api('/api/admin/password', { method: 'POST', body: { current: $('#c').value, next: $('#n').value } }); toast('변경했습니다'); root.querySelectorAll('input').forEach((i) => (i.value = '')); } catch (e) { toast(e.message, 1); } };
+};
+SCREENS.admins = async (root) => { if (ME.role !== 'super') { root.innerHTML = '<div class="empty">최고관리자만 접근할 수 있습니다.</div>'; return; } await listScreen(root, R.admins); };
+

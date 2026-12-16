@@ -1,0 +1,408 @@
+/**
+ * 3일의약속 후불제상조 - 홈페이지 + 관리자(CMS/CRM) 서버
+ * 실행: npm install && npm start  →  http://localhost:3000 , 관리자: /admin
+ */
+const express = require('express');
+const multer = require('multer');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const { CONTENT_SCHEMA, buildSeed } = require('./seed');
+
+const PORT = process.env.PORT || 3000;
+const DATA_DIR = path.join(__dirname, 'data');
+const DB_FILE = path.join(DATA_DIR, 'db.json');
+const UPLOAD_DIR = path.join(__dirname, 'public', 'uploads');
+fs.mkdirSync(DATA_DIR, { recursive: true });
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+/* ---------------- 비밀번호 ---------------- */
+function hashPassword(pw) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(pw, salt, 64).toString('hex');
+  return `${salt}:${hash}`;
+}
+function verifyPassword(pw, stored) {
+  if (!stored) return false;
+  const [salt, hash] = stored.split(':');
+  const test = crypto.scryptSync(pw, salt, 64).toString('hex');
+  return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(test, 'hex'));
+}
+
+/* ---------------- JSON DB ---------------- */
+let db;
+if (fs.existsSync(DB_FILE)) {
+  db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+} else {
+  db = buildSeed(hashPassword, process.env.ADMIN_INIT_PASSWORD || 'admin1234');
+  fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
+  console.log('[init] 초기 데이터 생성 완료 (관리자 아이디: admin)');
+}
+let saveTimer = null;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    const tmp = DB_FILE + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
+    fs.renameSync(tmp, DB_FILE);
+  }, 50);
+}
+const uid = (p = '') => p + Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
+const now = () => new Date().toISOString();
+const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); // KST
+
+/* 관리자에서 다루는 컬렉션 (화이트리스트) */
+const COLLECTIONS = {
+  banners: { label: '배너' },
+  popups: { label: '팝업' },
+  products: { label: '상품' },
+  extras: { label: '추가품목' },
+  reviews: { label: '이용후기' },
+  faqs: { label: 'FAQ' },
+  notices: { label: '언론홍보/공지' },
+  inquiries: { label: '상담신청' },
+  customers: { label: '고객' },
+  funerals: { label: '장례진행' },
+  staff: { label: '의전팀장' },
+  menus: { label: '메뉴' },
+  boards: { label: '게시판' },
+  posts: { label: '게시글' },
+  pages: { label: '페이지' },
+  admins: { label: '관리자계정', super: true },
+};
+for (const k of Object.keys(COLLECTIONS)) if (!Array.isArray(db[k])) db[k] = [];
+if (db.settings && db.settings.retentionDays == null) db.settings.retentionDays = 90;
+if (!Array.isArray(db.mainSections)) db.mainSections = buildSeed(hashPassword).mainSections;
+
+/* ---------------- 세션 ---------------- */
+const sessions = new Map(); // token -> {adminId, exp}
+function parseCookies(req) {
+  const out = {};
+  (req.headers.cookie || '').split(';').forEach((c) => {
+    const i = c.indexOf('=');
+    if (i > 0) out[c.slice(0, i).trim()] = decodeURIComponent(c.slice(i + 1).trim());
+  });
+  return out;
+}
+function auth(req, res, next) {
+  const t = parseCookies(req).sid;
+  const s = t && sessions.get(t);
+  if (!s || s.exp < Date.now()) return res.status(401).json({ error: '로그인이 필요합니다.' });
+  const admin = db.admins.find((a) => a.id === s.adminId && a.active !== false);
+  if (!admin) return res.status(401).json({ error: '계정을 찾을 수 없습니다.' });
+  s.exp = Date.now() + 8 * 3600e3;
+  req.admin = admin;
+  next();
+}
+const publicAdmin = ({ password, ...a }) => a;
+
+/* ---------------- 앱 ---------------- */
+const app = express();
+app.set('trust proxy', 1);
+app.use(express.json({ limit: '15mb' }));
+app.use('/admin', express.static(path.join(__dirname, 'admin')));
+app.use(express.static(path.join(__dirname, 'public')));
+
+/* ===== 공개 API ===== */
+app.get('/api/site', (req, res) => {
+  const d = today();
+  const inPeriod = (x) => (!x.startDate || x.startDate <= d) && (!x.endDate || x.endDate >= d);
+  const sortBy = (a, b) => (a.order ?? 0) - (b.order ?? 0);
+  res.json({
+    settings: db.settings,
+    content: db.content,
+    banners: db.banners.filter((b) => b.active && inPeriod(b)).sort(sortBy),
+    popups: db.popups.filter((p) => p.active && inPeriod(p)).sort(sortBy),
+    products: db.products.filter((p) => p.visible).sort(sortBy),
+    extras: db.extras.filter((p) => p.visible !== false).sort(sortBy),
+    reviews: db.reviews.filter((r) => r.visible).sort((a, b) => (b.date || '').localeCompare(a.date || '')),
+    faqs: db.faqs.filter((f) => f.visible).sort(sortBy),
+    notices: db.notices.filter((n) => n.visible).sort((a, b) => (b.date || '').localeCompare(a.date || '')),
+    menus: db.menus.filter((m) => m.visible).sort(sortBy),
+    mainSections: db.mainSections || [],
+    boards: db.boards.filter((b) => b.visible).sort(sortBy).map((b) => ({ ...b,
+      latest: db.posts.filter((p) => p.boardId === b.id && p.visible).sort(postSort).slice(0, 4).map(postSummary) })),
+    pages: db.pages.filter((p) => p.visible).map(({ id, slug, title }) => ({ id, slug, title })),
+  });
+});
+
+const postSort = (a, b) => (b.isNotice ? 1 : 0) - (a.isNotice ? 1 : 0) || (b.createdAt || '').localeCompare(a.createdAt || '');
+const stripTags = (h) => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+const firstImg = (h) => (String(h || '').match(/<img[^>]+src=["']([^"']+)["']/i) || [])[1] || '';
+const postSummary = (p) => ({ id: p.id, title: p.title, isNotice: !!p.isNotice, createdAt: p.createdAt, views: p.views || 0, author: p.author, thumbnail: p.thumbnail || firstImg(p.content), excerpt: stripTags(p.content).slice(0, 120) });
+
+app.get('/api/boards/:slug', (req, res) => {
+  const b = db.boards.find((x) => x.slug === req.params.slug && x.visible);
+  if (!b) return res.status(404).json({ error: '게시판을 찾을 수 없습니다.' });
+  const q = String(req.query.q || '').trim();
+  let list = db.posts.filter((p) => p.boardId === b.id && p.visible);
+  if (q) list = list.filter((p) => p.title.includes(q) || stripTags(p.content).includes(q));
+  list.sort(postSort);
+  const per = Number(b.perPage) || 10;
+  const page = Math.max(1, Number(req.query.page) || 1);
+  res.json({ board: b, total: list.length, page, pages: Math.max(1, Math.ceil(list.length / per)), posts: list.slice((page - 1) * per, page * per).map(postSummary) });
+});
+app.get('/api/posts/:id', (req, res) => {
+  const p = db.posts.find((x) => x.id === req.params.id && x.visible);
+  const b = p && db.boards.find((x) => x.id === p.boardId && x.visible);
+  if (!p || !b) return res.status(404).json({ error: '게시글을 찾을 수 없습니다.' });
+  p.views = (p.views || 0) + 1; save();
+  const list = db.posts.filter((x) => x.boardId === b.id && x.visible).sort(postSort);
+  const i = list.findIndex((x) => x.id === p.id);
+  res.json({ board: b, post: p, prev: list[i + 1] ? postSummary(list[i + 1]) : null, next: list[i - 1] ? postSummary(list[i - 1]) : null });
+});
+app.get('/api/pages/:slug', (req, res) => {
+  const p = db.pages.find((x) => x.slug === req.params.slug && x.visible);
+  if (!p) return res.status(404).json({ error: '페이지를 찾을 수 없습니다.' });
+  res.json(p);
+});
+
+/* 에디터 HTML 정리: script/iframe(유튜브 제외)/이벤트 속성/javascript: 링크 제거 */
+function sanitizeHtml(html) {
+  return String(html || '')
+    .replace(/<\s*(script|style|object|embed|form|input|button|textarea|select|meta|link)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+    .replace(/<\s*(script|style|object|embed|meta|link|input|button)[^>]*\/?>/gi, '')
+    .replace(/<iframe(?![^>]*src=["']https:\/\/(www\.)?(youtube\.com|youtube-nocookie\.com|player\.vimeo\.com)\/)[^>]*>[\s\S]*?<\/iframe>/gi, '')
+    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1="#"');
+}
+app.use('/api/admin/:col', (req, res, next) => {
+  if (['posts', 'pages'].includes(req.params.col) && req.body && typeof req.body.content === 'string') req.body.content = sanitizeHtml(req.body.content);
+  next();
+});
+app.put('/api/admin/main-sections', auth, (req, res) => {
+  if (!Array.isArray(req.body)) return res.status(400).json({ error: '형식 오류' });
+  db.mainSections = req.body.map(({ key, label, visible }) => ({ key, label, visible: !!visible }));
+  save();
+  res.json(db.mainSections);
+});
+app.get('/api/admin/main-sections', auth, (req, res) => res.json(db.mainSections || []));
+
+const rate = new Map();
+app.post('/api/inquiries', (req, res) => {
+  const ip = req.ip;
+  const r = rate.get(ip) || [];
+  const recent = r.filter((t) => t > Date.now() - 60e3);
+  if (recent.length >= 5) return res.status(429).json({ error: '잠시 후 다시 시도해 주세요.' });
+  rate.set(ip, [...recent, Date.now()]);
+
+  const b = req.body || {};
+  const name = String(b.name || '').trim().slice(0, 30);
+  const phone = String(b.phone || '').replace(/[^0-9-]/g, '').slice(0, 20);
+  if (!name || phone.replace(/-/g, '').length < 9) return res.status(400).json({ error: '성함과 연락처를 확인해 주세요.' });
+  if (!b.agree) return res.status(400).json({ error: '개인정보 수집·이용에 동의해 주세요.' });
+  const item = {
+    id: uid('inq_'),
+    no: 'Q' + today().replace(/-/g, '') + '-' + String(db.inquiries.length + 1).padStart(4, '0'),
+    name, phone,
+    type: String(b.type || '사전상담').slice(0, 20),
+    product: String(b.product || '').slice(0, 50),
+    region: String(b.region || '').slice(0, 50),
+    message: String(b.message || '').slice(0, 2000),
+    source: String(b.source || '홈페이지').slice(0, 30),
+    status: '신규', manager: '', logs: [],
+    createdAt: now(), updatedAt: now(),
+  };
+  db.inquiries.unshift(item);
+  save();
+  res.json({ ok: true, no: item.no });
+});
+
+/* ===== 관리자 인증 ===== */
+app.post('/api/admin/login', (req, res) => {
+  const { username, password } = req.body || {};
+  const a = db.admins.find((x) => x.username === username && x.active !== false);
+  if (!a || !verifyPassword(String(password || ''), a.password)) return res.status(401).json({ error: '아이디 또는 비밀번호가 올바르지 않습니다.' });
+  const token = crypto.randomBytes(24).toString('hex');
+  sessions.set(token, { adminId: a.id, exp: Date.now() + 8 * 3600e3 });
+  a.lastLogin = now();
+  save();
+  res.setHeader('Set-Cookie', `sid=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=28800`);
+  res.json({ ok: true, admin: publicAdmin(a) });
+});
+app.post('/api/admin/logout', (req, res) => {
+  sessions.delete(parseCookies(req).sid);
+  res.setHeader('Set-Cookie', 'sid=; HttpOnly; Path=/; Max-Age=0');
+  res.json({ ok: true });
+});
+app.get('/api/admin/me', auth, (req, res) => res.json(publicAdmin(req.admin)));
+app.post('/api/admin/password', auth, (req, res) => {
+  const { current, next: nw } = req.body || {};
+  if (!verifyPassword(String(current || ''), req.admin.password)) return res.status(400).json({ error: '현재 비밀번호가 다릅니다.' });
+  if (!nw || String(nw).length < 8) return res.status(400).json({ error: '새 비밀번호는 8자 이상이어야 합니다.' });
+  req.admin.password = hashPassword(String(nw));
+  req.admin.mustChange = false;
+  save();
+  res.json({ ok: true });
+});
+
+/* ===== 대시보드 ===== */
+app.get('/api/admin/dashboard', auth, (req, res) => {
+  const d = today();
+  const month = d.slice(0, 7);
+  const kst = (iso) => new Date(new Date(iso).getTime() + 9 * 3600e3).toISOString().slice(0, 10);
+  const inq = db.inquiries;
+  const fun = db.funerals;
+  const monthFun = fun.filter((f) => (f.startDate || '').startsWith(month));
+  const revenue = monthFun.reduce((s, f) => s + (Number(f.totalAmount) || 0), 0);
+  const byStatus = {};
+  inq.forEach((i) => (byStatus[i.status] = (byStatus[i.status] || 0) + 1));
+  // 최근 14일 상담 추이
+  const trend = [];
+  for (let i = 13; i >= 0; i--) {
+    const day = new Date(Date.now() + 9 * 3600e3 - i * 86400e3).toISOString().slice(0, 10);
+    trend.push({ day, count: inq.filter((x) => kst(x.createdAt) === day).length });
+  }
+  res.json({
+    todayInquiries: inq.filter((i) => kst(i.createdAt) === d).length,
+    newInquiries: inq.filter((i) => i.status === '신규').length,
+    ongoingFunerals: fun.filter((f) => f.status === '진행중' || f.status === '접수').length,
+    monthFunerals: monthFun.length,
+    monthRevenue: revenue,
+    unpaid: fun.filter((f) => f.payStatus !== '완납' && f.status !== '취소').reduce((s, f) => s + Math.max(0, (Number(f.totalAmount) || 0) - (Number(f.paidAmount) || 0)), 0),
+    customers: db.customers.length,
+    byStatus, trend,
+    recentInquiries: inq.slice(0, 6),
+    activeFunerals: fun.filter((f) => f.status === '진행중' || f.status === '접수').slice(0, 6),
+  });
+});
+
+/* ===== 사이트 설정 / 콘텐츠 ===== */
+app.get('/api/admin/settings', auth, (req, res) => res.json(db.settings));
+app.put('/api/admin/settings', auth, (req, res) => {
+  db.settings = { ...db.settings, ...(req.body || {}) };
+  save();
+  res.json(db.settings);
+});
+app.get('/api/admin/content', auth, (req, res) => res.json({ schema: CONTENT_SCHEMA, content: db.content }));
+app.put('/api/admin/content/:section', auth, (req, res) => {
+  const s = req.params.section;
+  if (!CONTENT_SCHEMA.find((x) => x.key === s)) return res.status(404).json({ error: '없는 섹션' });
+  db.content[s] = req.body || {};
+  save();
+  res.json(db.content[s]);
+});
+
+/* ===== 업로드 ===== */
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: UPLOAD_DIR,
+    filename: (req, file, cb) => {
+      const ext = (path.extname(file.originalname) || '.jpg').toLowerCase().replace(/[^.a-z0-9]/g, '');
+      cb(null, uid('img_') + ext);
+    },
+  }),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => cb(null, /^image\/(png|jpe?g|gif|webp|svg\+xml)$/.test(file.mimetype)),
+});
+app.post('/api/admin/upload', auth, upload.single('file'), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: '이미지 파일(png, jpg, gif, webp, svg)만 올릴 수 있습니다.' });
+  res.json({ url: '/uploads/' + req.file.filename });
+});
+
+/* ===== 상담 메모 / 전환 ===== */
+app.post('/api/admin/inquiries/:id/log', auth, (req, res) => {
+  const i = db.inquiries.find((x) => x.id === req.params.id);
+  if (!i) return res.status(404).json({ error: '없음' });
+  const text = String(req.body?.text || '').trim();
+  if (!text) return res.status(400).json({ error: '내용을 입력하세요.' });
+  i.logs = i.logs || [];
+  i.logs.unshift({ at: now(), by: req.admin.name || req.admin.username, text });
+  i.updatedAt = now();
+  save();
+  res.json(i);
+});
+app.post('/api/admin/inquiries/:id/convert', auth, (req, res) => {
+  const i = db.inquiries.find((x) => x.id === req.params.id);
+  if (!i) return res.status(404).json({ error: '없음' });
+  let c = db.customers.find((x) => x.phone === i.phone);
+  if (!c) {
+    c = { id: uid('cus_'), no: 'C' + String(db.customers.length + 1).padStart(5, '0'), name: i.name, phone: i.phone, phone2: '', email: '', address: i.region, grade: '일반', source: i.source, interest: i.product, status: '상담고객', memo: i.message, tags: '', createdAt: now(), updatedAt: now() };
+    db.customers.unshift(c);
+  }
+  i.customerId = c.id;
+  i.status = i.status === '신규' ? '상담중' : i.status;
+  i.logs = [{ at: now(), by: req.admin.name || req.admin.username, text: `고객 DB 등록 (${c.no})` }, ...(i.logs || [])];
+  save();
+  res.json({ inquiry: i, customer: c });
+});
+
+/* ===== CSV 다운로드 ===== */
+app.get('/api/admin/export/:col', auth, (req, res) => {
+  const col = req.params.col;
+  if (!COLLECTIONS[col] || col === 'admins') return res.status(404).end();
+  const rows = db[col];
+  const keys = [...new Set(rows.flatMap((r) => Object.keys(r)))].filter((k) => !['password', 'logs', 'items', 'content'].includes(k));
+  const esc = (v) => {
+    if (v == null) return '';
+    const s = typeof v === 'object' ? JSON.stringify(v) : String(v);
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const csv = '﻿' + [keys.join(','), ...rows.map((r) => keys.map((k) => esc(r[k])).join(','))].join('\n');
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${col}_${today()}.csv"`);
+  res.send(csv);
+});
+
+/* ===== SNS 관리 ===== */
+require('./sns')({ app, auth, db, save, uid, now, DATA_DIR, UPLOAD_DIR });
+require('./retention')({ app, auth, db, save, now });
+
+/* ===== 범용 CRUD ===== */
+function guard(req, res, next) {
+  const c = COLLECTIONS[req.params.col];
+  if (!c) return res.status(404).json({ error: '없는 메뉴' });
+  if (c.super && req.admin.role !== 'super') return res.status(403).json({ error: '최고관리자만 가능합니다.' });
+  next();
+}
+const out = (col, x) => (col === 'admins' ? publicAdmin(x) : x);
+app.get('/api/admin/:col', auth, guard, (req, res) => res.json(db[req.params.col].map((x) => out(req.params.col, x))));
+app.post('/api/admin/:col', auth, guard, (req, res) => {
+  const col = req.params.col;
+  const body = { ...(req.body || {}) };
+  delete body.id;
+  const item = { id: uid(col.slice(0, 3) + '_'), ...body, createdAt: now(), updatedAt: now() };
+  if (col === 'admins') {
+    if (!body.username || !body.password) return res.status(400).json({ error: '아이디/비밀번호 필수' });
+    if (db.admins.some((a) => a.username === body.username)) return res.status(400).json({ error: '이미 있는 아이디' });
+    item.password = hashPassword(String(body.password));
+  }
+  if (col === 'customers' && !item.no) item.no = 'C' + String(db.customers.length + 1).padStart(5, '0');
+  if (col === 'funerals' && !item.no) item.no = 'F' + today().replace(/-/g, '') + '-' + String(db.funerals.length + 1).padStart(3, '0');
+  if (col === 'inquiries') { item.no = item.no || 'Q' + today().replace(/-/g, '') + '-' + String(db.inquiries.length + 1).padStart(4, '0'); item.logs = item.logs || []; item.status = item.status || '신규'; }
+  db[col].unshift(item);
+  save();
+  res.json(out(col, item));
+});
+app.put('/api/admin/:col/:id', auth, guard, (req, res) => {
+  const col = req.params.col;
+  const i = db[col].findIndex((x) => x.id === req.params.id);
+  if (i < 0) return res.status(404).json({ error: '없음' });
+  const body = { ...(req.body || {}) };
+  delete body.id; delete body.createdAt;
+  if (col === 'admins') {
+    if (body.password) body.password = hashPassword(String(body.password));
+    else delete body.password;
+  }
+  db[col][i] = { ...db[col][i], ...body, updatedAt: now() };
+  save();
+  res.json(out(col, db[col][i]));
+});
+app.delete('/api/admin/:col/:id', auth, guard, (req, res) => {
+  const col = req.params.col;
+  if (col === 'admins' && req.params.id === req.admin.id) return res.status(400).json({ error: '본인 계정은 삭제할 수 없습니다.' });
+  db[col] = db[col].filter((x) => x.id !== req.params.id);
+  save();
+  res.json({ ok: true });
+});
+
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(500).json({ error: err.message || '서버 오류' });
+});
+
+app.get('/healthz', (req, res) => res.json({ ok: true }));
+
+if (require.main === module) app.listen(PORT, () => console.log(`3일의약속 서버 실행: http://localhost:${PORT}  (관리자: /admin)`));
+
+module.exports = app;

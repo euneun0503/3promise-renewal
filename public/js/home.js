@@ -1,0 +1,188 @@
+/* 메인 페이지 렌더 */
+(async () => {
+  let site;
+  try { site = await bootSite(); } catch (e) { document.body.innerHTML = '<p style="padding:40px">사이트 정보를 불러오지 못했습니다.</p>'; return; }
+  const c = site.content;
+  const s = site.settings;
+  document.title = s.seoTitle || s.siteName;
+
+  renderHero(site);
+
+  const R = {
+    promise: () => `<section class="sec" id="promise"><div class="wrap">
+      <div class="promise-head reveal"><div><p class="eyebrow">${esc(c.promise.eyebrow)}</p><h2 class="sec-title">${esc(c.promise.title)}</h2></div></div>
+      <div class="promise-grid">${(c.promise.items || []).map((it, i) => `<div class="item reveal"><span class="n">0${i + 1}</span><div class="ic">${icon(it.icon)}</div><h3>${esc(it.title)}</h3><p>${esc(it.desc)}</p></div>`).join('')}</div>
+    </div></section>`,
+
+    intro: () => `<section class="sec bg-white" id="intro"><div class="wrap intro">
+      <div class="img reveal" style="background-image:url('${esc(asset(c.intro.image))}')"></div>
+      <div class="txt reveal"><p class="eyebrow">${esc(c.intro.eyebrow)}</p><h2 class="sec-title">${esc(c.intro.title)}</h2><p class="sec-desc">${esc(c.intro.desc)}</p>
+        <div class="stats">${(c.intro.stats || []).map((x) => `<div><strong>${esc(x.num)}</strong><span>${esc(x.label)}</span></div>`).join('')}</div></div>
+    </div></section>`,
+
+    products: () => {
+      const ps = site.products;
+      const cats = [...new Set(ps.flatMap((p) => (p.items || []).map((i) => i.category + '|' + i.name)))];
+      return `<section class="sec" id="products"><div class="wrap">
+      <div class="sec-head center reveal"><p class="eyebrow">${esc(c.products.eyebrow)}</p><h2 class="sec-title">${esc(c.products.title)}</h2><p class="sec-desc">${esc(c.products.desc)}</p></div>
+      <div class="prod-grid">${ps.map((p) => `<article class="prod reveal ${p.recommended ? 'rec' : ''}">
+        ${p.badge ? `<span class="badge">${esc(p.badge)}</span>` : ''}
+        <span class="sub">${esc(p.subtitle)}</span><h3>${esc(p.name)}</h3><p class="sum">${esc(p.summary)}</p>
+        <div class="price">${p.originalPrice ? `<del>${won(p.originalPrice)}원</del>` : ''}<strong>${won(p.price)}</strong><span>원</span></div>
+        <ul>${(p.highlights || []).map((h) => `<li>${esc(h)}</li>`).join('')}</ul>
+        <button class="btn ${p.recommended ? 'btn-accent' : 'btn-line'}" data-prod="${p.id}">구성 자세히 보기</button>
+      </article>`).join('')}</div>
+      <div class="compare-toggle"><button class="btn btn-line btn-sm" id="cmpBtn">상품 구성 한눈에 비교하기 ＋</button></div>
+      <div class="table-wrap" id="cmpTable" style="display:none"><table class="tbl"><thead><tr><th>구분</th><th>항목</th>${ps.map((p) => `<th>${esc(p.name)}</th>`).join('')}</tr></thead><tbody>
+        ${cats.map((k) => { const [cat, name] = k.split('|'); return `<tr><td class="cat">${esc(cat)}</td><td>${esc(name)}</td>${ps.map((p) => { const it = (p.items || []).find((i) => i.category === cat && i.name === name); return `<td>${it ? esc(it.detail || '포함') : '<span class="x">—</span>'}</td>`; }).join('')}</tr>`; }).join('')}
+        <tr><td class="cat">금액</td><td>정찰가</td>${ps.map((p) => `<td><b>${won(p.price)}원</b></td>`).join('')}</tr>
+      </tbody></table></div>
+      <p class="prod-note">${esc(c.products.note)}</p>
+      ${site.extras.length ? `<div class="extras" id="extras"><h3 class="reveal">${esc(c.products.extrasTitle)}</h3><div class="table-wrap"><table class="tbl"><thead><tr><th>구분</th><th>품목</th><th>단위</th><th style="text-align:right">정찰가</th></tr></thead><tbody>
+        ${site.extras.map((x) => `<tr><td class="cat">${esc(x.category)}</td><td>${esc(x.name)}</td><td>${esc(x.unit)}</td><td class="price">${won(x.price)}원</td></tr>`).join('')}
+      </tbody></table></div></div>` : ''}
+    </div></section>`;
+    },
+
+    middleBanner: () => {
+      const b = site.banners.find((x) => x.position === 'middle');
+      if (!b) return '';
+      return `<div class="mid-banner" style="background-color:${esc(b.bgColor || '#a8834f')};color:${esc(b.textColor || '#fff')};${b.image ? `background-image:url('${esc(asset(b.image))}')` : ''}"><div class="wrap">
+        <div><h3>${esc(b.title)}</h3>${b.subtitle ? `<p>${esc(b.subtitle)}</p>` : ''}</div>
+        ${b.buttonText ? `<a class="btn" href="${esc(btnHref(b.buttonLink))}">${esc(b.buttonText)} ${icon('arrow')}</a>` : ''}</div></div>`;
+    },
+
+    included: () => `<section class="sec bg-dark" id="included"><div class="wrap">
+      <div class="sec-head reveal"><p class="eyebrow">${esc(c.included.eyebrow)}</p><h2 class="sec-title">${esc(c.included.title)}</h2></div>
+      <div class="inc-grid">${(c.included.items || []).map((it) => `<div class="item reveal"><div class="ic">${icon(it.icon)}</div><h3>${esc(it.title)}</h3><p>${esc(it.desc)}</p></div>`).join('')}</div>
+    </div></section>`,
+
+    process: () => `<section class="sec bg-white" id="process"><div class="wrap">
+      <div class="sec-head reveal"><p class="eyebrow">${esc(c.process.eyebrow)}</p><h2 class="sec-title">${esc(c.process.title)}</h2></div>
+      <div class="steps">${(c.process.steps || []).map((st, i) => `<div class="step reveal"><div class="n">${String(i + 1).padStart(2, '0')}</div><h3>${esc(st.title)}</h3><p>${esc(st.desc)}</p></div>`).join('')}</div>
+    </div></section>`,
+
+    services: () => `<section class="sec" id="services"><div class="wrap">
+      <div class="sec-head center reveal"><p class="eyebrow">${esc(c.services.eyebrow)}</p><h2 class="sec-title">${esc(c.services.title)}</h2></div>
+      <div class="svc-grid">${(c.services.cards || []).map((cd) => `<div class="svc reveal"><div class="img" style="background-image:url('${esc(asset(cd.image))}')"></div><div class="body">
+        <h3>${esc(cd.title)}</h3><p>${esc(cd.desc)}</p><ul>${String(cd.bullets || '').split('\n').filter(Boolean).map((b) => `<li>${esc(b)}</li>`).join('')}</ul>
+        ${cd.button ? `<a class="btn btn-line btn-sm" href="#contact" data-type="${esc(cd.title)}">${esc(cd.button)}</a>` : ''}</div></div>`).join('')}</div>
+    </div></section>`,
+
+    reviews: () => site.reviews.length ? `<section class="sec bg-white" id="reviews"><div class="wrap">
+      <div class="sec-head reveal"><p class="eyebrow">${esc(c.reviews.eyebrow)}</p><h2 class="sec-title">${esc(c.reviews.title)}</h2></div>
+      <div class="rev-grid">${site.reviews.slice(0, 6).map((r) => `<div class="rev reveal"><div class="stars">${'★'.repeat(Number(r.rating) || 5)}</div><h3>${esc(r.title)}</h3><p>${esc(r.content)}</p>
+        <div class="meta"><span>${esc(r.author)} · ${esc(r.region || '')}</span><span>${esc(r.product || '')}</span></div></div>`).join('')}</div>
+    </div></section>` : '',
+
+    board: () => {
+      const bs = site.boards.filter((b) => b.showOnMain);
+      if (!bs.length) return '';
+      return `<section class="sec" id="board"><div class="wrap"><div class="latest-grid">${bs.map((b) => `<div class="latest reveal">
+        <div class="latest-hd"><h3>${esc(b.name)}</h3><a href="board.html?b=${esc(b.slug)}">더보기 ${icon('arrow')}</a></div>
+        <ul>${b.latest.length ? b.latest.map((p) => `<li><a href="board.html?b=${esc(b.slug)}&id=${p.id}"><span>${p.isNotice ? '<i class="tag-n">공지</i>' : ''}${esc(p.title)}</span><time>${ymd(p.createdAt)}</time></a></li>`).join('') : '<li><a><span style="color:var(--muted)">등록된 글이 없습니다.</span></a></li>'}</ul>
+      </div>`).join('')}</div></div></section>`;
+    },
+
+    faq: () => `<section class="sec bg-white" id="faq"><div class="wrap faq-wrap">
+      <div class="reveal"><p class="eyebrow">${esc(c.faq.eyebrow)}</p><h2 class="sec-title">${esc(c.faq.title)}</h2>
+        <p class="sec-desc">찾으시는 답이 없다면<br>${esc(s.phoneConsult)}로 편하게 문의해 주세요.</p></div>
+      <div class="faq-list reveal">${site.faqs.map((f, i) => `<div class="faq-item ${i === 0 ? 'on' : ''}"><button class="faq-q">${esc(f.question)}</button><div class="faq-a">${esc(f.answer)}</div></div>`).join('')}</div>
+    </div></section>`,
+
+    contact: () => `<section class="sec contact" id="contact" style="${c.contact.image ? `background-image:url('${esc(asset(c.contact.image))}')` : ''}"><div class="wrap">
+      <div class="reveal"><p class="eyebrow">${esc(c.contact.eyebrow)}</p><h2 class="sec-title">${esc(c.contact.title)}</h2><p class="sec-desc">${esc(c.contact.desc)}</p>
+        <div class="calls">
+          <a class="call" href="${tel(s.phoneEmergency)}"><span class="ic">${icon('phone')}</span><span><small>장례접수 · ${esc(s.phoneEmergencyHours)}</small><strong>${esc(s.phoneEmergency)}</strong></span></a>
+          <a class="call" href="${tel(s.phoneConsult)}"><span class="ic">${icon('chat')}</span><span><small>장례상담 · ${esc(s.phoneConsultHours)}</small><strong>${esc(s.phoneConsult)}</strong></span></a>
+        </div></div>
+      <form class="form reveal" id="contactForm">
+        <div class="row"><label class="f"><span>성함 <i>*</i></span><input name="name" required maxlength="30" placeholder="홍길동"></label>
+        <label class="f"><span>연락처 <i>*</i></span><input name="phone" required inputmode="tel" placeholder="010-0000-0000"></label></div>
+        <div class="row"><label class="f"><span>상담 유형</span><select name="type"><option>사전상담</option><option>긴급접수</option><option>장지상담</option><option>법인제휴</option><option>기타</option></select></label>
+        <label class="f"><span>관심 상품</span><select name="product"><option value="">선택 안 함</option>${site.products.map((p) => `<option>${esc(p.name)}</option>`).join('')}</select></label></div>
+        <label class="f"><span>지역</span><input name="region" placeholder="예) 서울 마포구"></label>
+        <label class="f"><span>문의 내용</span><textarea name="message" placeholder="상황을 간단히 남겨주시면 더 정확히 안내해 드립니다."></textarea></label>
+        <div class="privacy">${esc(c.contact.privacy)}</div>
+        <label class="agree"><input type="checkbox" name="agree"> 개인정보 수집·이용에 동의합니다. (필수)</label>
+        <button class="btn btn-accent" type="submit">상담 신청하기</button>
+      </form>
+    </div></section>`,
+  };
+
+  $('#sections').innerHTML = (site.mainSections || []).filter((x) => x.visible && R[x.key]).map((x) => R[x.key]()).join('');
+
+  // 상품 모달
+  const modal = $('#prodModal');
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-prod]');
+    if (b) {
+      const p = site.products.find((x) => x.id === b.dataset.prod);
+      modal.querySelector('.box').innerHTML = `<div class="mh"><div><span class="sub">${esc(p.subtitle)}</span><h3>${esc(p.name)}</h3><p style="color:var(--muted);font-size:15px">${esc(p.summary)}</p></div><button class="x" data-close>${icon('close')}</button></div>
+        <div class="mb"><div class="table-wrap"><table class="tbl" style="min-width:0"><thead><tr><th>구분</th><th>항목</th><th>내용</th></tr></thead><tbody>
+        ${(p.items || []).map((i) => `<tr><td class="cat">${esc(i.category)}</td><td>${esc(i.name)}</td><td>${esc(i.detail)}</td></tr>`).join('')}</tbody></table></div>
+        <div class="total"><span>정찰가 (후불 정산)</span><strong>${won(p.price)}원</strong></div>
+        <a class="btn btn-accent" style="width:100%;margin-top:14px" href="#contact" data-close data-pick="${esc(p.name)}">이 상품으로 상담 신청</a></div>`;
+      modal.classList.add('on');
+    }
+    if (e.target === modal || e.target.closest('[data-close]')) {
+      const pick = e.target.closest('[data-pick]');
+      if (pick) { const sel = $('#contactForm [name=product]'); if (sel) sel.value = pick.dataset.pick; }
+      modal.classList.remove('on');
+    }
+    const q = e.target.closest('.faq-q');
+    if (q) q.parentElement.classList.toggle('on');
+    const typ = e.target.closest('[data-type]');
+    if (typ) { const sel = $('#contactForm [name=type]'); if (sel) sel.value = typ.dataset.type.includes('법인') ? '법인제휴' : '장지상담'; }
+  });
+  addEventListener('keydown', (e) => e.key === 'Escape' && modal.classList.remove('on'));
+  const cmp = $('#cmpBtn');
+  if (cmp) cmp.onclick = () => { const t = $('#cmpTable'); const on = t.style.display === 'none'; t.style.display = on ? 'block' : 'none'; cmp.textContent = on ? '비교표 닫기 －' : '상품 구성 한눈에 비교하기 ＋'; };
+
+  // 상담 폼
+  const submit = async (form, source) => {
+    const data = Object.fromEntries(new FormData(form));
+    data.agree = form.agree.checked;
+    data.source = source;
+    try {
+      await api('/api/inquiries', { method: 'POST', body: data });
+      form.reset();
+      toast(c.contact.done || '상담 신청이 접수되었습니다.', 4500);
+    } catch (err) { toast(err.message); }
+  };
+  $('#contactForm')?.addEventListener('submit', (e) => { e.preventDefault(); submit(e.target, '홈페이지'); });
+  $('#quickForm')?.addEventListener('submit', (e) => { e.preventDefault(); submit(e.target, '홈페이지(빠른상담)'); });
+
+  revealOnScroll();
+  if (location.hash) setTimeout(() => document.querySelector(location.hash)?.scrollIntoView(), 100);
+})();
+
+function renderHero(site) {
+  const s = site.settings;
+  const slides = site.banners.filter((b) => b.position === 'main');
+  const hero = $('#hero');
+  if (!slides.length) { hero.remove(); return; }
+  const mobile = innerWidth < 768;
+  hero.innerHTML = slides.map((b, i) => `<div class="slide ${i === 0 ? 'on' : ''} ${b.theme === 'light' ? 'light' : ''} ${b.textAlign === 'center' ? 'center' : ''}" style="background-image:url('${esc(asset(mobile && b.mobileImage ? b.mobileImage : b.image))}')">
+    <div class="wrap"><p class="hero-eyebrow">${esc(b.eyebrow || s.logoSub + ' ' + s.logoText)}</p><h1>${esc(b.title)}</h1>${b.subtitle ? `<p>${esc(b.subtitle)}</p>` : ''}
+      <div class="btns">${b.buttonText ? `<a class="btn btn-accent" href="${esc(b.buttonLink || '#')}">${esc(b.buttonText)}</a>` : ''}${b.button2Text ? `<a class="btn btn-ghost" href="${esc(b.button2Link || '#')}">${esc(b.button2Text)}</a>` : ''}</div></div></div>`).join('') +
+    (slides.length > 1 ? `<div class="hero-ctrl"><div class="wrap"><span class="num"><b>01</b> / ${String(slides.length).padStart(2, '0')}</span><div class="bars">${slides.map((_, i) => `<button class="${i === 0 ? 'on' : ''}" aria-label="${i + 1}번 배너"></button>`).join('')}</div></div></div>` : '') +
+    `<form class="quick" id="quickForm"><h3>빠른 상담 신청</h3><p class="s">남겨주시면 상담사가 바로 연락드립니다.</p>
+      <a class="emg" href="${tel(s.phoneEmergency)}"><span><small>24시간 긴급 장례접수</small><strong>${esc(s.phoneEmergency)}</strong></span>${icon('phone')}</a>
+      <input name="name" placeholder="성함" required maxlength="30"><input name="phone" placeholder="연락처" required inputmode="tel">
+      <select name="type"><option>사전상담</option><option>긴급접수</option><option>장지상담</option><option>법인제휴</option></select>
+      <label class="agree"><input type="checkbox" name="agree"> 개인정보 수집·이용 동의</label>
+      <button class="btn btn-accent">상담 신청</button></form>`;
+  if (slides.length < 2) return;
+  let cur = 0, timer;
+  const go = (n) => {
+    const els = $$('.slide', hero), bars = $$('.bars button', hero);
+    els[cur].classList.remove('on'); bars[cur].classList.remove('on');
+    cur = (n + els.length) % els.length;
+    els[cur].classList.add('on'); bars[cur].classList.add('on');
+    $('.num b', hero).textContent = String(cur + 1).padStart(2, '0');
+    clearTimeout(timer); timer = setTimeout(() => go(cur + 1), 6000);
+  };
+  $$('.bars button', hero).forEach((b, i) => (b.onclick = () => go(i)));
+  timer = setTimeout(() => go(1), 6000);
+}

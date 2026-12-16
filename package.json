@@ -1,0 +1,24 @@
+{
+  "name": "3promise-renewal",
+  "version": "1.0.0",
+  "description": "3일의약속 후불제상조 홈페이지 + 관리자(CMS/CRM/SNS)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node tests/smoke.js",
+    "build:demo": "node scripts/build-demo.js"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "archiver": "^7.0.1",
+    "archiver-zip-encrypted": "^2.0.0",
+    "exceljs": "^4.4.0",
+    "express": "^4.22.3",
+    "multer": "^1.4.4"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "private": true
+}

@@ -1,0 +1,30 @@
+/**
+ * GitHub Pages 데모 빌드: dist/ 폴더에 정적 사이트 + 브라우저용 가짜 API(demo-api.js)를 만듭니다.
+ * 사용: npm run build:demo
+ */
+const fs = require('fs');
+const path = require('path');
+const { CONTENT_SCHEMA, buildSeed } = require('../seed');
+
+const root = path.join(__dirname, '..');
+const dist = path.join(root, 'dist');
+fs.rmSync(dist, { recursive: true, force: true });
+fs.cpSync(path.join(root, 'public'), dist, { recursive: true, filter: (s) => !s.includes(`${path.sep}uploads${path.sep}`) });
+fs.cpSync(path.join(root, 'admin'), path.join(dist, 'admin'), { recursive: true });
+fs.copyFileSync(path.join(root, 'demo', 'demo-api.js'), path.join(dist, 'js', 'demo-api.js'));
+
+const seed = buildSeed(() => '');
+seed._schema = CONTENT_SCHEMA;
+seed.snsAccounts = [];
+seed.snsPosts = [];
+fs.writeFileSync(path.join(dist, 'demo-seed.json'), JSON.stringify(seed));
+
+const inject = (file, src) => {
+  let html = fs.readFileSync(file, 'utf8');
+  html = html.replace('<head>', `<head>\n<script src="${src}"></script>`);
+  fs.writeFileSync(file, html);
+};
+for (const f of ['index.html', 'board.html', 'page.html']) inject(path.join(dist, f), 'js/demo-api.js');
+inject(path.join(dist, 'admin', 'index.html'), '../js/demo-api.js');
+fs.writeFileSync(path.join(dist, '.nojekyll'), '');
+console.log('데모 빌드 완료 → dist/');
