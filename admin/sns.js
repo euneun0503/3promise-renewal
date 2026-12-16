@@ -150,7 +150,7 @@ SCREENS['sns-studio'] = async (root, existing) => {
       <div style="display:flex;gap:6px;margin-top:8px"><select class="sel" id="mine"><option value="">또는 우리 홈페이지 글에서 선택…</option>${CACHE.posts.filter((p) => p.visible).map((p) => `<option value="${p.id}">[${esc(CACHE.boards.find((b) => b.id === p.boardId)?.name || '')}] ${esc(p.title)}</option>`).join('')}${CACHE.pages.filter((p) => p.visible).map((p) => `<option value="page:${p.slug}">[페이지] ${esc(p.title)}</option>`).join('')}</select></div>
       <div class="fld" style="margin-top:12px"><label>제목</label><input class="inp" id="title"></div>
       <div class="fld" style="margin-top:8px"><label>설명</label><textarea class="ta" id="description" rows="2"></textarea></div>
-      <div class="fld" style="margin-top:8px"><label>대표 이미지</label><div style="display:flex;gap:6px"><input class="inp" id="image" placeholder="이미지 주소"><button class="btn" id="up">업로드</button><input type="file" id="upf" accept="image/*" hidden></div></div>
+      <div class="fld" style="margin-top:8px"><label>대표 이미지</label><div style="display:flex;gap:6px"><input class="inp" id="image" placeholder="이미지 주소"><button class="btn" id="up">업로드</button><input type="file" id="upf" accept="image/*" hidden></div><p class="hint">📐 권장 1600×1200px 이상 · 채널별 비율에 맞게 자동으로 잘라 썸네일을 만듭니다</p></div>
     </div></div>
     <div class="card"><div class="card-h"><h3>② 썸네일 디자인</h3></div><div class="card-b">
       <div class="tpls">${[['photo', '사진 + 하단 글'], ['split', '사진 / 글 분할'], ['card', '글자 카드']].map(([k, l]) => `<button data-t="${k}">${l}</button>`).join('')}</div>

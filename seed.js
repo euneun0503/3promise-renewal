@@ -21,7 +21,7 @@ const CONTENT_SCHEMA = [
       { key: 'eyebrow', label: '소제목', type: 'text' },
       { key: 'title', label: '제목', type: 'textarea' },
       { key: 'desc', label: '본문', type: 'textarea' },
-      { key: 'image', label: '대표 이미지', type: 'image' },
+      { key: 'image', label: '대표 이미지', type: 'image', size: '900×1035', note: '세로형 (4:4.6)' },
       { key: 'stats', label: '숫자 강조', type: 'list', fields: [
         { key: 'num', label: '숫자', type: 'text' },
         { key: 'label', label: '설명', type: 'text' },
@@ -63,7 +63,7 @@ const CONTENT_SCHEMA = [
       { key: 'eyebrow', label: '소제목', type: 'text' },
       { key: 'title', label: '제목', type: 'textarea' },
       { key: 'cards', label: '서비스 카드', type: 'list', fields: [
-        { key: 'image', label: '이미지', type: 'image' },
+        { key: 'image', label: '이미지', type: 'image', size: '1200×600', note: '가로형 2:1' },
         { key: 'title', label: '제목', type: 'text' },
         { key: 'desc', label: '설명', type: 'textarea' },
         { key: 'bullets', label: '항목 (줄바꿈으로 구분)', type: 'textarea' },
@@ -88,7 +88,7 @@ const CONTENT_SCHEMA = [
       { key: 'eyebrow', label: '소제목', type: 'text' },
       { key: 'title', label: '제목', type: 'textarea' },
       { key: 'desc', label: '설명', type: 'textarea' },
-      { key: 'image', label: '배경 이미지', type: 'image' },
+      { key: 'image', label: '배경 이미지', type: 'image', size: '1920×1000', note: '어둡게 덮어 글씨가 올라감' },
       { key: 'privacy', label: '개인정보 수집·이용 안내', type: 'textarea' },
       { key: 'done', label: '신청 완료 메시지', type: 'textarea' },
     ],

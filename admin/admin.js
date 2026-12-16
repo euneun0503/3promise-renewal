@@ -125,10 +125,31 @@ function buildForm(fields, data = {}, ctx = {}) {
         $('input[type=color]', inner).oninput = (e) => ($('.inp', inner).value = e.target.value);
         getters[f.key] = () => $('.inp', inner).value; break;
       case 'image': {
-        inner = h(`<div class="img-fld"><div class="pv"></div><div class="ctl"><div class="row"><input class="inp" placeholder="이미지 주소 또는 업로드"><button type="button" class="btn">업로드</button><button type="button" class="btn btn-d btn-sm" title="지우기">✕</button></div><input type="file" accept="image/*" hidden>${f.size ? `<p class="hint">권장 크기 ${esc(f.size)}</p>` : ''}</div></div>`);
-        const inp = $('.inp', inner), pv = $('.pv', inner);
-        const show = () => { pv.style.backgroundImage = inp.value ? `url('${asset(inp.value)}')` : ''; pv.textContent = inp.value ? '' : '이미지 없음'; };
-        inp.value = v; show(); inp.oninput = show;
+        const rec = String(f.size || '').match(/(\d+)\s*[×x]\s*(\d+)/);
+        inner = h(`<div class="img-fld"><div class="pv" style="${rec ? `aspect-ratio:${rec[1]}/${rec[2]};height:auto;max-height:110px;width:${Math.min(160, Math.round(110 * rec[1] / rec[2]))}px` : ''}"></div><div class="ctl"><div class="row"><input class="inp" placeholder="이미지 주소 또는 업로드"><button type="button" class="btn">업로드</button><button type="button" class="btn btn-d btn-sm" title="지우기">✕</button></div><input type="file" accept="image/*" hidden>
+          ${f.size ? `<p class="hint size-rec">📐 권장 크기 <b>${esc(f.size)}px</b>${f.note ? ` · ${esc(f.note)}` : ''}</p>` : f.note ? `<p class="hint">${esc(f.note)}</p>` : ''}<p class="hint size-now"></p></div></div>`);
+        const inp = $('.inp', inner), pv = $('.pv', inner), now = $('.size-now', inner);
+        const show = () => {
+          pv.style.backgroundImage = inp.value ? `url('${asset(inp.value)}')` : ''; pv.textContent = inp.value ? '' : (f.size || '이미지 없음');
+          now.textContent = ''; now.style.color = '';
+          if (!inp.value) return;
+          if (/\.svg($|\?)|^data:image\/svg/i.test(inp.value)) { now.textContent = '벡터 이미지(SVG) · 어떤 크기에서도 선명합니다 ✓'; now.style.color = 'var(--ok)'; return; }
+          const im = new Image();
+          im.onload = () => {
+            const w = im.naturalWidth, hh = im.naturalHeight;
+            if (!w) return;
+            let msg = `현재 이미지 ${w}×${hh}px`;
+            if (rec && !f.free) {
+              const want = rec[1] / rec[2], got = w / hh;
+              if (Math.abs(got - want) / want > 0.15) { msg += ` · 권장 비율과 달라 화면에서 위아래 또는 양옆이 잘릴 수 있습니다`; now.style.color = 'var(--warn)'; }
+              else if (w < rec[1] * 0.6) { msg += ` · 권장보다 작아 흐릿하게 보일 수 있습니다`; now.style.color = 'var(--warn)'; }
+              else { msg += ' ✓'; now.style.color = 'var(--ok)'; }
+            }
+            now.textContent = msg;
+          };
+          im.src = asset(inp.value);
+        };
+        inp.value = v; show(); inp.onchange = show;
         $$('button', inner)[0].onclick = () => $('input[type=file]', inner).click();
         $$('button', inner)[1].onclick = () => { inp.value = ''; show(); };
         $('input[type=file]', inner).onchange = async (e) => { try { inp.value = await uploadFile(e.target.files[0]); show(); toast('업로드 완료'); } catch (er) { toast(er.message, 1); } };
@@ -317,8 +338,8 @@ const R = {
       { key: 'title', label: '제목', type: 'textarea', rows: 2, required: true, hint: '줄바꿈이 그대로 반영됩니다' },
       { key: 'subtitle', label: '부제목', type: 'textarea', rows: 2 },
       { key: 'eyebrow', label: '제목 위 작은 문구 (메인 슬라이드)', type: 'text', placeholder: '비워두면 "후불제상조 3일의약속"' },
-      { key: 'image', label: 'PC 이미지', type: 'image', size: '메인 1920×900 / 띠배너 1920×200' },
-      { key: 'mobileImage', label: '모바일 이미지 (선택)', type: 'image', size: '750×1100' },
+      { key: 'image', label: 'PC 이미지', type: 'image', size: d.position === 'middle' ? '1920×300' : d.position === 'top' ? '' : '1920×900', note: d.position === 'middle' ? '중간 띠배너 배경' : d.position === 'top' ? '상단 띠배너는 이미지 없이 배경색만 사용합니다' : '메인 슬라이드 · 글씨가 왼쪽에 올라가니 주요 피사체는 오른쪽에' },
+      { key: 'mobileImage', label: '모바일 이미지 (선택)', type: 'image', size: '750×1100', note: '세로형 · 비우면 PC 이미지를 잘라서 사용' },
       { key: 'theme', label: '글자 색 테마', type: 'select', options: [['dark', '어두운 배경 + 흰 글씨'], ['light', '밝은 배경 + 검은 글씨']] },
       { key: 'textAlign', label: '글 정렬', type: 'select', options: [['left', '왼쪽'], ['center', '가운데']] },
       { key: 'buttonText', label: '버튼 1 문구', type: 'text' }, { key: 'buttonLink', label: '버튼 1 링크', type: 'text', placeholder: '#products, board.html?b=notice, https://...' },
@@ -327,6 +348,16 @@ const R = {
       { key: 'startDate', label: '노출 시작일', type: 'date', hint: '비우면 즉시' }, { key: 'endDate', label: '노출 종료일', type: 'date', hint: '비우면 계속' },
       { key: 'active', label: '노출', type: 'switch', text: '홈페이지에 표시' },
     ],
+    onFormReady: (form) => {
+      // 위치를 바꾸면 권장 크기 안내만 바꿈
+      const SZ = { main: ['1920×900', '메인 슬라이드 · 글씨가 왼쪽에 올라가니 주요 피사체는 오른쪽에'], middle: ['1920×300', '중간 띠배너 배경'], top: ['', '상단 띠배너는 이미지 없이 배경색만 사용합니다'] };
+      $('[data-key=position] select', form.el).addEventListener('change', (e) => {
+        const [sz, note] = SZ[e.target.value] || SZ.main;
+        const box = $('[data-key=image] .ctl', form.el);
+        let rec = $('.size-rec', box); if (!rec) { rec = h('<p class="hint size-rec"></p>'); box.insertBefore(rec, $('.size-now', box)); }
+        rec.innerHTML = sz ? `📐 권장 크기 <b>${sz}px</b> · ${esc(note)}` : esc(note);
+      });
+    },
   },
   popups: {
     col: 'popups', title: '팝업', copy: true, search: ['title', 'content'],
@@ -340,7 +371,7 @@ const R = {
     defaults: { active: true, device: 'all', width: 400, positionX: 80, positionY: 120, order: 1 },
     fields: [
       { key: 'title', label: '팝업 제목', type: 'text', required: true }, { key: 'device', label: '노출 기기', type: 'select', options: [['all', 'PC + 모바일'], ['pc', 'PC만'], ['mobile', '모바일만']] },
-      { key: 'image', label: '팝업 이미지', type: 'image', hint: '이미지만 넣으면 이미지 팝업, 비우면 텍스트 팝업이 됩니다.' },
+      { key: 'image', label: '팝업 이미지', type: 'image', size: '800×1000', note: '가로는 팝업 가로 크기의 2배 · 세로는 자유', free: true, hint: '이미지만 넣으면 이미지 팝업, 비우면 텍스트 팝업이 됩니다.' },
       { key: 'content', label: '내용 (텍스트)', type: 'textarea', rows: 4 },
       { key: 'link', label: '클릭 시 이동 링크', type: 'text', placeholder: '#products 또는 https://' }, { key: 'linkText', label: '버튼 문구', type: 'text' },
       { key: 'width', label: '가로 크기(px)', type: 'number' }, { key: 'order', label: '겹침 순서', type: 'number' },
@@ -366,7 +397,7 @@ const R = {
       { key: 'summary', label: '한 줄 소개', type: 'textarea', rows: 2 },
       { key: 'highlightsText', label: '카드에 보일 핵심 항목 (한 줄에 하나)', type: 'textarea', rows: 4 },
       { key: 'items', label: '상품 구성품', type: 'list', fields: [{ key: 'category', label: '구분', type: 'text', placeholder: '의전인력' }, { key: 'name', label: '항목', type: 'text', placeholder: '장례지도사' }, { key: 'detail', label: '내용', type: 'text', full: true, placeholder: '1명 / 3일 상주' }] },
-      { key: 'image', label: '상품 이미지 (선택)', type: 'image' }, { key: 'visible', label: '노출', type: 'switch', text: '홈페이지에 표시' },
+      { key: 'image', label: '상품 이미지 (선택)', type: 'image', size: '800×600', note: '4:3' }, { key: 'visible', label: '노출', type: 'switch', text: '홈페이지에 표시' },
     ],
     beforeSave: (b) => { b.highlights = String(b.highlightsText || '').split('\n').map((s) => s.trim()).filter(Boolean); delete b.highlightsText; return b; },
   },
@@ -420,7 +451,7 @@ const R = {
       { key: 'author', label: '작성자', type: 'text' },
       { key: 'title', label: '제목', type: 'text', required: true, full: true },
       { key: 'content', label: '내용', type: 'editor', copy: true },
-      { key: 'thumbnail', label: '대표 이미지 (갤러리형 썸네일)', type: 'image', hint: '비우면 본문 첫 이미지를 사용합니다.' },
+      { key: 'thumbnail', label: '대표 이미지 (갤러리형 썸네일)', type: 'image', size: '1200×750', note: '16:10', hint: '비우면 본문 첫 이미지를 사용합니다.' },
       { key: 'isNotice', label: '공지로 고정', type: 'switch', text: '목록 맨 위에 고정' }, { key: 'visible', label: '노출', type: 'switch', text: '공개' },
     ],
     copyTransform: (r) => ({ ...r, title: r.title + ' (복사본)', visible: false, views: 0, isNotice: false }),
@@ -435,7 +466,7 @@ const R = {
     defaults: { visible: true },
     fields: [
       { key: 'title', label: '페이지 제목', type: 'text', required: true }, { key: 'slug', label: '페이지 주소 (영문)', type: 'text', required: true, hint: 'page.html?p=영문주소' },
-      { key: 'subtitle', label: '부제목', type: 'text', full: true }, { key: 'heroImage', label: '상단 배경 이미지', type: 'image' },
+      { key: 'subtitle', label: '부제목', type: 'text', full: true }, { key: 'heroImage', label: '상단 배경 이미지', type: 'image', size: '1920×500', note: '어둡게 덮어 제목이 올라감' },
       { key: 'content', label: '내용', type: 'editor', copy: true },
       { key: 'hideCta', label: '하단 상담 배너 숨기기', type: 'switch' }, { key: 'visible', label: '노출', type: 'switch', text: '공개' },
     ],
@@ -570,7 +601,7 @@ SCREENS.settings = async (root) => {
   const f = buildForm([
     { type: 'section', label: '로고·브랜드' }, { key: 'siteName', label: '사이트명', type: 'text' }, { key: 'slogan', label: '슬로건', type: 'text' },
     { key: 'logoText', label: '로고 글자', type: 'text' }, { key: 'logoSub', label: '로고 옆 작은 글자', type: 'text' },
-    { key: 'logoImage', label: '로고 이미지 (넣으면 글자 대신 표시)', type: 'image', size: '높이 80px PNG' }, { key: 'favicon', label: '파비콘', type: 'image', size: '64×64' },
+    { key: 'logoImage', label: '로고 이미지 (넣으면 글자 대신 표시)', type: 'image', size: '400×80', note: '투명 배경 PNG · 화면에는 높이 40px로 표시', free: true }, { key: 'favicon', label: '파비콘', type: 'image', size: '64×64', note: '정사각형 PNG' },
     { key: 'accentColor', label: '포인트 색상', type: 'color', hint: '버튼·강조색이 모두 바뀝니다' }, { key: 'siteUrl', label: '홈페이지 주소', type: 'text', placeholder: 'https://www.3promise.com', hint: 'SNS 배포 시 이미지·링크 주소에 사용합니다' },
     { type: 'section', label: '연락처' }, { key: 'phoneConsult', label: '장례상담 번호', type: 'text' }, { key: 'phoneConsultHours', label: '상담 운영시간', type: 'text' },
     { key: 'phoneEmergency', label: '긴급 장례접수 번호', type: 'text' }, { key: 'phoneEmergencyHours', label: '접수 운영시간', type: 'text' },

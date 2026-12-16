@@ -41,7 +41,7 @@ class RichEditor {
       </div>
       <div class="ed-area" contenteditable="true" data-ph="${opts.placeholder || '내용을 입력하세요. 이미지는 끌어다 놓거나 붙여넣을 수 있습니다.'}"></div>
       <textarea class="ed-src" spellcheck="false"></textarea>
-      <div class="ed-foot"><span class="st"></span><span>Enter: 문단 · Shift+Enter: 줄바꿈</span></div>
+      <div class="ed-foot"><span class="st"></span><span>📐 본문 이미지 권장 가로 1200px (큰 이미지는 자동 축소) · Enter: 문단 · Shift+Enter: 줄바꿈</span></div>
       <input type="file" accept="image/*" multiple hidden>
     </div>`;
     this.ed = root.querySelector('.ed');
