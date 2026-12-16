@@ -6,7 +6,7 @@ permissions: { contents: read, pages: write, id-token: write }
 concurrency: { group: pages, cancel-in-progress: true }
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,8 +21,20 @@ jobs:
         with: { path: dist }
   deploy:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
     steps:
       - id: d
         uses: actions/deploy-pages@v4
+      - name: Verify deployed pages and legacy URLs
+        env:
+          SITE: ${{ steps.d.outputs.page_url }}
+        run: |
+          set -euo pipefail
+          BASE="${SITE%/}"
+          for path in 'page.html?p=jangji' 'page.html?p=corporate' 'page-jangji.html' 'page-corporate.html' 'jangji/' 'corporate/'; do
+            curl --fail --location --retry 5 --retry-all-errors --retry-delay 3 --max-time 30 "$BASE/$path" -o /tmp/3promise-check.html
+            test -s /tmp/3promise-check.html
+          done
+          curl --fail --location --retry 5 --retry-all-errors --retry-delay 3 "$BASE/corporate/" | grep -q 'data-geo-page="corporate"'
+          curl --fail --location --retry 5 --retry-all-errors --retry-delay 3 "$BASE/jangji/" | grep -q 'data-geo-page="jangji"'

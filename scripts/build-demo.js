@@ -54,5 +54,16 @@ const inject = (file, src) => {
 };
 for (const f of [...generated, 'board.html', 'page.html']) inject(path.join(dist, f), 'js/demo-api.js');
 inject(path.join(dist, 'admin', 'index.html'), '../js/demo-api.js');
+// Preserve previously circulated bare-slug links. A base element keeps all
+// assets and internal navigation rooted at this project, not the alias folder.
+for (const p of geo.pages) {
+  const dir=path.join(dist,p.slug);
+  if(fs.existsSync(dir)) continue;
+  fs.mkdirSync(dir,{recursive:true});
+  const original=fs.readFileSync(path.join(dist,'page-'+p.slug+'.html'),'utf8');
+  const projectPath=new URL(baseUrl).pathname.replace(/\/?$/,'/');
+  const html=original.replace('<head>',()=>'<head>\n<base href="'+projectPath.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')+'">').replace(/<meta name="robots" content="[^"]*">/,'<meta name="robots" content="noindex,follow">');
+  fs.writeFileSync(path.join(dir,'index.html'),html);
+}
 fs.writeFileSync(path.join(dist, '.nojekyll'), '');
 console.log('데모 빌드 완료 → dist/');

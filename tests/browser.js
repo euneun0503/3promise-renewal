@@ -51,11 +51,17 @@ const server=app.listen(0,'127.0.0.1',async()=>{
         assert.equal(res.status(),200,m.label);
         await page.locator('#main .content-area').waitFor({state:'attached'});
       }
+      for(const slug of ['jangji','corporate']){
+        const res=await page.goto(base+slug,{waitUntil:'domcontentloaded'});
+        assert.equal(res.status(),200,slug+' legacy route');
+        await page.locator('#main .prose').waitFor({state:'attached'});
+        assert.equal((await page.locator('#main h1').first().textContent()).trim(),seed.pages.find(p=>p.slug===slug).title);
+      }
       assert.deepEqual(errors,[],'browser errors at '+viewport.width);
       await page.close();
     }
     const nojs=await browser.newPage({javaScriptEnabled:false});
-    for(const file of ['index.html','page-jangji.html','page-corporate.html','board-guide.html']){
+    for(const file of ['index.html','page-jangji.html','page-corporate.html','board-guide.html','jangji/','corporate/']){
       const res=await nojs.goto(base+file);
       assert.equal(res.status(),200,file);
       assert.ok((await nojs.locator('main').innerText()).trim().length>20,file);
