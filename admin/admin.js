@@ -725,14 +725,45 @@ function showLogin() {
 async function boot() {
   try { const ss = await api('/api/admin/session'); if (!ss.loggedIn) { showLogin(); return; } ME = ss.admin; } catch { showLogin(); return; }
   document.body.innerHTML = `<div class="app"><aside class="side"><div class="brand"><b>3일의약속</b><small>ADMIN</small></div>
-    ${NAV.map(([g, all]) => [g, all.filter(([k]) => ACCESS.can(ME, k))]).filter(([, items]) => items.length).map(([g, items]) => `<div class="grp">${g ? `<span>${g}</span>` : ''}${items.map(([k, t, i]) => `<a href="#/${k}" data-k="${k}">${icon(i)} ${t}${k === 'inquiries' ? '<b class="cnt" hidden></b>' : ''}</a>`).join('')}</div>`).join('')}
+    ${NAV.map(([g, all]) => [g, all.filter(([k]) => ACCESS.can(ME, k))]).filter(([, items]) => items.length).map(([g, items]) => `<div class="grp ${g ? 'fold' : ''}" ${g ? `data-g="${g}"` : ''}>${g ? `<div class="grp-h" role="button" tabindex="0" aria-expanded="false"><span>${g}</span><button type="button" class="pin" title="고정 열림 (항상 펼쳐 두기)" aria-label="${g} 고정 열림"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3z"/><path d="M12 14v6"/></svg></button><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></div>` : ''}<div class="grp-b">${items.map(([k, t, i]) => `<a href="#/${k}" data-k="${k}">${icon(i)} ${t}${k === 'inquiries' ? '<b class="cnt" hidden></b>' : ''}</a>`).join('')}</div></div>`).join('')}
     <div class="grp"><a href="${(window.BASE || '') + '/index.html'}" target="_blank">${icon('ext')} 홈페이지 보기</a><a href="#" id="logout">${icon('out')} 로그아웃</a></div></aside>
     <div class="main"><div class="topbar"><button class="mbtn">${icon('bars')}</button><h2 id="ttl"></h2><span class="sp"></span><span class="who">${esc(ME.name || ME.username)} (${ME.role === 'super' ? '마스터' : '관리자'})</span></div><div class="content" id="content"></div></div></div>`;
+  initNavFold();
   $('#logout').onclick = async (e) => { e.preventDefault(); await api('/api/admin/logout', { method: 'POST' }); showLogin(); };
   $('.mbtn').onclick = () => $('.side').classList.toggle('on');
   if (ME.mustChange) setTimeout(() => toast('초기 비밀번호를 사용 중입니다. [설정 > 비밀번호 변경]에서 바꿔주세요.', 1), 600);
   addEventListener('hashchange', route);
   route();
+}
+/* 왼쪽 메뉴 접기·펼치기 + 고정 열림 (이 브라우저에 기억) */
+const navFold = {
+  st() { try { const r = localStorage.getItem('adm_nav'); return r ? JSON.parse(r) : { pin: { 고객관리: true } }; } catch { return {}; } }, // 처음엔 고객관리만 고정
+  save(v) { try { localStorage.setItem('adm_nav', JSON.stringify(v)); } catch {} },
+  apply() {
+    const v = this.st(); const open = v.open || {}, pin = v.pin || {};
+    $$('.side .grp.fold').forEach((g) => {
+      const k = g.dataset.g, on = !!(pin[k] || open[k]);
+      g.classList.toggle('open', on); g.classList.toggle('pinned', !!pin[k]);
+      $('.grp-h', g).setAttribute('aria-expanded', on); $('.pin', g).setAttribute('aria-pressed', !!pin[k]);
+      $('.pin', g).title = pin[k] ? '고정 해제' : '고정 열림 (항상 펼쳐 두기)';
+    });
+  },
+  open(k, on) { const v = this.st(); v.open = { ...(v.open || {}), [k]: on }; this.save(v); this.apply(); },
+  toggle(k) { const v = this.st(); if ((v.pin || {})[k]) return; this.open(k, !(v.open || {})[k]); },
+  pin(k) { const v = this.st(); v.pin = { ...(v.pin || {}), [k]: !(v.pin || {})[k] }; if (!v.pin[k]) v.open = { ...(v.open || {}), [k]: true }; this.save(v); this.apply(); },
+  all(on) { const v = this.st(); v.open = {}; $$('.side .grp.fold').forEach((g) => (v.open[g.dataset.g] = on)); this.save(v); this.apply(); },
+};
+function initNavFold() {
+  const side = $('.side');
+  const tools = h('<div class="nav-tools"><button type="button" data-a="1">모두 펼치기</button><button type="button" data-a="0">모두 접기</button></div>');
+  side.insertBefore(tools, $('.grp', side));
+  tools.onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) navFold.all(b.dataset.a === '1'); };
+  side.addEventListener('click', (e) => {
+    const pin = e.target.closest('.pin'); if (pin) { e.stopPropagation(); navFold.pin(pin.closest('.grp').dataset.g); return; }
+    const hd = e.target.closest('.grp-h'); if (hd) navFold.toggle(hd.closest('.grp').dataset.g);
+  });
+  side.addEventListener('keydown', (e) => { const hd = e.target.closest('.grp-h'); if (hd && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); navFold.toggle(hd.closest('.grp').dataset.g); } });
+  navFold.apply();
 }
 function go(r) { location.hash = '#/' + r; }
 async function route() {
@@ -740,6 +771,7 @@ async function route() {
   const [path] = location.hash.replace(/^#\//, '').split('?');
   const key = path || 'dashboard';
   $$('.side a').forEach((a) => a.classList.toggle('on', a.dataset.k === key));
+  const ag = $(`.side a[data-k="${key}"]`)?.closest('.grp.fold'); if (ag) navFold.open(ag.dataset.g, true);
   $('.side').classList.remove('on');
   $('#ttl').textContent = TITLES[key] || '';
   const root = $('#content');

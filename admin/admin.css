@@ -271,3 +271,25 @@ table.t { width: 100%; border-collapse: collapse; }
 .perm-g .perm-h { font-weight: 700; font-size: 13px; color: var(--acc, #a8834f); padding-bottom: 4px; border-bottom: 1px solid var(--line2, #e5e2dc); margin-bottom: 2px; }
 .perm-g input { width: 15px; height: 15px; accent-color: var(--acc, #a8834f); }
 .perm-acts { grid-column: 1 / -1; display: flex; gap: 6px; }
+
+/* 왼쪽 메뉴 접기·펼치기 */
+.side .nav-tools { display: flex; gap: 6px; padding: 12px 22px 0; }
+.side .nav-tools button { flex: 1; background: transparent; border: 1px solid rgba(255,255,255,.12); color: #9aa29f; font-size: 11.5px; padding: 5px 0; border-radius: 5px; cursor: pointer; }
+.side .nav-tools button:hover { color: #fff; border-color: rgba(255,255,255,.3); }
+.side .grp.fold { padding-top: 6px; padding-bottom: 0; }
+.side .grp-h { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 6px; cursor: pointer; user-select: none; }
+.side .grp-h:hover { background: var(--side2); }
+.side .grp-h span { flex: 1; font-size: 11.5px; color: #9aa29f; font-weight: 700; letter-spacing: .08em; }
+.side .grp-h:hover span, .side .grp.open .grp-h span { color: #d9dedb; }
+.side .grp-h .chev { width: 14px; height: 14px; color: #7f8783; transition: transform .2s; }
+.side .grp.open .grp-h .chev { transform: rotate(180deg); }
+.side .grp-h .pin { width: 24px; height: 24px; display: grid; place-items: center; border: 0; background: transparent; color: #6f7773; border-radius: 4px; cursor: pointer; opacity: 0; transition: opacity .15s; }
+.side .grp-h:hover .pin, .side .grp.pinned .pin, .side .grp-h .pin:focus-visible { opacity: 1; }
+.side .grp-h .pin:hover { background: rgba(255,255,255,.08); color: #fff; }
+.side .grp.pinned .pin { color: var(--accent); }
+.side .grp.pinned .pin svg { fill: currentColor; }
+.side .grp-h .pin svg { width: 14px; height: 14px; }
+.side .grp.pinned .chev { opacity: .25; }
+.side .grp.fold .grp-b { display: none; padding-bottom: 6px; }
+.side .grp.fold.open .grp-b { display: block; }
+@media (hover: none) { .side .grp-h .pin { opacity: 1; } }
