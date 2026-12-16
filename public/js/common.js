@@ -129,7 +129,7 @@ function renderFooter(site) {
     <div class="links"><a href="page.html?p=privacy">개인정보처리방침</a><a href="page.html?p=terms">이용약관</a>${sns.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('')}</div>
     <div class="info">
       <span>상호 ${esc(s.company)}</span><span>대표이사 ${esc(s.ceo)}</span><span>주소 ${esc(s.address)}</span><br>
-      <span>사업자등록번호 ${esc(s.bizNo)}</span><span>통신판매업신고 ${esc(s.mailOrderNo)}</span><span>팩스 ${esc(s.fax)}</span><span>이메일 ${esc(s.email)}</span>
+      <span>사업자등록번호 ${esc(s.bizNo)}</span><span>통신판매업신고 ${esc(s.mailOrderNo)}</span><span data-notel>팩스 ${esc(s.fax)}</span><span>이메일 ${esc(s.email)}</span>
     </div>
     <p class="copy">${esc(s.copyright)}</p>
   </div>`;
@@ -257,7 +257,7 @@ function openShare(extra) {
 /* 글 속 전화번호를 전화 연결 링크로 (이미 링크인 곳은 제외) */
 function linkifyPhones(root = document.body) {
   const re = /(?<![\d-])(1[5-9]\d{2}-\d{4}|0\d{1,2}-\d{3,4}-\d{4})(?![\d-])/g;
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (!re.test(n.nodeValue) ? NodeFilter.FILTER_REJECT : (re.lastIndex = 0, n.parentElement.closest('a,button,script,style,textarea,input,select,option') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)) });
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (!re.test(n.nodeValue) ? NodeFilter.FILTER_REJECT : (re.lastIndex = 0, n.parentElement.closest('a,button,script,style,textarea,input,select,option,[data-notel]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)) });
   const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
   nodes.forEach((n) => {
     const span = document.createElement('span');
