@@ -612,3 +612,26 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .hero-gold .btn-dl { background: #1b2425; }
 .prose a.dl-link { display: inline-flex; align-items: center; gap: 8px; padding: 12px 20px; background: var(--accent); color: #fff !important; text-decoration: none !important; border-radius: 4px; font-weight: 700; margin-right: 8px; }
 .prose a.dl-link.sub { background: #fff; color: var(--ink) !important; border: 1px solid #e3d6c0; }
+
+/* CTA 정보 정리 */
+.page-cta .cta-contacts { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 7px; }
+.page-cta .cta-contacts li { display: flex; align-items: baseline; gap: 12px; font-size: 15px; }
+.page-cta .cta-contacts em { font-style: normal; min-width: 108px; color: rgba(255,255,255,.6); font-size: 14px; }
+.page-cta .cta-contacts a { font-weight: 700; color: #d9bf91; text-decoration: none; white-space: nowrap; }
+.page-cta .cta-contacts .tel-link { font-size: 17px; letter-spacing: .02em; }
+.page-cta .cta-contacts .mail-link { color: #fff; border-bottom: 1px solid rgba(255,255,255,.35); }
+.cta-side { display: flex; flex-direction: column; align-items: flex-end; gap: 14px; position: relative; z-index: 1; }
+.cta-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cta-btns .btn { min-width: 168px; justify-content: center; text-align: center; }
+.cta-btns .btn:only-child { grid-column: 1 / -1; }
+.cta-side .share-icons { margin-top: 0; }
+.light-page .page-cta.cta-gold .cta-contacts em { color: rgba(255,255,255,.8); }
+.light-page .page-cta.cta-gold .cta-contacts a { color: #fff; }
+.light-page .page-cta.cta-beige .cta-contacts em { color: #6b6559; }
+.light-page .page-cta.cta-beige .cta-contacts a, .light-page .page-cta.cta-beige .cta-contacts .mail-link { color: var(--ink); border-color: rgba(27,36,37,.3); }
+@media (max-width: 640px) {
+  .cta-side { align-items: stretch; width: 100%; }
+  .cta-btns { grid-template-columns: 1fr; }
+  .cta-btns .btn { min-width: 0; width: 100%; }
+  .page-cta .cta-contacts em { min-width: 108px; }
+}
