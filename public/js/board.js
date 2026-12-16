@@ -8,7 +8,7 @@ function subNav(site, type, target) {
 (async () => {
   const site = await bootSite();
   const qs = new URLSearchParams(location.search);
-  const slug = qs.get('b'), id = qs.get('id'), page = qs.get('page') || 1, q = qs.get('q') || '';
+  const slug = qs.get('b') || document.body.dataset.geoBoard, id = qs.get('id') || document.body.dataset.geoPost, page = qs.get('page') || 1, q = qs.get('q') || '';
   const main = $('#main');
   try {
     if (id) {
