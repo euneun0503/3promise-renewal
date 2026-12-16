@@ -427,3 +427,15 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } .reveal { opacity: 1; transform: none; } }
 .quick input[type=checkbox], .form input[type=checkbox] { width: 16px; height: 16px; margin: 0; flex-shrink: 0; accent-color: var(--accent); }
 .prod .sum { min-height: 68px; }
+
+/* 밝은 배너(theme: light) */
+.hero .slide.light .hero-eyebrow { color: var(--accent); }
+.hero .slide.light p { opacity: .8; }
+.hero .slide.light .btn-ghost { border-color: rgba(27,36,37,.5); color: var(--ink); }
+.hero .slide.light .btn-ghost:hover { background: rgba(27,36,37,.06); }
+.hero.is-light .hero-ctrl { color: var(--ink); }
+.hero.is-light .hero-ctrl .bars button { background: rgba(27,36,37,.2); }
+.hero.is-light .hero-ctrl .bars button.on::after { background: var(--ink); }
+.logo img { height: 44px; width: auto; }
+.mid-banner { background-position: right center; }
+@media (max-width: 980px) { .logo img { height: 36px; } .mid-banner { background-position: 75% center; } .mid-banner .wrap { text-shadow: 0 1px 8px rgba(0,0,0,.5); } }

@@ -601,7 +601,7 @@ SCREENS.settings = async (root) => {
   const f = buildForm([
     { type: 'section', label: '로고·브랜드' }, { key: 'siteName', label: '사이트명', type: 'text' }, { key: 'slogan', label: '슬로건', type: 'text' },
     { key: 'logoText', label: '로고 글자', type: 'text' }, { key: 'logoSub', label: '로고 옆 작은 글자', type: 'text' },
-    { key: 'logoImage', label: '로고 이미지 (넣으면 글자 대신 표시)', type: 'image', size: '400×80', note: '투명 배경 PNG · 화면에는 높이 40px로 표시', free: true }, { key: 'favicon', label: '파비콘', type: 'image', size: '64×64', note: '정사각형 PNG' },
+    { key: 'logoImage', label: '로고 이미지 (넣으면 글자 대신 표시)', type: 'image', size: '400×80', note: '투명 배경 PNG · 화면에는 높이 40px로 표시', free: true }, { key: 'favicon', label: '파비콘', type: 'image', size: '64×64', note: '정사각형 PNG' }, { key: 'ogImage', label: '공유 미리보기 이미지 (카톡·SNS 링크 공유 시)', type: 'image', size: '1200×630', note: '1.91:1' },
     { key: 'accentColor', label: '포인트 색상', type: 'color', hint: '버튼·강조색이 모두 바뀝니다' }, { key: 'siteUrl', label: '홈페이지 주소', type: 'text', placeholder: 'https://www.3promise.com', hint: 'SNS 배포 시 이미지·링크 주소에 사용합니다' },
     { type: 'section', label: '연락처' }, { key: 'phoneConsult', label: '장례상담 번호', type: 'text' }, { key: 'phoneConsultHours', label: '상담 운영시간', type: 'text' },
     { key: 'phoneEmergency', label: '긴급 장례접수 번호', type: 'text' }, { key: 'phoneEmergencyHours', label: '접수 운영시간', type: 'text' },

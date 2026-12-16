@@ -105,12 +105,13 @@ function buildSeed(hash, initPw = 'admin1234') {
   return {
     settings: {
       siteName: '3일의약속',
-      siteUrl: '',
+      siteUrl: 'https://www.3promise.com',
       retentionDays: 90,
       logoText: '3일의약속',
       logoSub: '후불제상조',
-      logoImage: '',
-      favicon: '',
+      logoImage: '/img/site/logo.png',
+      favicon: '/img/site/favicon.png',
+      ogImage: '/img/site/og_image.jpg',
       slogan: '필요한 순간, 가장 먼저 도착하는 약속',
       phoneConsult: '1668-0331',
       phoneConsultHours: '평일 09:00~18:00 (점심 12:00~13:00)',
@@ -147,7 +148,7 @@ function buildSeed(hash, initPw = 'admin1234') {
         eyebrow: 'ABOUT',
         title: '가장 어려운 순간에\n가장 먼저 곁에 서겠습니다',
         desc: '3일의약속은 장례를 미리 사두지 않아도 되는 후불제상조입니다. 큰돈을 먼저 묶어두지 않아도, 필요한 그 순간 전화 한 통이면 전문 의전팀장이 2시간 안에 도착해 장례의 처음부터 끝까지 함께합니다.\n\n정해진 가격표대로, 쓰신 만큼만. 유가족이 슬픔에만 집중하실 수 있도록 모든 과정을 투명하게 안내해 드립니다.',
-        image: '/img/intro.svg',
+        image: '/img/site/intro.jpg',
         stats: [
           { num: '2시간', label: '이내 의전팀장 출동' },
           { num: '24시간', label: '365일 장례접수' },
@@ -190,8 +191,8 @@ function buildSeed(hash, initPw = 'admin1234') {
         eyebrow: 'SERVICE',
         title: '장례 이후까지 이어지는 약속',
         cards: [
-          { image: '/img/jangji.svg', title: '장지 서비스', desc: '봉안당·수목장·자연장 등 고인과 가족의 뜻에 맞는 안식처를 비교해 안내합니다.', bullets: '수도권·전국 봉안당 / 수목장 연계\n현장 답사 동행\n분양가 비교 상담', button: '장지 상담 신청' },
-          { image: '/img/corporate.svg', title: '법인 서비스', desc: '임직원 복지를 위한 기업 장례 지원. 별도 가입비 없이 협약만으로 이용합니다.', bullets: '임직원·가족 장례 지원\n근조화환·상조용품 일괄 지원\n법인 전용 정산 및 증빙', button: '법인 제휴 문의' },
+          { image: '/img/site/svc_jangji.jpg', title: '장지 서비스', desc: '봉안당·수목장·자연장 등 고인과 가족의 뜻에 맞는 안식처를 비교해 안내합니다.', bullets: '수도권·전국 봉안당 / 수목장 연계\n현장 답사 동행\n분양가 비교 상담', button: '장지 상담 신청' },
+          { image: '/img/site/svc_corporate.jpg', title: '법인 서비스', desc: '임직원 복지를 위한 기업 장례 지원. 별도 가입비 없이 협약만으로 이용합니다.', bullets: '임직원·가족 장례 지원\n근조화환·상조용품 일괄 지원\n법인 전용 정산 및 증빙', button: '법인 제휴 문의' },
         ],
       },
       reviews: { eyebrow: 'REVIEWS', title: '3일의약속과 함께한\n가족들의 이야기' },
@@ -200,7 +201,7 @@ function buildSeed(hash, initPw = 'admin1234') {
         eyebrow: 'CONTACT',
         title: '미리 알아두면\n마음이 한결 가볍습니다',
         desc: '사전 상담은 비용이 들지 않으며, 상담 후 가입 의무도 없습니다. 남겨주시면 담당 상담사가 연락드리겠습니다.',
-        image: '',
+        image: '/img/site/contact_bg.jpg',
         privacy: '수집 항목: 성함, 연락처, 지역, 상담내용\n수집 목적: 장례 상담 및 안내\n보유 기간: 상담 완료 후 1년 (관계 법령에 따라 보존이 필요한 경우 해당 기간)\n동의를 거부하실 수 있으나, 거부 시 상담 신청이 제한됩니다.',
         done: '상담 신청이 접수되었습니다.\n담당 상담사가 곧 연락드리겠습니다.',
       },
@@ -249,23 +250,23 @@ function buildSeed(hash, initPw = 'admin1234') {
 
     posts: [
       { id: 'pst_1', boardId: 'brd_notice', title: '3일의약속 홈페이지 리뉴얼 오픈 안내', content: '<p>안녕하세요, 3일의약속입니다.</p><p>정찰 가격표와 상품 구성을 더 쉽게 확인하실 수 있도록 홈페이지를 새롭게 단장했습니다.</p><ul><li>상품별 구성품 상세 공개</li><li>추가 품목 정찰가 공개</li><li>온라인 사전 상담 신청</li></ul><p>앞으로도 투명한 장례 서비스로 보답하겠습니다.</p>', thumbnail: '', author: '관리자', isNotice: true, visible: true, views: 0, createdAt: t, updatedAt: t },
-      { id: 'pst_2', boardId: 'brd_guide', title: '임종 직후 가장 먼저 해야 할 일 5가지', content: '<h3>1. 장례접수 연락</h3><p>24시간 장례접수(1668-0332)로 연락하시면 의전팀장이 출동합니다.</p><h3>2. 사망진단서 발급</h3><p>병원에서 임종하신 경우 담당 의사에게, 자택이라면 119 또는 지정 병원을 통해 발급받습니다. 최소 5~10부를 준비하세요.</p><h3>3. 장례식장 결정</h3><p>예상 조문객 수와 위치를 고려해 정합니다.</p><h3>4. 부고 알림</h3><p>가족·친지에게 장례식장과 발인 일시를 알립니다.</p><h3>5. 장지 방식 결정</h3><p>화장·매장, 봉안당·수목장 등 고인의 뜻을 확인합니다.</p>', thumbnail: '/img/intro.svg', author: '관리자', isNotice: false, visible: true, views: 0, createdAt: t, updatedAt: t },
-      { id: 'pst_3', boardId: 'brd_guide', title: '봉안당과 수목장, 무엇이 다를까요?', content: '<p>봉안당은 실내 시설에 유골함을 모시는 방식이고, 수목장은 나무 아래 유골을 묻는 자연장의 한 형태입니다.</p><table><tbody><tr><th>구분</th><th>봉안당</th><th>수목장</th></tr><tr><td>장소</td><td>실내 봉안시설</td><td>수목장림</td></tr><tr><td>관리</td><td>시설 관리</td><td>자연 상태</td></tr></tbody></table>', thumbnail: '/img/jangji.svg', author: '관리자', isNotice: false, visible: true, views: 0, createdAt: t, updatedAt: t },
+      { id: 'pst_2', boardId: 'brd_guide', title: '임종 직후 가장 먼저 해야 할 일 5가지', content: '<h3>1. 장례접수 연락</h3><p>24시간 장례접수(1668-0332)로 연락하시면 의전팀장이 출동합니다.</p><h3>2. 사망진단서 발급</h3><p>병원에서 임종하신 경우 담당 의사에게, 자택이라면 119 또는 지정 병원을 통해 발급받습니다. 최소 5~10부를 준비하세요.</p><h3>3. 장례식장 결정</h3><p>예상 조문객 수와 위치를 고려해 정합니다.</p><h3>4. 부고 알림</h3><p>가족·친지에게 장례식장과 발인 일시를 알립니다.</p><h3>5. 장지 방식 결정</h3><p>화장·매장, 봉안당·수목장 등 고인의 뜻을 확인합니다.</p>', thumbnail: '/img/site/post_guide1.jpg', author: '관리자', isNotice: false, visible: true, views: 0, createdAt: t, updatedAt: t },
+      { id: 'pst_3', boardId: 'brd_guide', title: '봉안당과 수목장, 무엇이 다를까요?', content: '<p>봉안당은 실내 시설에 유골함을 모시는 방식이고, 수목장은 나무 아래 유골을 묻는 자연장의 한 형태입니다.</p><table><tbody><tr><th>구분</th><th>봉안당</th><th>수목장</th></tr><tr><td>장소</td><td>실내 봉안시설</td><td>수목장림</td></tr><tr><td>관리</td><td>시설 관리</td><td>자연 상태</td></tr></tbody></table>', thumbnail: '/img/site/post_guide2.jpg', author: '관리자', isNotice: false, visible: true, views: 0, createdAt: t, updatedAt: t },
     ],
 
     pages: [
       { id: 'pg_privacy', slug: 'privacy', title: '개인정보처리방침', subtitle: '', heroImage: '', hideCta: true, content: '<p>(주)헬스조선(이하 회사)은 개인정보 보호법에 따라 이용자의 개인정보를 보호하고 이와 관련한 고충을 신속하게 처리하기 위하여 다음과 같이 개인정보처리방침을 수립·공개합니다.</p><h3>1. 수집하는 개인정보 항목</h3><p>성함, 연락처, 지역, 상담 내용</p><h3>2. 수집 및 이용 목적</h3><p>장례 상담 및 서비스 제공</p><h3>3. 보유 및 이용 기간</h3><p>상담 완료 후 1년. 관계 법령에 따라 보존할 필요가 있는 경우 해당 기간 동안 보관합니다.</p><p>※ 관리자 &gt; 페이지 관리에서 회사의 실제 방침으로 교체해 주세요.</p>', visible: true, createdAt: t, updatedAt: t },
       { id: 'pg_terms', slug: 'terms', title: '이용약관', subtitle: '', heroImage: '', hideCta: true, content: '<p>관리자 &gt; 페이지 관리에서 이용약관 내용을 입력해 주세요.</p>', visible: true, createdAt: t, updatedAt: t },
-      { id: 'pg_jangji', slug: 'jangji', title: '장지 서비스', subtitle: '고인과 가족의 뜻에 맞는 안식처를 함께 찾습니다', heroImage: '/img/jangji.svg', content: '<h2>봉안당 · 수목장 · 자연장 상담</h2><p>수도권과 전국 주요 장지를 비교해 가족의 예산과 거리, 고인의 뜻에 맞는 곳을 안내해 드립니다.</p><ul><li>장지 비교 상담 (무료)</li><li>현장 답사 동행</li><li>분양 계약 및 안치 절차 대행</li></ul><p>상담: 1668-0331</p>', visible: true, createdAt: t, updatedAt: t },
-      { id: 'pg_corp', slug: 'corporate', title: '법인 서비스', subtitle: '임직원과 가족을 위한 기업 장례 복지', heroImage: '/img/corporate.svg', content: '<h2>가입비 없는 기업 장례 복지</h2><p>협약만 맺으면 임직원과 가족의 장례에 3일의약속 서비스를 동일한 정찰가로 지원합니다.</p><ul><li>임직원·가족 장례 지원</li><li>근조화환·상조용품 일괄 지원</li><li>법인 전용 정산 및 증빙 처리</li></ul>', visible: true, createdAt: t, updatedAt: t },
+      { id: 'pg_jangji', slug: 'jangji', title: '장지 서비스', subtitle: '고인과 가족의 뜻에 맞는 안식처를 함께 찾습니다', heroImage: '/img/site/page_jangji.jpg', content: '<h2>봉안당 · 수목장 · 자연장 상담</h2><p>수도권과 전국 주요 장지를 비교해 가족의 예산과 거리, 고인의 뜻에 맞는 곳을 안내해 드립니다.</p><ul><li>장지 비교 상담 (무료)</li><li>현장 답사 동행</li><li>분양 계약 및 안치 절차 대행</li></ul><p>상담: 1668-0331</p>', visible: true, createdAt: t, updatedAt: t },
+      { id: 'pg_corp', slug: 'corporate', title: '법인 서비스', subtitle: '임직원과 가족을 위한 기업 장례 복지', heroImage: '/img/site/page_corporate.jpg', content: '<h2>가입비 없는 기업 장례 복지</h2><p>협약만 맺으면 임직원과 가족의 장례에 3일의약속 서비스를 동일한 정찰가로 지원합니다.</p><ul><li>임직원·가족 장례 지원</li><li>근조화환·상조용품 일괄 지원</li><li>법인 전용 정산 및 증빙 처리</li></ul>', visible: true, createdAt: t, updatedAt: t },
     ],
 
     banners: [
-      { id: 'ban_main1', position: 'main', title: '필요한 순간,\n가장 먼저 도착하는 약속', subtitle: '가입비·선납금 0원. 장례를 마친 뒤 쓰신 만큼만 정산하는 후불제상조', image: '/img/hero1.svg', mobileImage: '', buttonText: '상품 보기', buttonLink: '#products', button2Text: '무료 상담 신청', button2Link: '#contact', textAlign: 'left', theme: 'dark', active: true, startDate: '', endDate: '', order: 1 },
-      { id: 'ban_main2', position: 'main', title: '현장에서 바뀌지 않는\n정찰 가격', subtitle: '모든 품목과 인력의 가격을 미리 공개합니다. 추가 요금은 반드시 먼저 안내합니다.', image: '/img/hero2.svg', mobileImage: '', buttonText: '가격표 확인', buttonLink: '#products', button2Text: '', button2Link: '', textAlign: 'left', theme: 'dark', active: true, startDate: '', endDate: '', order: 2 },
-      { id: 'ban_main3', position: 'main', title: '연락 후 2시간,\n의전팀장이 곁에 섭니다', subtitle: '전국 어디서나 24시간 장례접수 1668-0332', image: '/img/hero3.svg', mobileImage: '', buttonText: '긴급 장례접수', buttonLink: 'tel:1668-0332', button2Text: '', button2Link: '', textAlign: 'left', theme: 'dark', active: true, startDate: '', endDate: '', order: 3 },
+      { id: 'ban_main1', position: 'main', title: '필요한 순간,\n가장 먼저 도착하는 약속', subtitle: '가입비·선납금 0원. 장례를 마친 뒤 쓰신 만큼만 정산하는 후불제상조', image: '/img/site/hero1.jpg', mobileImage: '/img/site/hero1_m.jpg', buttonText: '상품 보기', buttonLink: '#products', button2Text: '무료 상담 신청', button2Link: '#contact', textAlign: 'left', theme: 'light', active: true, startDate: '', endDate: '', order: 1 },
+      { id: 'ban_main2', position: 'main', title: '현장에서 바뀌지 않는\n정찰 가격', subtitle: '모든 품목과 인력의 가격을 미리 공개합니다. 추가 요금은 반드시 먼저 안내합니다.', image: '/img/site/hero2.jpg', mobileImage: '/img/site/hero2_m.jpg', buttonText: '가격표 확인', buttonLink: '#products', button2Text: '', button2Link: '', textAlign: 'left', theme: 'dark', active: true, startDate: '', endDate: '', order: 2 },
+      { id: 'ban_main3', position: 'main', title: '연락 후 2시간,\n의전팀장이 곁에 섭니다', subtitle: '전국 어디서나 24시간 장례접수 1668-0332', image: '/img/site/hero3.jpg', mobileImage: '/img/site/hero3_m.jpg', buttonText: '긴급 장례접수', buttonLink: 'tel:1668-0332', button2Text: '', button2Link: '', textAlign: 'left', theme: 'dark', active: true, startDate: '', endDate: '', order: 3 },
       { id: 'ban_top1', position: 'top', title: '사전 상담 고객께 장례 체크리스트를 무료로 보내드립니다.', subtitle: '', image: '', buttonText: '신청하기', buttonLink: '#contact', bgColor: '#1d2a2b', textColor: '#f3ede2', active: true, startDate: '', endDate: '', order: 1 },
-      { id: 'ban_mid1', position: 'middle', title: '부모님 장례, 미리 상담만 받아도 비용이 달라집니다', subtitle: '전문 상담사가 상황에 맞는 상품과 예상 비용을 안내해 드립니다.', image: '', buttonText: '무료 사전상담', buttonLink: '#contact', bgColor: '#a8834f', textColor: '#ffffff', active: true, startDate: '', endDate: '', order: 1 },
+      { id: 'ban_mid1', position: 'middle', title: '부모님 장례, 미리 상담만 받아도 비용이 달라집니다', subtitle: '전문 상담사가 상황에 맞는 상품과 예상 비용을 안내해 드립니다.', image: '/img/site/band_mid.jpg', buttonText: '무료 사전상담', buttonLink: '#contact', bgColor: '#1e1f1f', textColor: '#ffffff', active: true, startDate: '', endDate: '', order: 1 },
     ],
 
     popups: [

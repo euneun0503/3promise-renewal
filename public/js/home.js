@@ -173,6 +173,7 @@ function renderHero(site) {
       <select name="type"><option>사전상담</option><option>긴급접수</option><option>장지상담</option><option>법인제휴</option></select>
       <label class="agree"><input type="checkbox" name="agree"> 개인정보 수집·이용 동의</label>
       <button class="btn btn-accent">상담 신청</button></form>`;
+  hero.classList.toggle('is-light', slides[0].theme === 'light');
   if (slides.length < 2) return;
   let cur = 0, timer;
   const go = (n) => {
@@ -181,6 +182,7 @@ function renderHero(site) {
     cur = (n + els.length) % els.length;
     els[cur].classList.add('on'); bars[cur].classList.add('on');
     $('.num b', hero).textContent = String(cur + 1).padStart(2, '0');
+    hero.classList.toggle('is-light', els[cur].classList.contains('light'));
     clearTimeout(timer); timer = setTimeout(() => go(cur + 1), 6000);
   };
   $$('.bars button', hero).forEach((b, i) => (b.onclick = () => go(i)));
