@@ -23,6 +23,28 @@ seed.admins.push({ id: 'adm_demo_mgr', username: 'manager', password: '', name: 
 seed.activity = [];
 fs.writeFileSync(path.join(dist, 'demo-seed.json'), JSON.stringify(seed));
 
+// Demo is intentionally noindex until real public content and domain are approved.
+const { makeRenderer } = require('../geo-render');
+const baseUrl = process.env.GEO_BASE_URL || 'https://euneun0503.github.io/3promise-renewal/';
+const geo = makeRenderer(seed, { demo: true, baseUrl, indexable: process.env.GEO_INDEXABLE === 'true' });
+const read = f => fs.readFileSync(path.join(dist, f), 'utf8');
+const templates = { home: read('index.html'), page: read('page.html'), board: read('board.html') };
+const generated = ['index.html'];
+fs.writeFileSync(path.join(dist, 'index.html'), geo.doc(templates.home, geo.homeData()));
+for (const [data, template] of [
+  ...geo.pages.map(p => [geo.pageData(p), templates.page]),
+  ...geo.boards.map(b => [geo.boardData(b), templates.board]),
+  ...geo.posts.map(p => [geo.postData(p, geo.boards.find(b => b.id === p.boardId)), templates.board])
+]) {
+  fs.writeFileSync(path.join(dist, data.url), geo.doc(template, data));
+  generated.push(data.url);
+}
+for (const f of ['page.html', 'board.html', 'admin/index.html']) {
+  const file = path.join(dist, f);
+  fs.writeFileSync(file, fs.readFileSync(file,'utf8').replace('</head>', '<meta name="robots" content="noindex,follow">\n</head>'));
+}
+fs.writeFileSync(path.join(dist,'sitemap.xml'), geo.sitemap());
+fs.writeFileSync(path.join(dist,'robots.txt'), geo.robots());
 const V = seed._version;
 const inject = (file, src) => {
   let html = fs.readFileSync(file, 'utf8');
@@ -30,7 +52,7 @@ const inject = (file, src) => {
   html = html.replace('<head>', `<head>\n<script src="${src}?v=${V}"></script>`);
   fs.writeFileSync(file, html);
 };
-for (const f of ['index.html', 'board.html', 'page.html']) inject(path.join(dist, f), 'js/demo-api.js');
+for (const f of [...generated, 'board.html', 'page.html']) inject(path.join(dist, f), 'js/demo-api.js');
 inject(path.join(dist, 'admin', 'index.html'), '../js/demo-api.js');
 fs.writeFileSync(path.join(dist, '.nojekyll'), '');
 console.log('데모 빌드 완료 → dist/');

@@ -26,10 +26,17 @@ const srv = app.listen(0, async () => {
     const inq = await call('/api/inquiries', { method: 'POST', body: JSON.stringify({ name: '테스트', phone: '010-1234-5678', agree: true }) });
     assert.ok(inq.body.ok);
     assert.equal((await call('/api/admin/dashboard')).status, 401);
+    assert.equal((await call('/api/admin/geo')).status, 401);
     assert.equal((await call('/api/admin/login', { method: 'POST', body: JSON.stringify({ username: 'admin', password: 'admin1234' }) })).status, 200);
     for (const col of ['banners', 'popups', 'products', 'menus', 'boards', 'posts', 'pages', 'inquiries', 'customers', 'funerals']) assert.equal((await call('/api/admin/' + col)).status, 200, col);
     assert.equal((await call('/api/admin/dashboard')).status, 200);
     assert.equal((await call('/api/admin/retention')).status, 200);
+    const geo=await call('/api/admin/geo');assert.equal(geo.status,200);assert.ok(geo.body.targets.length);
+    const settings=await call('/api/admin/geo',{method:'PUT',body:JSON.stringify({targets:[{id:'goal_test',keyword:'PRIVATE_GEO_TEST',question:'PRIVATE_QUESTION_TEST',target:'home'}],meta:{'page:jangji':{title:'장지 안내 검증',description:'장지 비교 안내'}}})});
+    assert.equal(settings.status,200);assert.equal(settings.body.targets[0].bodyMatch,false);
+    const html=await (await fetch(base+'/page.html?p=jangji')).text();assert.match(html,/<title>장지 안내 검증<\/title>/);assert.match(html,/data-geo-rendered="1"/);
+    const publicHome=await (await fetch(base+'/')).text();assert.doesNotMatch(publicHome,/PRIVATE_GEO_TEST|PRIVATE_QUESTION_TEST/);
+    const siteAfter=await call('/api/site');assert.doesNotMatch(JSON.stringify(siteAfter.body),/PRIVATE_GEO_TEST|PRIVATE_QUESTION_TEST/);
     const acc = await call('/api/admin/sns/accounts', { method: 'POST', body: JSON.stringify({ channel: 'naverblog', accountName: 't', password: 'secret' }) });
     assert.equal(acc.body.passwordSet, true); assert.equal(acc.body.password, undefined);
     const raw = JSON.parse(fs.readFileSync(dbFile, 'utf8'));

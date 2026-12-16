@@ -8,6 +8,8 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { CONTENT_SCHEMA, buildSeed } = require('./seed');
+const { makeRenderer } = require('./geo-render');
+const GEOCore = require('./admin/geo-core');
 
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = path.join(__dirname, 'data');
@@ -138,7 +140,17 @@ const publicAdmin = ({ password, ...a }) => a;
 const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '15mb' }));
-app.use('/admin', express.static(path.join(__dirname, 'admin')));
+app.use('/admin', (req,res,next)=>{res.set('X-Robots-Tag','noindex, nofollow');next();}, express.static(path.join(__dirname, 'admin')));
+const geo = () => makeRenderer(db, { baseUrl: process.env.GEO_BASE_URL || db.settings.siteUrl });
+function sendGeo(res, renderer, file, data) {
+  res.set('Cache-Control','no-cache');
+  return res.type('html').send(renderer.doc(fs.readFileSync(path.join(__dirname,'public',file),'utf8'),data));
+}
+app.get(['/', '/index.html'], (req,res)=>{const g=geo();return sendGeo(res,g,'index.html',g.homeData());});
+app.get('/page.html', (req,res)=>{const g=geo(),p=g.pages.find(x=>x.slug===req.query.p);if(!p)return res.status(404).set('X-Robots-Tag','noindex').send('페이지를 찾을 수 없습니다.');return sendGeo(res,g,'page.html',g.pageData(p));});
+app.get('/board.html', (req,res)=>{const g=geo(),b=g.boards.find(x=>x.slug===req.query.b);if(!b)return res.status(404).set('X-Robots-Tag','noindex').send('게시판을 찾을 수 없습니다.');if(req.query.id){const p=g.posts.find(x=>x.id===req.query.id&&x.boardId===b.id);if(!p)return res.status(404).set('X-Robots-Tag','noindex').send('게시글을 찾을 수 없습니다.');return sendGeo(res,g,'board.html',g.postData(p,b));}const page=Math.max(1,parseInt(req.query.page,10)||1);return sendGeo(res,g,'board.html',g.boardData(b,String(req.query.q||''),page));});
+app.get('/robots.txt',(req,res)=>res.type('text/plain').send(geo().robots()));
+app.get('/sitemap.xml',(req,res)=>res.type('application/xml').send(geo().sitemap()));
 app.use(express.static(path.join(__dirname, 'public')));
 
 /* ===== 공개 API ===== */
@@ -330,6 +342,8 @@ app.get('/api/admin/dashboard', auth, (req, res) => {
 });
 
 /* ===== 사이트 설정 / 콘텐츠 ===== */
+app.get('/api/admin/geo', auth, (req,res)=>res.json(GEOCore.report(db)));
+app.put('/api/admin/geo', auth, (req,res)=>{db.geoConfig=GEOCore.clean(req.body);save();res.json(GEOCore.report(db));});
 app.get('/api/admin/settings', auth, (req, res) => res.json(db.settings));
 app.put('/api/admin/settings', auth, (req, res) => {
   db.settings = { ...db.settings, ...(req.body || {}) };

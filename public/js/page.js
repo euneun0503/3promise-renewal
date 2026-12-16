@@ -1,14 +1,14 @@
 /* 자유 페이지 */
 (async () => {
   const site = await bootSite();
-  const slug = new URLSearchParams(location.search).get('p');
+  const slug = new URLSearchParams(location.search).get('p') || document.body.dataset.geoPage;
   const main = $('#main');
   try {
     const p = await api('/api/pages/' + encodeURIComponent(slug));
     const m = site.menus.find((x) => x.type === 'page' && x.target === slug);
     const parent = m && (m.parentId ? site.menus.find((x) => x.id === m.parentId) : m);
     const sibs = parent ? site.menus.filter((x) => x.parentId === parent.id) : [];
-    document.title = p.title + ' | ' + site.settings.siteName;
+    if (!document.body.dataset.geoRendered) document.title = p.title + ' | ' + site.settings.siteName;
     const s = site.settings;
     const canShare = !p.hideCta && p.shareButton !== false;
     main.innerHTML = `<section class="sub-hero hero-${esc(p.heroStyle || 'black')}" style="${p.heroImage ? `background-image:url('${esc(asset(p.heroImage))}')` : ''}"><div class="wrap"><p class="crumb">HOME${parent ? ' · ' + esc(parent.label) : ''} · ${esc(p.title)}</p><h1>${esc(p.title)}</h1>${p.subtitle ? `<p>${esc(p.subtitle)}</p>` : ''}
