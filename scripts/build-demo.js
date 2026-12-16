@@ -20,9 +20,11 @@ seed.snsAccounts = [];
 seed.snsPosts = [];
 fs.writeFileSync(path.join(dist, 'demo-seed.json'), JSON.stringify(seed));
 
+const V = seed._version;
 const inject = (file, src) => {
   let html = fs.readFileSync(file, 'utf8');
-  html = html.replace('<head>', `<head>\n<script src="${src}"></script>`);
+  html = html.replace(/(src|href)="([^"]+\.(js|css))"/g, `$1="$2?v=${V}"`); // 배포마다 캐시 갱신
+  html = html.replace('<head>', `<head>\n<script src="${src}?v=${V}"></script>`);
   fs.writeFileSync(file, html);
 };
 for (const f of ['index.html', 'board.html', 'page.html']) inject(path.join(dist, f), 'js/demo-api.js');

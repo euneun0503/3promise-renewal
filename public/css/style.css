@@ -129,7 +129,7 @@ section.sec { padding: 120px 0; }
 
 /* intro */
 .intro { display: grid; grid-template-columns: 1fr 1.05fr; gap: 80px; align-items: center; }
-.intro .img { aspect-ratio: 4/4.6; background: var(--paper-2) center/cover; border-radius: var(--radius); position: relative; }
+.intro .img { aspect-ratio: 4/4.6; background: #161b1c center/cover; border-radius: var(--radius); position: relative; }
 .intro .img::after { content: ''; position: absolute; inset: 18px -18px -18px 18px; border: 1px solid var(--accent); z-index: -1; border-radius: var(--radius); }
 .intro .txt .sec-desc { white-space: pre-line; max-width: none; }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 48px; border-top: 1px solid var(--line); }
