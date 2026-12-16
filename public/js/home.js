@@ -24,7 +24,8 @@
       const ps = site.products;
       const cats = [...new Set(ps.flatMap((p) => (p.items || []).map((i) => i.category + '|' + i.name)))];
       return `<section class="sec" id="products"><div class="wrap">
-      <div class="sec-head center reveal"><p class="eyebrow">${esc(c.products.eyebrow)}</p><h2 class="sec-title">${esc(c.products.title)}</h2><p class="sec-desc">${esc(c.products.desc)}</p></div>
+      <div class="sec-head center reveal"><p class="eyebrow">${esc(c.products.eyebrow)}</p><h2 class="sec-title">${esc(c.products.title)}</h2><p class="sec-desc">${esc(c.products.desc)}</p>
+        <button class="btn btn-share" data-share>${icon('arrow')} 장례비용 공유하기</button></div>
       <div class="prod-grid">${ps.map((p) => `<article class="prod reveal ${p.recommended ? 'rec' : ''}">
         ${p.badge ? `<span class="badge">${esc(p.badge)}</span>` : ''}
         <span class="sub">${esc(p.subtitle)}</span><h3>${esc(p.name)}</h3><p class="sum">${esc(p.summary)}</p>
@@ -122,7 +123,7 @@
         <div class="mb"><div class="table-wrap"><table class="tbl" style="min-width:0"><thead><tr><th>구분</th><th>항목</th><th>내용</th></tr></thead><tbody>
         ${(p.items || []).map((i) => `<tr><td class="cat">${esc(i.category)}</td><td>${esc(i.name)}</td><td>${esc(i.detail)}</td></tr>`).join('')}</tbody></table></div>
         <div class="total"><span>정찰가 (후불 정산)</span><strong>${won(p.price)}원</strong></div>
-        <a class="btn btn-accent" style="width:100%;margin-top:14px" href="#contact" data-close data-pick="${esc(p.name)}">이 상품으로 상담 신청</a></div>`;
+        <div style="display:flex;gap:8px;margin-top:14px"><button class="btn btn-share" style="flex:1" data-share="${esc(p.name)}">${icon('arrow')} 비용 공유하기</button><a class="btn btn-accent" style="flex:1.4" href="#contact" data-close data-pick="${esc(p.name)}">이 상품으로 상담 신청</a></div></div>`;
       modal.classList.add('on');
     }
     if (e.target === modal || e.target.closest('[data-close]')) {
@@ -130,6 +131,8 @@
       if (pick) { const sel = $('#contactForm [name=product]'); if (sel) sel.value = pick.dataset.pick; }
       modal.classList.remove('on');
     }
+    const sh = e.target.closest('[data-share]');
+    if (sh) { const pn = sh.dataset.share; const p = pn && site.products.find((x) => x.name === pn); openShare(p ? { title: `${site.settings.siteName} ${p.name} 장례비용 ${won(p.price)}원`, text: `${p.subtitle} · ${p.summary}\n가입비·선납금 없는 후불 정산` } : {}); }
     const q = e.target.closest('.faq-q');
     if (q) q.parentElement.classList.toggle('on');
     const typ = e.target.closest('[data-type]');
@@ -154,6 +157,7 @@
   $('#quickForm')?.addEventListener('submit', (e) => { e.preventDefault(); submit(e.target, '홈페이지(빠른상담)'); });
 
   revealOnScroll();
+  linkifyPhones();
   if (location.hash) setTimeout(() => document.querySelector(location.hash)?.scrollIntoView(), 100);
 })();
 

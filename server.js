@@ -108,8 +108,9 @@ app.get('/api/site', (req, res) => {
   const d = today();
   const inPeriod = (x) => (!x.startDate || x.startDate <= d) && (!x.endDate || x.endDate >= d);
   const sortBy = (a, b) => (a.order ?? 0) - (b.order ?? 0);
+  const { kakaoRestKey, kakaoClientSecret, teamRates, retentionDays, ...pub } = db.settings;
   res.json({
-    settings: db.settings,
+    settings: { ...pub, kakaoMemo: !!kakaoRestKey },
     content: db.content,
     banners: db.banners.filter((b) => b.active && inPeriod(b)).sort(sortBy),
     popups: db.popups.filter((p) => p.active && inPeriod(p)).sort(sortBy),
@@ -347,6 +348,7 @@ app.get('/api/admin/export/:col', auth, (req, res) => {
 /* ===== SNS 관리 ===== */
 require('./sns')({ app, auth, db, save, uid, now, DATA_DIR, UPLOAD_DIR });
 require('./retention')({ app, auth, db, save, now });
+require('./kakao')({ app, db });
 
 /* ===== 범용 CRUD ===== */
 function guard(req, res, next) {

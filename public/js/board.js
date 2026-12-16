@@ -42,4 +42,5 @@ function subNav(site, type, target) {
   } catch (e) {
     main.innerHTML = `<div class="wrap empty">${esc(e.message)}<br><br><a class="btn btn-line btn-sm" href="index.html">홈으로</a></div>`;
   }
+  linkifyPhones();
 })();

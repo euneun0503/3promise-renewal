@@ -64,9 +64,15 @@ module.exports = function mountRetention({ app, auth, db, save, now }) {
     ].map(([k, v]) => ({ k, v: v ?? '' })));
     sheet('상담이력', [['접수번호', 'no'], ['접수일시', 'createdAt', 22], ['유형', 'type'], ['상태', 'status'], ['관심상품', 'product'], ['지역', 'region'], ['담당', 'manager'], ['문의내용', 'message', 50], ['상담 메모', 'logs', 70]],
       g.inquiries.map((i) => ({ ...i, logs: (i.logs || []).map((l) => `[${l.at?.slice(0, 16).replace('T', ' ')} ${l.by}] ${l.text}`).join('\n') })));
-    const fs = sheet('장례·정산', [['접수번호', 'no'], ['고인', 'deceased'], ['향년', 'deceasedAge', 8], ['상주', 'chiefMourner'], ['상주 연락처', 'chiefPhone'], ['관계', 'relation', 10], ['장례식장', 'funeralHall', 28], ['시작일', 'startDate', 12], ['발인일', 'endDate', 12], ['장지', 'burial'], ['의전팀장', 'staffName', 12], ['진행', 'status', 10], ['상품', 'productName'], ['상품금액', 'basePrice', 12], ['추가품목', 'extras', 40], ['할인', 'discount', 10], ['정산합계', 'totalAmount', 12], ['입금액', 'paidAmount', 12], ['결제방법', 'payMethod', 10], ['정산상태', 'payStatus', 10], ['메모', 'memo', 30]],
+    const fs = sheet('장례·정산', [['접수번호', 'no'], ['고인', 'deceased'], ['향년', 'deceasedAge', 8], ['상주', 'chiefMourner'], ['상주 연락처', 'chiefPhone'], ['관계', 'relation', 10], ['장례식장', 'funeralHall', 28], ['시작일', 'startDate', 12], ['발인일', 'endDate', 12], ['장지', 'burial'], ['의전팀장', 'staffName', 12], ['진행', 'status', 10], ['상품', 'productName'], ['상품금액', 'basePrice', 12], ['추가품목', 'extras', 40], ['할인', 'discount', 10], ['정산합계', 'totalAmount', 12], ['입금액', 'paidAmount', 12], ['결제방법', 'payMethod', 10], ['정산상태', 'payStatus', 10], ['메모', 'memo', 30], ['의전팀지급', 'teamTotal', 12]],
       g.funerals.map((f) => ({ ...f, extras: (f.extraItems || []).map((x) => `${x.name} ${x.qty}×${Number(x.price).toLocaleString()}`).join(', ') })));
     ['N', 'P', 'Q', 'R'].forEach((col) => (fs.getColumn(col).numFmt = '#,##0'));
+    const amt = (r) => (Number(r.qty) || 0) * (Number(r.price) || 0);
+    const ci = sheet('고객정산항목', [['접수번호', 'no'], ['구분', 'category', 12], ['항목', 'name', 24], ['내용', 'detail', 24], ['수량', 'qty', 8], ['단가', 'price', 12], ['금액', 'amt', 12]],
+      g.funerals.flatMap((f) => (f.customerItems || []).map((r) => ({ no: f.no, ...r, amt: amt(r) }))));
+    const ti = sheet('의전팀정산', [['접수번호', 'no'], ['구분', 'type', 10], ['항목', 'name', 22], ['지급대상', 'payee', 16], ['수량', 'qty', 8], ['단가', 'price', 12], ['금액', 'amt', 12], ['지급', 'paid', 8]],
+      g.funerals.flatMap((f) => (f.teamItems || []).map((r) => ({ no: f.no, ...r, amt: amt(r), paid: r.paid ? '완료' : '미지급' }))));
+    ['F', 'G'].forEach((c) => { ci.getColumn(c).numFmt = '#,##0'; ti.getColumn(c).numFmt = '#,##0'; });
     return wb.xlsx.writeBuffer();
   }
 

@@ -244,3 +244,15 @@ table.t { width: 100%; border-collapse: collapse; }
   .topbar { padding: 0 14px; }
   .search { width: 100% !important; }
 }
+/* 줄 입력 표 */
+.lines { border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.lt th { padding: 8px 8px; }
+.lt td { padding: 4px 6px; }
+.lt .inp { height: 32px; padding: 0 8px; }
+.lt tfoot td { background: #fbfaf8; padding: 10px 8px; border-top: 1px solid var(--line); }
+.lines-tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 8px 10px; border-top: 1px solid var(--line2); }
+.lines-tools .sel { width: auto; height: 30px; font-size: 12px; }
+.sumbox { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 10px; }
+.sumbox div { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
+.sumbox small { color: var(--muted); display: block; font-size: 12px; }
+.sumbox b { font-size: 18px; }

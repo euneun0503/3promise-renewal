@@ -122,8 +122,8 @@ function renderFooter(site) {
     <div class="top">
       <div><span class="logo-text">${esc(s.logoText)}</span><p style="margin-top:8px">${esc(s.slogan)}</p></div>
       <div class="fcalls">
-        <div><small>장례상담 · ${esc(s.phoneConsultHours)}</small><strong>${esc(s.phoneConsult)}</strong></div>
-        <div><small>장례접수 · ${esc(s.phoneEmergencyHours)}</small><strong>${esc(s.phoneEmergency)}</strong></div>
+        <a href="${tel(s.phoneConsult)}"><small>장례상담 · ${esc(s.phoneConsultHours)}</small><strong>${esc(s.phoneConsult)}</strong></a>
+        <a href="${tel(s.phoneEmergency)}"><small>장례접수 · ${esc(s.phoneEmergencyHours)}</small><strong>${esc(s.phoneEmergency)}</strong></a>
       </div>
     </div>
     <div class="links"><a href="page.html?p=privacy">개인정보처리방침</a><a href="page.html?p=terms">이용약관</a>${sns.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('')}</div>
@@ -139,14 +139,15 @@ function renderFloat(site) {
   const s = site.settings;
   const f = document.createElement('div');
   f.className = 'float';
-  f.innerHTML = `<a class="emg" href="${tel(s.phoneEmergency)}" title="긴급 장례접수">${icon('phone')}</a>
-    <a href="${IS_HOME ? '' : 'index.html'}#contact" title="상담신청">${icon('chat')}</a>
+  f.innerHTML = `<a class="emg" href="${tel(s.phoneEmergency)}" aria-label="긴급 장례접수 ${esc(s.phoneEmergency)} 전화걸기">${icon('phone')}<span class="lbl">24시간 긴급접수<b>${esc(s.phoneEmergency)}</b></span></a>
+    <a href="${tel(s.phoneConsult)}" aria-label="장례상담 ${esc(s.phoneConsult)} 전화걸기">${icon('chat')}<span class="lbl">장례상담<b>${esc(s.phoneConsult)}</b></span></a>
+    <a class="lite" href="${IS_HOME ? '' : 'index.html'}#contact" aria-label="온라인 상담신청">${icon('receipt')}<span class="lbl">온라인 상담신청</span></a>
     <button class="top-btn" title="맨 위로">${icon('up')}</button>`;
   document.body.appendChild(f);
   $('.top-btn', f).onclick = () => scrollTo({ top: 0, behavior: 'smooth' });
   const m = document.createElement('div');
   m.className = 'mbar';
-  m.innerHTML = `<a href="${tel(s.phoneConsult)}">${icon('chat')} 장례상담</a><a class="emg" href="${tel(s.phoneEmergency)}">${icon('phone')} 긴급접수 24h</a>`;
+  m.innerHTML = `<a href="${tel(s.phoneConsult)}">${icon('chat')} 장례상담 ${esc(s.phoneConsult)}</a><a class="emg" href="${tel(s.phoneEmergency)}">${icon('phone')} 긴급접수 ${esc(s.phoneEmergency)}</a>`;
   document.body.appendChild(m);
 }
 
@@ -179,6 +180,91 @@ function renderPopups(site) {
   });
 }
 
+/* ---------- 공유하기 (카카오톡 나에게 보내기 기본 / 다른 사람에게·SNS 옵션) ---------- */
+function loadKakao(key) {
+  if (window.Kakao?.isInitialized?.()) return Promise.resolve(window.Kakao);
+  return new Promise((res, rej) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://t1.kakaocdn.net/kakao_js_sdk/2.7.4/kakao.min.js'; sc.crossOrigin = 'anonymous';
+    sc.onload = () => { try { if (!Kakao.isInitialized()) Kakao.init(key); res(Kakao); } catch (e) { rej(e); } };
+    sc.onerror = rej; document.head.appendChild(sc);
+  });
+}
+function shareData(extra = {}) {
+  const s = window.SITE.settings;
+  const url = new URL('index.html#products', location.href).href;
+  const prices = window.SITE.products.map((p) => `${p.name} ${Math.round(p.price / 10000)}만원`).join(' · ');
+  const img = s.ogImage ? new URL(asset(s.ogImage), location.href).href : '';
+  return { url, title: `${s.siteName} 정찰제 장례비용 안내`, text: `가입비·선납금 없는 후불 정산\n${prices}`, image: img, ...extra };
+}
+async function copyText(t) { try { await navigator.clipboard.writeText(t); return true; } catch { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); const ok = document.execCommand('copy'); a.remove(); return ok; } }
+function openShare(extra) {
+  const s = window.SITE.settings; const d = shareData(extra);
+  const enc = encodeURIComponent;
+  const m = document.createElement('div'); m.className = 'modal on share-modal';
+  m.innerHTML = `<div class="box" style="width:min(440px,100%)"><div class="mh"><div><span class="sub">공유하기</span><h3 style="font-size:22px">${esc(d.title)}</h3></div><button class="x" data-close>${icon('close')}</button></div>
+    <div class="mb">
+      <p class="share-pv">${esc(d.text)}<br><span>${esc(d.url)}</span></p>
+      <button class="btn kakao-btn" data-act="me"><span class="kk">TALK</span> 카카오톡 나에게 보내기</button>
+      <details class="share-more"><summary>다른 사람에게 보내기</summary>
+        <div class="share-grid">
+          <button data-act="friend"><span class="si kk2">TALK</span>카카오톡 친구</button>
+          <a href="sms:?&body=${enc(d.title + '\n' + d.url)}"><span class="si">${icon('chat')}</span>문자</a>
+          ${navigator.share ? `<button data-act="native"><span class="si">${icon('arrow')}</span>더보기</button>` : ''}
+        </div></details>
+      <p class="share-h">SNS 공유</p>
+      <div class="share-grid">
+        <a target="_blank" rel="noopener" href="https://www.facebook.com/sharer/sharer.php?u=${enc(d.url)}"><span class="si" style="background:#1877f2;color:#fff">f</span>페이스북</a>
+        <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?text=${enc(d.title)}&url=${enc(d.url)}"><span class="si" style="background:#111;color:#fff">X</span>X</a>
+        <a target="_blank" rel="noopener" href="https://band.us/plugin/share?body=${enc(d.title + '\n' + d.url)}&route=${enc(location.host)}"><span class="si" style="background:#00c73c;color:#fff">B</span>밴드</a>
+        <a target="_blank" rel="noopener" href="https://share.naver.com/web/shareView?url=${enc(d.url)}&title=${enc(d.title)}"><span class="si" style="background:#03c75a;color:#fff">N</span>네이버</a>
+        <button data-act="copy"><span class="si">🔗</span>링크 복사</button>
+      </div>
+    </div></div>`;
+  document.body.appendChild(m);
+  const close = () => m.remove();
+  const fallbackMe = async () => {
+    if (navigator.share && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) { try { await navigator.share({ title: d.title, text: d.text, url: d.url }); return; } catch { return; } }
+    await copyText(`${d.title}\n${d.text}\n${d.url}`);
+    toast("장례비용 안내 링크를 복사했습니다.\n카카오톡 '나와의 채팅'에 붙여넣어 보관하세요.", 4500);
+  };
+  m.addEventListener('click', async (e) => {
+    if (e.target === m || e.target.closest('[data-close]')) return close();
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const a = b.dataset.act;
+    if (a === 'me') {
+      if (s.kakaoMemo) { location.href = `${window.BASE || ''}/api/kakao/memo?url=${enc(d.url)}&title=${enc(d.title)}`; return; }
+      return fallbackMe();
+    }
+    if (a === 'friend') {
+      if (s.kakaoJsKey) {
+        try {
+          const K = await loadKakao(s.kakaoJsKey);
+          K.Share.sendDefault({ objectType: 'feed', content: { title: d.title, description: d.text, imageUrl: d.image, link: { mobileWebUrl: d.url, webUrl: d.url } }, buttons: [{ title: '장례비용 보기', link: { mobileWebUrl: d.url, webUrl: d.url } }] });
+          return;
+        } catch {}
+      }
+      if (navigator.share) { try { await navigator.share({ title: d.title, text: d.text, url: d.url }); } catch {} return; }
+      await copyText(`${d.title}\n${d.url}`); toast('링크를 복사했습니다. 카카오톡 대화방에 붙여넣어 보내세요.', 4000);
+    }
+    if (a === 'native') { try { await navigator.share({ title: d.title, text: d.text, url: d.url }); } catch {} }
+    if (a === 'copy') { await copyText(d.url); toast('링크를 복사했습니다.'); }
+  });
+}
+/* 카카오 나에게 보내기 결과 안내 */
+(() => { const k = new URLSearchParams(location.search).get('kakao'); if (!k) return; setTimeout(() => toast({ sent: '카카오톡 나와의 채팅으로 보냈습니다.', fail: '카카오톡 전송에 실패했습니다. 잠시 후 다시 시도해 주세요.', cancel: '카카오톡 보내기를 취소했습니다.' }[k] || ''), 600); history.replaceState(null, '', location.pathname + location.hash); })();
+
+/* 글 속 전화번호를 전화 연결 링크로 (이미 링크인 곳은 제외) */
+function linkifyPhones(root = document.body) {
+  const re = /(?<![\d-])(1[5-9]\d{2}-\d{4}|0\d{1,2}-\d{3,4}-\d{4})(?![\d-])/g;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (!re.test(n.nodeValue) ? NodeFilter.FILTER_REJECT : (re.lastIndex = 0, n.parentElement.closest('a,button,script,style,textarea,input,select,option') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)) });
+  const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
+  nodes.forEach((n) => {
+    const span = document.createElement('span');
+    span.innerHTML = esc(n.nodeValue).replace(re, (m) => `<a class="tel-link" href="tel:${m.replace(/-/g, '')}">${m}</a>`);
+    n.replaceWith(...span.childNodes);
+  });
+}
 function revealOnScroll() {
   const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && (e.target.classList.add('in'), io.unobserve(e.target))), { threshold: 0.12 });
   $$('.reveal').forEach((el) => io.observe(el));

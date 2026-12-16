@@ -93,7 +93,7 @@ function buildForm(fields, data = {}, ctx = {}) {
   const el = h('<div class="fg"></div>');
   const getters = {};
   const wrap = (f, inner) => {
-    const d = h(`<div class="fld ${f.full || ['textarea', 'list', 'editor', 'image', 'icon'].includes(f.type) ? 'full' : ''}"><label>${esc(f.label)}${f.required ? ' <i>*</i>' : ''}</label></div>`);
+    const d = h(`<div class="fld ${f.full || ['textarea', 'list', 'lines', 'editor', 'image', 'icon'].includes(f.type) ? 'full' : ''}"><label>${esc(f.label)}${f.required ? ' <i>*</i>' : ''}</label></div>`);
     d.appendChild(inner);
     if (f.hint) d.appendChild(h(`<p class="hint">${esc(f.hint)}</p>`));
     d.dataset.key = f.key;
@@ -180,6 +180,31 @@ function buildForm(fields, data = {}, ctx = {}) {
         $('.list-add button', inner).onclick = () => add({});
         getters[f.key] = () => $$('.list-item', items).map((x) => x._get());
         break;
+      }
+      case 'lines': {
+        // 표 형태 줄 입력: columns [{key,label,type:text|number|money|check|calc,width,calc(row),list}]
+        const cols = f.columns;
+        inner = h(`<div class="lines"><div class="tw"><table class="t lt"><thead><tr>${cols.map((c) => `<th class="${['money', 'number', 'calc'].includes(c.type) ? 'num' : ''}" style="${c.width ? 'width:' + c.width : ''}">${esc(c.label)}</th>`).join('')}<th style="width:64px"></th></tr></thead><tbody></tbody><tfoot></tfoot></table></div><div class="lines-tools"><button type="button" class="btn btn-sm" data-add>＋ 줄 추가</button></div></div>`);
+        const tb = $('tbody', inner), tf = $('tfoot', inner);
+        const rowGet = (tr) => Object.fromEntries(cols.filter((c) => c.type !== 'calc').map((c) => { const i = $(`[data-c="${c.key}"]`, tr); return [c.key, c.type === 'check' ? i.checked : ['money', 'number'].includes(c.type) ? (i.value === '' ? 0 : Number(i.value)) : i.value]; }));
+        const rows = () => $$('tr', tb).map(rowGet);
+        const recalc = () => {
+          $$('tr', tb).forEach((tr) => { const r = rowGet(tr); cols.filter((c) => c.type === 'calc').forEach((c) => ($(`[data-c="${c.key}"]`, tr).textContent = won(c.calc(r)))); });
+          const all = rows();
+          tf.innerHTML = f.footer ? `<tr>${cols.map((c) => `<td class="${c.total ? 'num' : ''}"><b>${c.total ? won(all.reduce((s2, r) => s2 + (c.type === 'calc' ? c.calc(r) : +r[c.key] || 0), 0)) : c.key === cols[0].key ? '합계' : ''}</b></td>`).join('')}<td></td></tr>` : '';
+          f.onCalc?.(all, inner);
+        };
+        const add = (r = {}) => {
+          const tr = h(`<tr>${cols.map((c) => c.type === 'calc' ? `<td class="num" data-c="${c.key}"></td>` : c.type === 'check' ? `<td style="text-align:center"><input type="checkbox" data-c="${c.key}" ${r[c.key] ? 'checked' : ''}></td>` : `<td><input class="inp" data-c="${c.key}" ${['money', 'number'].includes(c.type) ? 'type="number" style="text-align:right"' : ''} ${c.list ? `list="${c.list}"` : ''} placeholder="${esc(c.ph || '')}"></td>`).join('')}<td class="acts"><button type="button" class="btn btn-xs" data-up title="위로">▲</button><button type="button" class="btn btn-xs btn-d" data-rm title="삭제">✕</button></td></tr>`);
+          cols.forEach((c) => { const i = $(`input[data-c="${c.key}"]:not([type=checkbox])`, tr); if (i) i.value = r[c.key] ?? (c.type === 'number' ? 1 : ''); });
+          tb.appendChild(tr); recalc(); return tr;
+        };
+        tb.addEventListener('input', recalc); tb.addEventListener('change', recalc);
+        tb.addEventListener('click', (e) => { const tr = e.target.closest('tr'); if (e.target.closest('[data-rm]')) { tr.remove(); recalc(); } if (e.target.closest('[data-up]') && tr.previousElementSibling) { tb.insertBefore(tr, tr.previousElementSibling); } });
+        $('[data-add]', inner).onclick = () => add({});
+        (Array.isArray(v) ? v : []).forEach(add); recalc();
+        inner._add = add; inner._set = (list) => { tb.innerHTML = ''; list.forEach(add); recalc(); }; inner._rows = rows; inner._recalc = recalc;
+        getters[f.key] = rows; break;
       }
       case 'editor': {
         inner = h('<div></div>');
@@ -331,7 +356,7 @@ const R = {
       { label: '제목', render: (r) => `<div class="strong">${esc(r.title).replace(/\n/g, ' ')}</div><div class="sub">${esc(r.subtitle || '')}</div>` },
       { label: '기간', render: dateIn }, { label: '순서', key: 'order', num: true }, { label: '노출', key: 'active', toggle: true },
     ],
-    defaults: { position: 'main', active: true, order: 1, theme: 'dark', textAlign: 'left', bgColor: '#1d2a2b', textColor: '#ffffff' },
+    defaults: { position: 'main', active: true, order: 1, theme: 'dark', textAlign: 'left', bgColor: '#f7f7f7', textColor: '#1b2425' },
     fields: (d) => [
       { key: 'position', label: '배너 위치', type: 'select', options: [['main', '메인 슬라이드 (상단 큰 배너)'], ['top', '상단 띠배너 (최상단 한 줄)'], ['middle', '중간 띠배너 (상품 아래)']], required: true },
       { key: 'order', label: '노출 순서', type: 'number', hint: '작은 숫자가 먼저 나옵니다' },
@@ -396,9 +421,11 @@ const R = {
       { key: 'badge', label: '뱃지 문구', type: 'text', placeholder: '가장 많이 선택' }, { key: 'recommended', label: '추천 강조', type: 'switch', text: '어두운 카드로 강조' },
       { key: 'summary', label: '한 줄 소개', type: 'textarea', rows: 2 },
       { key: 'highlightsText', label: '카드에 보일 핵심 항목 (한 줄에 하나)', type: 'textarea', rows: 4 },
-      { key: 'items', label: '상품 구성품', type: 'list', fields: [{ key: 'category', label: '구분', type: 'text', placeholder: '의전인력' }, { key: 'name', label: '항목', type: 'text', placeholder: '장례지도사' }, { key: 'detail', label: '내용', type: 'text', full: true, placeholder: '1명 / 3일 상주' }] },
+      { key: 'items', label: '상품 구성품 (항목별 금액 — 장례 접수 시 고객 정산서에 자동으로 들어갑니다)', type: 'lines', footer: true, columns: [{ key: 'category', label: '구분', width: '110px', ph: '의전인력' }, { key: 'name', label: '항목', ph: '장례지도사' }, { key: 'detail', label: '내용 (홈페이지 표시)', ph: '1명 / 3일 상주' }, { key: 'price', label: '금액', type: 'money', width: '130px', total: true }],
+        onCalc: (rows, el) => { const box = el.closest('.fg'); if (!box) return; const pr = +($('[data-key=price] input', box)?.value || 0); const sum = rows.reduce((a, r) => a + (+r.price || 0), 0); let n = $('.sumchk', el); if (!n) { n = h('<p class="hint sumchk"></p>'); el.appendChild(n); } n.innerHTML = sum === pr ? `✓ 구성품 합계가 정찰가(${won(pr)}원)와 같습니다.` : `<span style="color:var(--warn)">구성품 합계 ${won(sum)}원 · 정찰가 ${won(pr)}원 · 차이 ${won(pr - sum)}원</span>`; } },
       { key: 'image', label: '상품 이미지 (선택)', type: 'image', size: '800×600', note: '4:3' }, { key: 'visible', label: '노출', type: 'switch', text: '홈페이지에 표시' },
     ],
+    onFormReady: (form, data) => { $('[data-key=highlightsText] textarea', form.el).value = (data.highlights || []).join('\n'); const l = $('[data-key=items] .lines', form.el); l._recalc(); $('[data-key=price] input', form.el).addEventListener('input', () => l._recalc()); },
     beforeSave: (b) => { b.highlights = String(b.highlightsText || '').split('\n').map((s) => s.trim()).filter(Boolean); delete b.highlightsText; return b; },
   },
   extras: {
@@ -606,9 +633,16 @@ SCREENS.settings = async (root) => {
     { type: 'section', label: '연락처' }, { key: 'phoneConsult', label: '장례상담 번호', type: 'text' }, { key: 'phoneConsultHours', label: '상담 운영시간', type: 'text' },
     { key: 'phoneEmergency', label: '긴급 장례접수 번호', type: 'text' }, { key: 'phoneEmergencyHours', label: '접수 운영시간', type: 'text' },
     { key: 'kakaoUrl', label: '카카오톡 상담 링크', type: 'text' }, { key: 'blogUrl', label: '블로그 링크', type: 'text' }, { key: 'youtubeUrl', label: '유튜브 링크', type: 'text' },
+    { type: 'section', label: '카카오톡 공유 (장례비용 공유하기)' },
+    { key: 'kakaoJsKey', label: '카카오 JavaScript 키', type: 'text', hint: '"다른 사람에게 보내기"(카카오톡 친구 공유)에 사용' },
+    { key: 'kakaoRestKey', label: '카카오 REST API 키', type: 'text', hint: '"나에게 보내기"에 사용 (서버에만 보관, 홈페이지에 노출 안 됨)' },
+    { key: 'kakaoClientSecret', label: '카카오 Client Secret (사용 시)', type: 'text', inputType: 'password' },
+    { type: 'readonly', key: '_kh', label: '카카오 개발자 콘솔 설정', full: true, render: (d) => `플랫폼 Web 도메인: ${d.siteUrl || '홈페이지 주소'} · 카카오 로그인 Redirect URI: ${(d.siteUrl || 'https://도메인')}/api/kakao/callback · 동의항목: 카카오톡 메시지 전송` },
     { type: 'section', label: '사업자 정보 (하단)' }, { key: 'company', label: '상호', type: 'text' }, { key: 'ceo', label: '대표자', type: 'text' }, { key: 'address', label: '주소', type: 'text', full: true },
     { key: 'bizNo', label: '사업자등록번호', type: 'text' }, { key: 'mailOrderNo', label: '통신판매업신고', type: 'text' }, { key: 'fax', label: '팩스', type: 'text' }, { key: 'email', label: '이메일', type: 'text' },
     { key: 'privacyOfficer', label: '개인정보 보호책임자', type: 'text' }, { key: 'copyright', label: '저작권 문구', type: 'text' },
+    { type: 'section', label: '의전팀 단가표 (장례 진행 > 의전팀 정산에서 불러와 씁니다)' },
+    { key: 'teamRates', label: '단가표', type: 'lines', footer: false, columns: [{ key: 'type', label: '구분', width: '100px', ph: '인건비' }, { key: 'name', label: '항목', ph: '의전팀장 수당' }, { key: 'unit', label: '단위', width: '140px', ph: '1일' }, { key: 'price', label: '단가', type: 'money', width: '130px' }] },
     { type: 'section', label: '검색엔진 (SEO)' }, { key: 'seoTitle', label: '브라우저 제목', type: 'text', full: true }, { key: 'seoDescription', label: '검색 설명문', type: 'textarea', rows: 3 },
   ], s);
   root.innerHTML = '';
@@ -767,51 +801,94 @@ function inquiryDetail(r, reload) {
 }
 
 /* 장례 진행 */
+const lineAmt = (r) => (Number(r.qty) || 0) * (Number(r.price) || 0);
+function migrateFuneral(f) {
+  // 예전 형식(상품금액+추가품목) → 항목별 고객 정산
+  if (!f.customerItems) {
+    const p = CACHE.products.find((x) => x.id === f.productId);
+    f.customerItems = [...(p ? (p.items || []).map((i) => ({ category: i.category, name: i.name, detail: i.detail, qty: 1, price: i.price || 0 })) : f.basePrice ? [{ category: '상품', name: f.productName || '상품', detail: '', qty: 1, price: f.basePrice }] : []),
+      ...(f.extraItems || []).map((x) => ({ category: '추가', name: x.name, detail: '', qty: x.qty, price: x.price }))];
+  }
+  f.teamItems = f.teamItems || [];
+  return f;
+}
 SCREENS.funerals = async (root) => {
+  const settings = await api('/api/admin/settings');
+  const rates = settings.teamRates || [];
   const cfg = {
     col: 'funerals', title: '장례', wide: true, csv: true, search: ['no', 'deceased', 'chiefMourner', 'chiefPhone', 'funeralHall'], searchLabel: '접수번호, 고인, 상주, 장례식장',
-    desc: '장례 접수부터 발인·정산까지 관리합니다. 상품과 추가품목을 고르면 정산 금액이 자동 계산됩니다.',
-    filters: [{ key: 'status', label: '진행', options: Object.keys(ST_FUN) }, { key: 'payStatus', label: '정산', options: Object.keys(ST_PAY) }],
-    rowActions: [{ key: 'print', label: '정산서', fn: (r) => printStatement(r) }],
+    desc: '장례 접수부터 발인·정산까지 관리합니다. <b>고객 결제 정산</b>과 <b>의전팀 정산</b>을 항목별 금액으로 따로 적고, 각각 정산서를 인쇄할 수 있습니다.',
+    filters: [{ key: 'status', label: '진행', options: Object.keys(ST_FUN) }, { key: 'payStatus', label: '고객 정산', options: Object.keys(ST_PAY) }],
+    rowActions: [{ key: 'pc', label: '고객 정산서', fn: (r) => printStatement(migrateFuneral({ ...r }), 'customer') }, { key: 'pt', label: '의전팀 정산서', fn: (r) => printStatement(migrateFuneral({ ...r }), 'team') }],
     sort: (a, b) => (b.startDate || '').localeCompare(a.startDate || ''),
-    columns: [{ label: '진행', render: (r) => pill(r.status, ST_FUN) }, { label: '접수번호', key: 'no' }, { label: '고인', render: (r) => `<span class="strong">${esc(r.deceased || '-')}</span>` }, { label: '상주', render: (r) => `${esc(r.chiefMourner)}<div class="sub">${esc(maskP(r.chiefPhone))}</div>` }, { label: '장례식장', key: 'funeralHall' }, { label: '상품', key: 'productName' }, { label: '의전팀장', key: 'staffName' }, { label: '일정', render: (r) => `${esc(r.startDate || '')} ~ ${esc(r.endDate || '')}` }, { label: '정산액', num: true, render: (r) => `<b>${won(r.totalAmount)}</b>` }, { label: '정산', render: (r) => pill(r.payStatus, ST_PAY) }],
-    defaults: () => ({ status: '접수', payStatus: '미납', startDate: new Date().toISOString().slice(0, 10), extraItems: [], discount: 0, paidAmount: 0 }),
+    columns: [{ label: '진행', render: (r) => pill(r.status, ST_FUN) }, { label: '접수번호', key: 'no' }, { label: '고인', render: (r) => `<span class="strong">${esc(r.deceased || '-')}</span>` }, { label: '상주', render: (r) => `${esc(r.chiefMourner)}<div class="sub">${esc(maskP(r.chiefPhone))}</div>` }, { label: '장례식장', key: 'funeralHall' }, { label: '상품', key: 'productName' }, { label: '의전팀장', key: 'staffName' }, { label: '일정', render: (r) => `${esc(r.startDate || '')} ~ ${esc(r.endDate || '')}` },
+      { label: '고객 정산', num: true, render: (r) => `<b>${won(r.totalAmount)}</b><div class="sub">${pill(r.payStatus, ST_PAY)}</div>` }, { label: '의전팀 지급', num: true, render: (r) => `${won(r.teamTotal)}<div class="sub">${r.teamTotal ? (r.teamPaid >= r.teamTotal ? pill('지급완료', { 지급완료: 'ok' }) : pill('미지급 ' + won((r.teamTotal || 0) - (r.teamPaid || 0)), { ['미지급 ' + won((r.teamTotal || 0) - (r.teamPaid || 0))]: 'warn' })) : ''}</div>` }],
+    defaults: () => ({ status: '접수', payStatus: '미납', startDate: new Date().toISOString().slice(0, 10), customerItems: [], teamItems: [], discount: 0, paidAmount: 0 }),
     fields: [
       { type: 'section', label: '고인·상주' }, { key: 'deceased', label: '고인 성함', type: 'text', required: true }, { key: 'deceasedAge', label: '향년', type: 'text' },
       { key: 'chiefMourner', label: '상주', type: 'text', required: true }, { key: 'chiefPhone', label: '상주 연락처', type: 'text', required: true },
-      { key: 'relation', label: '고인과의 관계', type: 'text' }, { key: 'customerId', label: '고객 DB 연결', type: 'select', options: () => [['', '연결 안 함'], ...CACHE.customers.map((c) => [c.id, `${c.name} (${c.phone})`])] },
+      { key: 'relation', label: '고인과의 관계', type: 'text' }, { key: 'customerId', label: '고객 DB 연결', type: 'select', options: () => [['', '연결 안 함'], ...CACHE.customers.map((c) => [c.id, `${c.name} (${maskP(c.phone)})`])] },
       { type: 'section', label: '장례 정보' }, { key: 'funeralHall', label: '장례식장', type: 'text', full: true }, { key: 'startDate', label: '시작일', type: 'date' }, { key: 'endDate', label: '발인일', type: 'date' },
-      { key: 'burial', label: '장지 방식', type: 'text', placeholder: '화장 후 봉안 / 매장 / 수목장' }, { key: 'staffId', label: '담당 의전팀장', type: 'select', options: () => [['', '미배정'], ...CACHE.staff.map((s) => [s.id, `${s.name} (${s.status})`])] },
+      { key: 'burial', label: '장지 방식', type: 'text', placeholder: '화장 후 봉안 / 매장 / 수목장' }, { key: 'staffId', label: '담당 의전팀장', type: 'select', options: () => [['', '미배정'], ...CACHE.staff.map((s2) => [s2.id, `${s2.name} (${s2.status})`])] },
       { key: 'status', label: '진행 상태', type: 'select', options: Object.keys(ST_FUN) },
-      { type: 'section', label: '정산 (후불)' }, { key: 'productId', label: '상품', type: 'select', options: () => [['', '선택'], ...CACHE.products.map((p) => [p.id, `${p.name} (${won(p.price)}원)`])] },
-      { key: 'basePrice', label: '상품 금액', type: 'money' },
-      { key: 'extraItems', label: '추가 품목', type: 'list', fields: [{ key: 'name', label: '품목', type: 'text' }, { key: 'qty', label: '수량', type: 'number' }, { key: 'price', label: '단가', type: 'money' }] },
-      { key: 'discount', label: '할인 금액', type: 'money' }, { key: 'totalAmount', label: '정산 합계 (자동 계산)', type: 'money' },
-      { key: 'paidAmount', label: '입금액', type: 'money' }, { key: 'payMethod', label: '결제 방법', type: 'select', options: ['', '계좌이체', '신용카드', '현금', '복합'] },
+      { key: 'productId', label: '상품', type: 'select', options: () => [['', '선택'], ...CACHE.products.map((p) => [p.id, `${p.name} (${won(p.price)}원)`])], hint: '상품을 고르면 아래 고객 정산 항목이 상품 구성품 금액으로 채워집니다.' },
+      { type: 'section', label: '① 고객 결제 정산 (항목별 금액)' },
+      { key: 'customerItems', label: '고객 정산 항목', type: 'lines', footer: true, columns: [{ key: 'category', label: '구분', width: '100px' }, { key: 'name', label: '항목' }, { key: 'detail', label: '내용' }, { key: 'qty', label: '수량', type: 'number', width: '70px' }, { key: 'price', label: '단가', type: 'money', width: '120px' }, { key: 'amt', label: '금액', type: 'calc', width: '110px', calc: lineAmt, total: true }] },
+      { key: 'discount', label: '할인 금액', type: 'money' }, { key: 'totalAmount', label: '고객 정산 합계 (자동)', type: 'money' },
+      { key: 'paidAmount', label: '고객 입금액', type: 'money' }, { key: 'payMethod', label: '결제 방법', type: 'select', options: ['', '계좌이체', '신용카드', '현금', '복합'] },
+      { type: 'section', label: '② 의전팀 정산 (지급 내역)' },
+      { key: 'teamItems', label: '의전팀 지급 항목', type: 'lines', footer: true, columns: [{ key: 'type', label: '구분', width: '90px', list: 'dl-ttype' }, { key: 'name', label: '항목', list: 'dl-trate' }, { key: 'payee', label: '지급 대상', width: '140px', list: 'dl-payee' }, { key: 'qty', label: '수량', type: 'number', width: '70px' }, { key: 'price', label: '단가', type: 'money', width: '110px' }, { key: 'amt', label: '금액', type: 'calc', width: '110px', calc: lineAmt, total: true }, { key: 'paid', label: '지급', type: 'check', width: '50px' }] },
       { key: 'memo', label: '메모', type: 'textarea' },
     ],
-    onFormReady: (form) => {
+    onFormReady: (form, data, d) => {
+      migrateFuneral(data);
+      const L = (k) => $(`[data-key=${k}] .lines`, form.el);
+      L('customerItems')._set(data.customerItems); L('teamItems')._set(data.teamItems);
+      document.body.insertAdjacentHTML('beforeend', `<datalist id="dl-ttype"><option>인건비</option><option>차량</option><option>물품</option><option>기타</option></datalist><datalist id="dl-trate">${rates.map((r) => `<option value="${esc(r.name)}">`).join('')}</datalist><datalist id="dl-payee">${CACHE.staff.map((x) => `<option value="${esc(x.name)}">`).join('')}</datalist>`);
+      const sum = h('<div class="sumbox full"></div>'); form.el.appendChild(sum);
       const calc = () => {
         const v = form.get();
-        const t = (Number(v.basePrice) || 0) + (v.extraItems || []).reduce((s, x) => s + (Number(x.qty) || 0) * (Number(x.price) || 0), 0) - (Number(v.discount) || 0);
-        $('[data-key=totalAmount] input', form.el).value = t;
+        const cust = (v.customerItems || []).reduce((a, r) => a + lineAmt(r), 0) - (+v.discount || 0);
+        $('[data-key=totalAmount] input', form.el).value = cust;
+        const team = (v.teamItems || []).reduce((a, r) => a + lineAmt(r), 0);
+        const tpaid = (v.teamItems || []).filter((r) => r.paid).reduce((a, r) => a + lineAmt(r), 0);
+        sum.innerHTML = `<div><small>고객 정산 합계</small><b>${won(cust)}원</b></div><div><small>고객 미수금</small><b style="color:var(--bad)">${won(Math.max(0, cust - (+v.paidAmount || 0)))}원</b></div><div><small>의전팀 지급 (미지급)</small><b>${won(team)}원</b> <span class="hint">(${won(team - tpaid)})</span></div><div><small>차익 (고객 − 의전팀)</small><b style="color:var(--ok)">${won(cust - team)}원</b></div>`;
       };
-      $('[data-key=productId] select', form.el).addEventListener('change', (e) => { const p = CACHE.products.find((x) => x.id === e.target.value); if (p) $('[data-key=basePrice] input', form.el).value = p.price; calc(); });
       form.el.addEventListener('input', (e) => { if (!e.target.closest('[data-key=totalAmount]')) calc(); });
-      const pick = h(`<div style="margin-top:6px;display:flex;gap:6px;align-items:center"><select class="sel" style="width:auto"><option value="">정찰가 품목에서 추가…</option>${CACHE.extras.map((x) => `<option value="${x.id}">${esc(x.name)} · ${esc(x.unit)} · ${won(x.price)}원</option>`).join('')}</select></div>`);
-      $('select', pick).onchange = (e) => {
-        const x = CACHE.extras.find((y) => y.id === e.target.value); if (!x) return;
-        $('[data-key=extraItems] .list-add button', form.el).click();
-        const last = $$('[data-key=extraItems] .list-item', form.el).pop();
-        $('[data-key=name] input', last).value = x.name; $('[data-key=qty] input', last).value = 1; $('[data-key=price] input', last).value = x.price;
-        e.target.value = ''; calc();
+      form.el.addEventListener('change', calc);
+      // 상품 선택 → 고객 정산 항목 채우기
+      $('[data-key=productId] select', form.el).addEventListener('change', async (e) => {
+        const p = CACHE.products.find((x) => x.id === e.target.value); if (!p) return;
+        const cur = L('customerItems')._rows();
+        if (cur.length && !(await confirmBox(`'${p.name}' 구성품으로 고객 정산 항목을 다시 채울까요?\n(추가 항목은 유지됩니다)`))) return;
+        const extras = cur.filter((r) => r.category === '추가');
+        L('customerItems')._set([...(p.items || []).map((i) => ({ category: i.category, name: i.name, detail: i.detail, qty: 1, price: i.price || 0 })), ...extras]); calc();
+      });
+      // 추가품목 정찰가 → 고객 정산
+      const t1 = $('[data-key=customerItems] .lines-tools', form.el);
+      t1.insertAdjacentHTML('beforeend', `<select class="sel"><option value="">＋ 추가품목 정찰가에서 넣기…</option>${CACHE.extras.map((x) => `<option value="${x.id}">${esc(x.name)} · ${esc(x.unit)} · ${won(x.price)}원</option>`).join('')}</select><button type="button" class="btn btn-sm" data-reload>상품 구성 다시 불러오기</button>`);
+      $('select', t1).onchange = (e) => { const x = CACHE.extras.find((y) => y.id === e.target.value); if (x) { L('customerItems')._add({ category: '추가', name: x.name, detail: x.unit, qty: 1, price: x.price }); calc(); } e.target.value = ''; };
+      $('[data-reload]', t1).onclick = () => $('[data-key=productId] select', form.el).dispatchEvent(new Event('change'));
+      // 의전팀 단가표 → 의전팀 정산
+      const t2 = $('[data-key=teamItems] .lines-tools', form.el);
+      t2.insertAdjacentHTML('beforeend', `<select class="sel"><option value="">＋ 의전팀 단가표에서 넣기…</option>${rates.map((r, i) => `<option value="${i}">[${esc(r.type)}] ${esc(r.name)} · ${esc(r.unit)} · ${won(r.price)}원</option>`).join('')}</select><button type="button" class="btn btn-sm" data-auto>담당 팀장 기본 세팅</button><span class="hint" style="margin:0">단가표는 [기본정보·SEO > 의전팀 단가표]에서 수정</span>`);
+      $('select', t2).onchange = (e) => { const r = rates[e.target.value]; if (r) { L('teamItems')._add({ type: r.type, name: r.name, payee: '', qty: 1, price: r.price, paid: false }); calc(); } e.target.value = ''; };
+      $('[data-auto]', t2).onclick = () => {
+        const st = CACHE.staff.find((x) => x.id === $('[data-key=staffId] select', form.el).value);
+        const r = rates.find((x) => x.name.includes('의전팀장')); if (!r) return toast('단가표에 의전팀장 수당이 없습니다', 1);
+        const days = Math.max(1, Math.round((new Date($('[data-key=endDate] input', form.el).value) - new Date($('[data-key=startDate] input', form.el).value)) / 86400e3) + 1 || 3);
+        L('teamItems')._add({ type: r.type, name: r.name, payee: st?.name || '', qty: days, price: r.price, paid: false }); calc();
       };
-      $('[data-key=extraItems]', form.el).appendChild(pick);
+      calc();
     },
     beforeSave: (b) => {
-      const p = CACHE.products.find((x) => x.id === b.productId); const s = CACHE.staff.find((x) => x.id === b.staffId);
-      b.productName = p?.name || ''; b.staffName = s?.name || '';
+      const p = CACHE.products.find((x) => x.id === b.productId); const s2 = CACHE.staff.find((x) => x.id === b.staffId);
+      b.productName = p?.name || ''; b.staffName = s2?.name || ''; b.basePrice = p?.price || 0;
+      b.totalAmount = (b.customerItems || []).reduce((a, r) => a + lineAmt(r), 0) - (+b.discount || 0);
+      b.teamTotal = (b.teamItems || []).reduce((a, r) => a + lineAmt(r), 0);
+      b.teamPaid = (b.teamItems || []).filter((r) => r.paid).reduce((a, r) => a + lineAmt(r), 0);
       b.payStatus = !b.paidAmount ? '미납' : Number(b.paidAmount) >= Number(b.totalAmount) ? '완납' : '부분납';
+      b.extraItems = undefined;
       return b;
     },
     afterSave: async (saved) => {
@@ -867,34 +944,50 @@ SCREENS.retention = async (root) => {
   };
 };
 
-/* 정산 명세서 (인쇄/PDF 저장) */
-async function printStatement(f) {
+/* 정산서 인쇄 (고객 결제정산서 / 의전팀 정산서) */
+async function printStatement(f, kind = 'customer') {
   const s = await api('/api/admin/settings');
-  const p = CACHE.products.find((x) => x.id === f.productId);
-  const extras = f.extraItems || [];
+  const isTeam = kind === 'team';
+  const items = isTeam ? f.teamItems || [] : f.customerItems || [];
+  const sub = items.reduce((a, r) => a + lineAmt(r), 0);
   const w = open('', '_blank');
-  w.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>정산명세서 ${esc(f.no)}</title><style>
-    body{font-family:'Pretendard','Noto Sans KR','Noto Sans CJK KR',sans-serif;color:#1b2425;max-width:760px;margin:30px auto;padding:0 24px;font-size:13px}
-    h1{font-family:'Noto Serif KR','Noto Serif CJK KR',serif;text-align:center;font-size:26px;letter-spacing:.3em;margin:0 0 6px}
-    .sub{text-align:center;color:#777;margin-bottom:26px} table{width:100%;border-collapse:collapse;margin-bottom:18px}
-    th,td{border:1px solid #cfc8bb;padding:8px 10px;text-align:left} th{background:#f3efe7;width:18%;font-weight:600} .r{text-align:right} .tot td{font-weight:800;font-size:15px;background:#f8f5ef}
-    .sign{display:flex;justify-content:space-between;margin-top:40px} .sign div{width:45%;border-top:1px solid #1b2425;padding-top:8px;text-align:center}
-    .note{color:#666;font-size:12px;line-height:1.7} @media print{button{display:none}}</style></head><body>
+  const css = `body{font-family:'Pretendard','Noto Sans KR','Noto Sans CJK KR',sans-serif;color:#1b2425;max-width:780px;margin:30px auto;padding:0 24px;font-size:13px}
+    h1{font-family:'Noto Serif KR','Noto Serif CJK KR',serif;text-align:center;font-size:25px;letter-spacing:.25em;margin:0 0 6px}
+    .sub{text-align:center;color:#777;margin-bottom:24px} table{width:100%;border-collapse:collapse;margin-bottom:16px}
+    th,td{border:1px solid #cfc8bb;padding:7px 9px;text-align:left} th{background:#f3efe7;font-weight:600} .r{text-align:right;white-space:nowrap} .c{text-align:center}
+    .tot td{font-weight:800;font-size:14px;background:#f8f5ef} .sign{display:flex;justify-content:space-between;margin-top:36px} .sign div{width:45%;border-top:1px solid #1b2425;padding-top:8px;text-align:center}
+    .note{color:#666;font-size:12px;line-height:1.7} @media print{button{display:none}}`;
+  const head = `<table><tr><th style="width:15%">접수번호</th><td>${esc(f.no)}</td><th style="width:15%">상품</th><td>${esc(f.productName || '-')}</td></tr>
+    <tr><th>고인</th><td>${esc(f.deceased)} ${f.deceasedAge ? '(향년 ' + esc(f.deceasedAge) + ')' : ''}</td><th>상주</th><td>${esc(f.chiefMourner)} ${isTeam ? '' : esc(f.chiefPhone || '')}</td></tr>
+    <tr><th>장례식장</th><td>${esc(f.funeralHall)}</td><th>일정</th><td>${esc(f.startDate || '')} ~ ${esc(f.endDate || '')}</td></tr>
+    <tr><th>장지</th><td>${esc(f.burial || '')}</td><th>의전팀장</th><td>${esc(f.staffName || '')}</td></tr></table>`;
+  let body;
+  if (!isTeam) {
+    body = `<table><tr><th style="width:13%">구분</th><th>항목</th><th>내용</th><th class="c" style="width:7%">수량</th><th class="r" style="width:13%">단가</th><th class="r" style="width:14%">금액</th></tr>
+      ${items.map((r) => `<tr><td>${esc(r.category)}</td><td>${esc(r.name)}</td><td>${esc(r.detail || '')}</td><td class="c">${esc(r.qty)}</td><td class="r">${won(r.price)}</td><td class="r">${won(lineAmt(r))}</td></tr>`).join('')}
+      <tr><td colspan="5">소계</td><td class="r">${won(sub)}</td></tr>
+      ${+f.discount ? `<tr><td colspan="5">할인</td><td class="r">-${won(f.discount)}</td></tr>` : ''}
+      <tr class="tot"><td colspan="5">결제 합계</td><td class="r">${won(sub - (+f.discount || 0))}원</td></tr>
+      <tr><td colspan="5">입금액 ${f.payMethod ? '(' + esc(f.payMethod) + ')' : ''}</td><td class="r">${won(f.paidAmount)}원</td></tr>
+      <tr><td colspan="5"><b>남은 금액</b></td><td class="r"><b>${won(Math.max(0, sub - (+f.discount || 0) - (+f.paidAmount || 0)))}원</b></td></tr></table>
+      <p class="note">※ 장례식장 시설 사용료·식대, 화장장·장지 비용은 해당 시설에 직접 지불하시는 비용으로 본 정산서에 포함되지 않습니다.<br>※ 정찰 가격표 기준이며, 사용하신 항목만 정산되었습니다.</p>
+      <div class="sign"><div>상주 확인 (서명)</div><div>${esc(s.company)} 담당 ${esc(f.staffName || '')} (인)</div></div>`;
+  } else {
+    const byPayee = {}; items.forEach((r) => { const k = r.payee || '(미지정)'; byPayee[k] = (byPayee[k] || 0) + lineAmt(r); });
+    const paid = items.filter((r) => r.paid).reduce((a, r) => a + lineAmt(r), 0);
+    body = `<table><tr><th style="width:10%">구분</th><th>항목</th><th style="width:16%">지급 대상</th><th class="c" style="width:7%">수량</th><th class="r" style="width:12%">단가</th><th class="r" style="width:13%">금액</th><th class="c" style="width:8%">지급</th></tr>
+      ${items.map((r) => `<tr><td>${esc(r.type)}</td><td>${esc(r.name)}</td><td>${esc(r.payee || '')}</td><td class="c">${esc(r.qty)}</td><td class="r">${won(r.price)}</td><td class="r">${won(lineAmt(r))}</td><td class="c">${r.paid ? '완료' : '미지급'}</td></tr>`).join('') || '<tr><td colspan="7" class="c">지급 항목이 없습니다</td></tr>'}
+      <tr class="tot"><td colspan="5">지급 합계</td><td class="r">${won(sub)}원</td><td></td></tr>
+      <tr><td colspan="5">지급 완료</td><td class="r">${won(paid)}원</td><td></td></tr>
+      <tr><td colspan="5"><b>미지급</b></td><td class="r"><b>${won(sub - paid)}원</b></td><td></td></tr></table>
+      <table><tr><th>지급 대상별 합계</th><th class="r" style="width:20%">금액</th><th style="width:28%">수령 확인 (서명)</th></tr>${Object.entries(byPayee).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="r">${won(v)}원</td><td></td></tr>`).join('')}</table>
+      <p class="note">※ 내부 정산용 문서입니다. 유가족에게 제공하지 마세요.</p>
+      <div class="sign"><div>의전팀장 ${esc(f.staffName || '')} 확인 (서명)</div><div>${esc(s.company)} 정산 담당 (인)</div></div>`;
+  }
+  w.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${isTeam ? '의전팀 정산서' : '고객 결제정산서'} ${esc(f.no)}</title><style>${css}</style></head><body>
     <button onclick="print()" style="float:right;padding:8px 16px">인쇄 / PDF 저장</button>
-    <h1>장례 정산 명세서</h1><p class="sub">${esc(s.siteName)} 후불 정산 · 접수번호 ${esc(f.no)}</p>
-    <table><tr><th>고인</th><td>${esc(f.deceased)} ${f.deceasedAge ? '(향년 ' + esc(f.deceasedAge) + ')' : ''}</td><th>상주</th><td>${esc(f.chiefMourner)} ${esc(f.chiefPhone)}</td></tr>
-    <tr><th>장례식장</th><td>${esc(f.funeralHall)}</td><th>일정</th><td>${esc(f.startDate)} ~ ${esc(f.endDate)}</td></tr>
-    <tr><th>장지</th><td>${esc(f.burial)}</td><th>의전팀장</th><td>${esc(f.staffName)}</td></tr></table>
-    <table><tr><th style="width:auto">구분</th><th style="width:auto">항목</th><th class="r" style="width:12%">수량</th><th class="r" style="width:18%">단가</th><th class="r" style="width:18%">금액</th></tr>
-    <tr><td>상품</td><td><b>${esc(f.productName || '-')}</b>${p ? `<div class="note">${(p.items || []).map((i) => esc(i.name + (i.detail ? ' ' + i.detail : ''))).join(' · ')}</div>` : ''}</td><td class="r">1</td><td class="r">${won(f.basePrice)}</td><td class="r">${won(f.basePrice)}</td></tr>
-    ${extras.map((x) => `<tr><td>추가</td><td>${esc(x.name)}</td><td class="r">${esc(x.qty)}</td><td class="r">${won(x.price)}</td><td class="r">${won((+x.qty || 0) * (+x.price || 0))}</td></tr>`).join('')}
-    ${+f.discount ? `<tr><td>할인</td><td colspan="3"></td><td class="r">-${won(f.discount)}</td></tr>` : ''}
-    <tr class="tot"><td colspan="4">정산 합계</td><td class="r">${won(f.totalAmount)}원</td></tr>
-    <tr><td colspan="4">입금액 ${f.payMethod ? '(' + esc(f.payMethod) + ')' : ''}</td><td class="r">${won(f.paidAmount)}원</td></tr>
-    <tr><td colspan="4"><b>잔액</b></td><td class="r"><b>${won(Math.max(0, (+f.totalAmount || 0) - (+f.paidAmount || 0)))}원</b></td></tr></table>
-    <p class="note">※ 장례식장 시설 사용료·식대, 화장장·장지 비용은 해당 시설에 직접 지불하시는 비용으로 본 명세서에 포함되지 않습니다.<br>※ 위 금액은 정찰 가격표 기준이며, 사용하신 항목만 정산되었습니다.</p>
-    <div class="sign"><div>상주 확인 (서명)</div><div>${esc(s.company)} 담당 ${esc(f.staffName || '')} (인)</div></div>
-    <p class="note" style="text-align:center;margin-top:30px">${esc(s.company)} · ${esc(s.address)} · 사업자등록번호 ${esc(s.bizNo)} · 장례상담 ${esc(s.phoneConsult)}</p></body></html>`);
+    <h1>${isTeam ? '의전팀 정산서' : '장례 결제 정산서'}</h1><p class="sub">${esc(s.siteName)} ${isTeam ? '내부 지급 정산' : '후불 정산'} · 발행 ${new Date().toISOString().slice(0, 10)}</p>
+    ${head}${body}<p class="note" style="text-align:center;margin-top:28px">${esc(s.company)} · ${esc(s.address)} · 사업자등록번호 ${esc(s.bizNo)} · 장례상담 ${esc(s.phoneConsult)}</p></body></html>`);
   w.document.close();
 }
 
@@ -908,9 +1001,11 @@ SCREENS.settlement = async (root) => {
     const m = $('#m').value; const L = fun.filter((f) => m === 'all' || (f.startDate || '').startsWith(m));
     const sum = (k) => L.reduce((s, f) => s + (Number(f[k]) || 0), 0);
     const byP = {}; L.forEach((f) => { const k = f.productName || '미지정'; byP[k] = byP[k] || { n: 0, amt: 0 }; byP[k].n++; byP[k].amt += Number(f.totalAmount) || 0; });
-    $('#rep').innerHTML = `<div class="kpis"><div class="kpi hl"><small>정산 합계</small><strong>${won(sum('totalAmount'))}<em>원</em></strong></div><div class="kpi"><small>입금액</small><strong>${won(sum('paidAmount'))}<em>원</em></strong></div><div class="kpi"><small>미수금</small><strong style="color:var(--bad)">${won(sum('totalAmount') - sum('paidAmount'))}<em>원</em></strong></div><div class="kpi"><small>장례 건수</small><strong>${L.length}<em>건</em></strong></div></div>
-      <div class="grid2"><div class="card"><div class="card-h"><h3>건별 정산</h3></div><div class="tw"><table class="t"><thead><tr><th>발인일</th><th>고인</th><th>상품</th><th class="num">정산액</th><th class="num">입금</th><th>상태</th></tr></thead><tbody>${L.map((f) => `<tr><td>${esc(f.endDate || f.startDate)}</td><td>${esc(f.deceased)}</td><td>${esc(f.productName)}</td><td class="num">${won(f.totalAmount)}</td><td class="num">${won(f.paidAmount)}</td><td>${pill(f.payStatus, ST_PAY)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">없음</td></tr>'}</tbody></table></div></div>
-      <div class="card"><div class="card-h"><h3>상품별 매출</h3></div><div class="card-b stat-rows">${Object.entries(byP).map(([k, v]) => `<div><span>${esc(k)} (${v.n}건)</span><b>${won(v.amt)}원</b></div>`).join('') || '<p class="hint">없음</p>'}</div></div></div>`;
+    const byPayee = {}; L.forEach((f) => (f.teamItems || []).forEach((r) => { const k = r.payee || '(미지정)'; byPayee[k] = byPayee[k] || { amt: 0, paid: 0 }; const a2 = lineAmt(r); byPayee[k].amt += a2; if (r.paid) byPayee[k].paid += a2; }));
+    $('#rep').innerHTML = `<div class="kpis"><div class="kpi hl"><small>정산 합계</small><strong>${won(sum('totalAmount'))}<em>원</em></strong></div><div class="kpi"><small>입금액</small><strong>${won(sum('paidAmount'))}<em>원</em></strong></div><div class="kpi"><small>미수금</small><strong style="color:var(--bad)">${won(sum('totalAmount') - sum('paidAmount'))}<em>원</em></strong></div><div class="kpi"><small>의전팀 지급 / 차익</small><strong style="font-size:20px">${won(sum('teamTotal'))} / <span style="color:var(--ok)">${won(sum('totalAmount') - sum('teamTotal'))}</span><em>원 · ${L.length}건</em></strong></div></div>
+      <div class="grid2"><div class="card"><div class="card-h"><h3>건별 정산</h3></div><div class="tw"><table class="t"><thead><tr><th>발인일</th><th>고인</th><th>상품</th><th class="num">고객 정산</th><th class="num">입금</th><th>상태</th><th class="num">의전팀 지급</th><th class="num">차익</th></tr></thead><tbody>${L.map((f) => `<tr><td>${esc(f.endDate || f.startDate)}</td><td>${esc(f.deceased)}</td><td>${esc(f.productName)}</td><td class="num">${won(f.totalAmount)}</td><td class="num">${won(f.paidAmount)}</td><td>${pill(f.payStatus, ST_PAY)}</td><td class="num">${won(f.teamTotal)}</td><td class="num">${won((+f.totalAmount || 0) - (+f.teamTotal || 0))}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">없음</td></tr>'}</tbody></table></div></div>
+      <div><div class="card"><div class="card-h"><h3>상품별 매출</h3></div><div class="card-b stat-rows">${Object.entries(byP).map(([k, v]) => `<div><span>${esc(k)} (${v.n}건)</span><b>${won(v.amt)}원</b></div>`).join('') || '<p class="hint">없음</p>'}</div></div>
+      <div class="card" style="margin-top:14px"><div class="card-h"><h3>의전팀 지급 현황 (대상별)</h3></div><div class="card-b stat-rows">${Object.entries(byPayee).map(([k, v]) => `<div><span>${esc(k)}</span><b>${won(v.amt)}원 ${v.amt > v.paid ? `<span class="pill warn">미지급 ${won(v.amt - v.paid)}</span>` : '<span class="pill ok">완료</span>'}</b></div>`).join('') || '<p class="hint">없음</p>'}</div></div></div></div>`;
   };
   $('#m').value = cur; $('#m').onchange = draw; draw();
 };
