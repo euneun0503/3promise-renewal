@@ -39,4 +39,15 @@ assert.match(live.robots(),/Sitemap: https:\/\/example.com\/sitemap.xml/);
 assert.match(live.doc(template('index.html'),live.homeData()),/index,follow/);
 db.settings.seoDescription='CMS_UPDATE_SENTINEL';
 assert.match(makeRenderer(db).doc(template('index.html'),makeRenderer(db).homeData()),/CMS_UPDATE_SENTINEL/);
-console.log('GEO renderer tests passed');
+// Exercise the real GitHub Pages build, not just the HTML renderer.
+require('node:child_process').execFileSync(process.execPath,[path.join(__dirname,'../scripts/build-demo.js')],{stdio:'inherit',env:{...process.env,GEO_INDEXABLE:'false',GEO_BASE_URL:'https://example.github.io/project/'}});
+const dist=f=>fs.readFileSync(path.join(__dirname,'../dist',f),'utf8');
+assert.match(dist('index.html'),/<h1>[^<]+<\/h1>/);
+assert.match(dist('index.html'),/정찰제/);
+assert.match(dist('page-jangji.html'),/data-geo-page="jangji"/);
+assert.match(dist('board-guide.html'),/data-geo-board="guide"/);
+assert.match(dist('post-'+post.id+'.html'),/data-geo-post=/);
+assert.match(dist('admin/index.html'),/noindex,follow/);
+assert.doesNotMatch(dist('sitemap.xml'),/<loc>/);
+assert.match(dist('index.html'),/js\/demo-api\.js\?v=/);
+console.log('GEO renderer and demo build tests passed');
