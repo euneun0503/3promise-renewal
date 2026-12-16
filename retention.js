@@ -109,7 +109,7 @@ module.exports = function mountRetention({ app, auth, db, save, now }) {
   });
 
   app.post('/api/admin/retention/purge', auth, (req, res) => {
-    if (req.admin.role !== 'super') return res.status(403).json({ error: '파기는 최고관리자만 할 수 있습니다.' });
+    if (req.admin.role !== 'super') return res.status(403).json({ error: '파기는 마스터만 할 수 있습니다.' });
     const { keys = [] } = req.body || {};
     const all = groups().filter((g) => keys.includes(g.key));
     const done = [], skipped = [];

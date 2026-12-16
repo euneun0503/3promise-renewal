@@ -86,9 +86,9 @@ module.exports = function mountSns({ app, auth, db, save, uid, now, DATA_DIR, UP
     db.snsAccounts = db.snsAccounts.filter((x) => x.id !== req.params.id); save();
     res.json({ ok: true });
   });
-  // 비밀번호 보기 (최고관리자만, 열람 기록 남김)
+  // 비밀번호 보기 (마스터만, 열람 기록 남김)
   app.post('/api/admin/sns/accounts/:id/reveal', auth, (req, res) => {
-    if (req.admin.role !== 'super') return res.status(403).json({ error: '최고관리자만 열람할 수 있습니다.' });
+    if (req.admin.role !== 'super') return res.status(403).json({ error: '마스터만 열람할 수 있습니다.' });
     const a = db.snsAccounts.find((x) => x.id === req.params.id);
     if (!a) return res.status(404).json({ error: '없음' });
     a.revealLog = [{ at: now(), by: req.admin.username }, ...(a.revealLog || [])].slice(0, 30);

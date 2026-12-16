@@ -5,6 +5,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const won = (n) => Number(n || 0).toLocaleString('ko-KR');
 const ymd = (iso) => (iso ? String(iso).slice(0, 10).replace(/-/g, '.') : '');
 /* 데모(GitHub Pages) 하위경로 대응 */
+const fixHtml = (html) => String(html || '').replace(/(src|href)="(\/(?!\/)[^"]*)"/g, (m, a, u) => `${a}="${(window.BASE || '') + u}"`);
 const asset = (u) => (u && u.startsWith('/') && !u.startsWith('//') ? (window.BASE || '') + u : u || '');
 const tel = (n) => 'tel:' + String(n || '').replace(/[^0-9]/g, '');
 
@@ -81,7 +82,7 @@ async function bootSite() {
 }
 
 function renderTopbar(site) {
-  const b = site.banners.find((x) => x.position === 'top');
+  const b = site.banners.filter((x) => x.position === 'top').sort((x, y) => (x.order || 0) - (y.order || 0))[0];
   const el = $('#topbar');
   if (!b || !el) return;
   const key = 'tb_hide_' + b.id;
@@ -130,7 +131,7 @@ function renderFooter(site) {
     <div class="links"><a href="page.html?p=privacy">개인정보처리방침</a><a href="page.html?p=terms">이용약관</a>${sns.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('')}</div>
     <div class="info">
       <span>상호 ${esc(s.company)}</span><span>대표이사 ${esc(s.ceo)}</span><span>주소 ${esc(s.address)}</span><br>
-      <span>사업자등록번호 ${esc(s.bizNo)}</span><span>통신판매업신고 ${esc(s.mailOrderNo)}</span><span data-notel>팩스 ${esc(s.fax)}</span><span>이메일 ${esc(s.email)}</span>
+      <span>사업자등록번호 ${esc(s.bizNo)}</span><span>통신판매업신고 ${esc(s.mailOrderNo)}</span>${s.fax ? `<span data-notel>팩스 ${esc(s.fax)}</span>` : ""}<span>이메일 ${esc(s.email)}</span>
     </div>
     <p class="copy">${esc(s.copyright)}</p>
   </div>`;

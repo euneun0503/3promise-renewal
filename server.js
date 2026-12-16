@@ -73,10 +73,14 @@ const COLLECTIONS = {
 for (const k of Object.keys(COLLECTIONS)) if (!Array.isArray(db[k])) db[k] = [];
 if (db.settings && db.settings.retentionDays == null) db.settings.retentionDays = 90;
 if (!db.brochure) db.brochure = buildSeed(hashPassword).brochure;
+const ACCESS = require('./admin/access-rules.js');
+if (!Array.isArray(db.activity)) db.activity = [];
+// 권한 항목이 없던 기존 일반 관리자는 이전처럼 모든 메뉴를 쓰도록 맞춤 (마스터가 나중에 조정)
+db.admins.forEach((a) => { if (a.role !== 'super' && !Array.isArray(a.perms)) a.perms = [...ACCESS.ALL_PERMS]; });
 if (!Array.isArray(db.mainSections)) db.mainSections = buildSeed(hashPassword).mainSections;
 
 /* ---------------- 세션 ---------------- */
-const sessions = new Map(); // token -> {adminId, exp}
+const sessions = new Map(); // token -> {sid, adminId, exp, ip, ua, loginAt, lastSeen}
 function parseCookies(req) {
   const out = {};
   (req.headers.cookie || '').split(';').forEach((c) => {
@@ -85,14 +89,47 @@ function parseCookies(req) {
   });
   return out;
 }
+/* 활동 기록: 최근 5,000건 보관 */
+function logActivity(req, admin, info) {
+  if (!info) return;
+  db.activity.unshift({
+    id: crypto.randomBytes(6).toString('hex'), at: new Date().toISOString(),
+    adminId: admin ? admin.id : '', username: admin ? admin.username : String(info.username || ''), name: admin ? admin.name || admin.username : '',
+    ip: (req.ip || '').replace(/^::ffff:/, ''), action: info.action, menu: info.menu || '', target: String(info.target || '').slice(0, 120),
+  });
+  if (db.activity.length > 5000) db.activity.length = 5000;
+  save();
+}
+const readSeen = new Map(); // 같은 사람의 같은 조회는 10분에 한 번만 기록
 function auth(req, res, next) {
   const t = parseCookies(req).sid;
   const s = t && sessions.get(t);
   if (!s || s.exp < Date.now()) return res.status(401).json({ error: '로그인이 필요합니다.' });
   const admin = db.admins.find((a) => a.id === s.adminId && a.active !== false);
-  if (!admin) return res.status(401).json({ error: '계정을 찾을 수 없습니다.' });
+  if (!admin) { sessions.delete(t); return res.status(401).json({ error: '계정을 찾을 수 없습니다.' }); }
   s.exp = Date.now() + 8 * 3600e3;
-  req.admin = admin;
+  s.lastSeen = new Date().toISOString();
+  req.admin = admin; req.sess = s;
+  if (!ACCESS.allowed(admin, req.method, req.originalUrl)) {
+    const need = ACCESS.required(req.method, req.originalUrl);
+    logActivity(req, admin, { action: '권한 없음 시도', menu: Array.isArray(need) ? need.map((k) => ACCESS.MENU_LABEL[k] || k).join('/') : '마스터 전용', target: `${req.method} ${req.originalUrl.split('?')[0]}` });
+    return res.status(403).json({ error: '이 메뉴를 쓸 권한이 없습니다. 마스터에게 요청하세요.' });
+  }
+  // 요청이 끝나면 활동 기록
+  const before = (() => { const m = req.originalUrl.split('?')[0].match(/^\/api\/admin\/(\w+)\/([^/]+)/); return m && Array.isArray(db[m[1]]) ? db[m[1]].find((x) => x.id === m[2]) : null; })();
+  const beforeLabel = before ? ACCESS.itemLabel(before) : '';
+  res.on('finish', () => {
+    if (res.statusCode >= 400) return;
+    let info = ACCESS.describe(req.method, req.originalUrl, req.body, before);
+    if (!info) return;
+    if (!info.target && beforeLabel) info.target = beforeLabel;
+    if (req.method === 'GET') {
+      const k = admin.id + info.target; const last = readSeen.get(k) || 0;
+      if (Date.now() - last < 10 * 60e3) return;
+      readSeen.set(k, Date.now());
+    }
+    logActivity(req, admin, info);
+  });
   next();
 }
 const publicAdmin = ({ password, ...a }) => a;
@@ -190,6 +227,7 @@ app.put('/api/admin/brochure', auth, (req, res) => {
 app.get('/api/admin/main-sections', auth, (req, res) => res.json(db.mainSections || []));
 
 const rate = new Map();
+let notifier = null; // notify.js (아래에서 연결)
 app.post('/api/inquiries', (req, res) => {
   const ip = req.ip;
   const r = rate.get(ip) || [];
@@ -218,22 +256,28 @@ app.post('/api/inquiries', (req, res) => {
   db.inquiries.unshift(item);
   save();
   res.json({ ok: true, no: item.no });
+  if (notifier) notifier.onInquiry(item).catch((e) => console.error('[알림]', e.message));
 });
 
 /* ===== 관리자 인증 ===== */
 app.post('/api/admin/login', (req, res) => {
   const { username, password } = req.body || {};
   const a = db.admins.find((x) => x.username === username && x.active !== false);
-  if (!a || !verifyPassword(String(password || ''), a.password)) return res.status(401).json({ error: '아이디 또는 비밀번호가 올바르지 않습니다.' });
+  if (!a || !verifyPassword(String(password || ''), a.password)) {
+    logActivity(req, null, { action: '로그인 실패', menu: '로그인', target: '', username: String(username || '').slice(0, 40) });
+    return res.status(401).json({ error: '아이디 또는 비밀번호가 올바르지 않습니다.' });
+  }
   const token = crypto.randomBytes(24).toString('hex');
-  sessions.set(token, { adminId: a.id, exp: Date.now() + 8 * 3600e3 });
+  sessions.set(token, { sid: crypto.randomBytes(6).toString('hex'), adminId: a.id, exp: Date.now() + 8 * 3600e3, ip: (req.ip || '').replace(/^::ffff:/, ''), ua: String(req.headers['user-agent'] || '').slice(0, 200), loginAt: now(), lastSeen: now() });
   a.lastLogin = now();
-  save();
+  logActivity(req, a, { action: '로그인', menu: '로그인', target: '' });
   res.setHeader('Set-Cookie', `sid=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=28800`);
   res.json({ ok: true, admin: publicAdmin(a) });
 });
 app.post('/api/admin/logout', (req, res) => {
-  sessions.delete(parseCookies(req).sid);
+  const tk = parseCookies(req).sid; const ss = tk && sessions.get(tk);
+  if (ss) { const a = db.admins.find((x) => x.id === ss.adminId); logActivity(req, a, { action: '로그아웃', menu: '로그인', target: '' }); }
+  sessions.delete(tk);
   res.setHeader('Set-Cookie', 'sid=; HttpOnly; Path=/; Max-Age=0');
   res.json({ ok: true });
 });
@@ -360,12 +404,46 @@ app.post('/api/admin/inquiries/:id/convert', auth, (req, res) => {
 require('./sns')({ app, auth, db, save, uid, now, DATA_DIR, UPLOAD_DIR });
 require('./retention')({ app, auth, db, save, now });
 require('./kakao')({ app, db });
+notifier = require('./notify')({ app, auth, db, save, DATA_DIR });
+
+/* ===== 마스터: 활동 기록 · 접속 현황 ===== */
+app.get('/api/admin/activity', auth, (req, res) => {
+  const { admin = '', action = '', from = '', to = '', q = '' } = req.query;
+  const kst = (iso) => new Date(new Date(iso).getTime() + 9 * 3600e3).toISOString().slice(0, 10);
+  const list = db.activity.filter((x) => (!admin || x.adminId === admin || x.username === admin) && (!action || x.action.includes(action)) && (!from || kst(x.at) >= from) && (!to || kst(x.at) <= to) && (!q || `${x.name} ${x.username} ${x.menu} ${x.target} ${x.ip}`.includes(q)));
+  res.json({ total: list.length, items: list.slice(0, 3000) });
+});
+app.post('/api/admin/track', auth, (req, res) => {
+  const b = req.body || {};
+  logActivity(req, req.admin, { action: String(b.action || '').slice(0, 30) || '기타', menu: String(b.menu || '').slice(0, 30), target: String(b.target || '').slice(0, 120) });
+  res.json({ ok: true });
+});
+app.get('/api/admin/online', auth, (req, res) => {
+  const list = [];
+  for (const [, s] of sessions) {
+    if (s.exp < Date.now()) continue;
+    const a = db.admins.find((x) => x.id === s.adminId); if (!a) continue;
+    list.push({ sid: s.sid, adminId: a.id, username: a.username, name: a.name, role: a.role, ip: s.ip, ua: s.ua, loginAt: s.loginAt, lastSeen: s.lastSeen, me: s === req.sess });
+  }
+  res.json(list.sort((x, y) => (y.lastSeen || '').localeCompare(x.lastSeen || '')));
+});
+app.delete('/api/admin/sessions/:sid', auth, (req, res) => {
+  if (!ACCESS.isMaster(req.admin)) return res.status(403).json({ error: '마스터만 할 수 있습니다.' });
+  for (const [tk, s] of sessions) if (s.sid === req.params.sid) {
+    if (s === req.sess) return res.status(400).json({ error: '내 접속은 로그아웃으로 끊어 주세요.' });
+    const a = db.admins.find((x) => x.id === s.adminId);
+    sessions.delete(tk);
+    logActivity(req, req.admin, { action: '접속 끊기', menu: '접속 현황', target: a ? `${a.name || ''} (${a.username})` : '' });
+    return res.json({ ok: true });
+  }
+  res.status(404).json({ error: '이미 끊긴 접속입니다.' });
+});
 
 /* ===== 범용 CRUD ===== */
 function guard(req, res, next) {
   const c = COLLECTIONS[req.params.col];
   if (!c) return res.status(404).json({ error: '없는 메뉴' });
-  if (c.super && req.admin.role !== 'super') return res.status(403).json({ error: '최고관리자만 가능합니다.' });
+  if (c.super && req.admin.role !== 'super') return res.status(403).json({ error: '마스터만 가능합니다.' });
   next();
 }
 const out = (col, x) => (col === 'admins' ? publicAdmin(x) : x);
@@ -379,6 +457,8 @@ app.post('/api/admin/:col', auth, guard, (req, res) => {
     if (!body.username || !body.password) return res.status(400).json({ error: '아이디/비밀번호 필수' });
     if (db.admins.some((a) => a.username === body.username)) return res.status(400).json({ error: '이미 있는 아이디' });
     item.password = hashPassword(String(body.password));
+    item.role = item.role === 'super' ? 'super' : 'staff';
+    item.perms = (Array.isArray(body.perms) ? body.perms : []).filter((k) => ACCESS.ALL_PERMS.includes(k));
   }
   if (col === 'customers' && !item.no) item.no = 'C' + String(db.customers.length + 1).padStart(5, '0');
   if (col === 'funerals' && !item.no) item.no = 'F' + today().replace(/-/g, '') + '-' + String(db.funerals.length + 1).padStart(3, '0');
@@ -397,6 +477,13 @@ app.put('/api/admin/:col/:id', auth, guard, (req, res) => {
   if (col === 'admins') {
     if (body.password) body.password = hashPassword(String(body.password));
     else delete body.password;
+    const target = db.admins[i];
+    const masters = db.admins.filter((a) => a.role === 'super' && a.active !== false);
+    const losesMaster = target.role === 'super' && ((body.role && body.role !== 'super') || body.active === false);
+    if (losesMaster && masters.length <= 1) return res.status(400).json({ error: '마스터는 최소 한 명 있어야 합니다. 다른 계정을 먼저 마스터로 지정하세요.' });
+    if (target.id === req.admin.id && (body.active === false || (body.role && body.role !== 'super'))) return res.status(400).json({ error: '내 계정의 마스터 권한이나 사용 여부는 직접 바꿀 수 없습니다.' });
+    if ('perms' in body) body.perms = (Array.isArray(body.perms) ? body.perms : []).filter((k) => ACCESS.ALL_PERMS.includes(k));
+    if ('username' in body && db.admins.some((a, j) => j !== i && a.username === body.username)) return res.status(400).json({ error: '이미 있는 아이디' });
   }
   db[col][i] = { ...db[col][i], ...body, updatedAt: now() };
   save();
@@ -405,6 +492,7 @@ app.put('/api/admin/:col/:id', auth, guard, (req, res) => {
 app.delete('/api/admin/:col/:id', auth, guard, (req, res) => {
   const col = req.params.col;
   if (col === 'admins' && req.params.id === req.admin.id) return res.status(400).json({ error: '본인 계정은 삭제할 수 없습니다.' });
+  if (col === 'admins') { const t = db.admins.find((a) => a.id === req.params.id); if (t && t.role === 'super' && db.admins.filter((a) => a.role === 'super' && a.active !== false).length <= 1) return res.status(400).json({ error: '마스터는 최소 한 명 있어야 합니다.' }); }
   db[col] = db[col].filter((x) => x.id !== req.params.id);
   save();
   res.json({ ok: true });

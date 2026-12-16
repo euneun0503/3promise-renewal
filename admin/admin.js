@@ -65,6 +65,7 @@ function xlSheet(wb, name, cols, rows) {
   if (rows.length) ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: cols.length } };
   return ws;
 }
+const track = (action, menu, target) => api('/api/admin/track', { method: 'POST', body: { action, menu, target } }).catch(() => {});
 async function xlSave(fileTitle, build, count) {
   try {
     toast('엑셀 파일을 만드는 중…');
@@ -76,6 +77,7 @@ async function xlSave(fileTitle, build, count) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${fileTitle}.xlsx`;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     toast(`${count}건을 엑셀로 내려받았습니다`);
+    track('엑셀 다운로드', TITLES[(location.hash.replace(/^#\//, '').split('?')[0]) || 'dashboard'] || '', `${fileTitle}.xlsx (${count}건)`);
   } catch (e) { toast(e.message || '엑셀 다운로드 실패', 1); }
 }
 const XL_LINE_C = [['_no', '접수번호'], ['_deceased', '고인'], ['_date', '시작일'], ['category', '구분'], ['name', '항목'], ['detail', '내용'], ['qty', '수량', 'num'], ['price', '단가', 'won'], ['_amt', '금액', 'won']].map(([key, label, kind]) => ({ key, label, kind }));
@@ -143,6 +145,7 @@ async function uploadFile(file) {
 }
 
 const IC = {
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   dash: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
   set: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>',
   menu: '<path d="M4 6h16M4 12h10M4 18h16"/>', layout: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/>',
@@ -212,6 +215,17 @@ function buildForm(fields, data = {}, ctx = {}) {
       case 'switch':
         inner = h(`<div class="row"><label class="sw"><input type="checkbox"><span></span></label><span class="hint" style="margin:0">${esc(f.text || '')}</span></div>`);
         $('input', inner).checked = data[f.key] ?? f.default ?? false; getters[f.key] = () => $('input', inner).checked; break;
+      case 'perms': {
+        const cur = new Set(Array.isArray(data[f.key]) ? data[f.key] : []);
+        inner = h(`<div class="perm-box">${ACCESS.MENU_GROUPS.map(([g, items]) => `<div class="perm-g"><label class="perm-h"><input type="checkbox" data-g> ${esc(g)}</label>${items.map(([k, t]) => `<label><input type="checkbox" value="${k}" ${cur.has(k) ? 'checked' : ''}> ${esc(t)}</label>`).join('')}</div>`).join('')}
+          <div class="perm-acts"><button type="button" class="btn btn-xs" data-all>모두 선택</button><button type="button" class="btn btn-xs" data-none>모두 해제</button></div></div>`);
+        const sync = () => $$('.perm-g', inner).forEach((g) => { const cs = $$('input[value]', g); $('[data-g]', g).checked = cs.every((c) => c.checked); $('[data-g]', g).indeterminate = !cs.every((c) => c.checked) && cs.some((c) => c.checked); });
+        inner.addEventListener('change', (e) => { if (e.target.matches('[data-g]')) $$('input[value]', e.target.closest('.perm-g')).forEach((c) => (c.checked = e.target.checked)); sync(); });
+        $('[data-all]', inner).onclick = () => { $$('input[value]', inner).forEach((c) => (c.checked = true)); sync(); };
+        $('[data-none]', inner).onclick = () => { $$('input[value]', inner).forEach((c) => (c.checked = false)); sync(); };
+        sync();
+        getters[f.key] = () => $$('input[value]:checked', inner).map((c) => c.value); break;
+      }
       case 'date': inner = h('<input class="inp" type="date">'); inner.value = v; getters[f.key] = () => inner.value; break;
       case 'datetime': inner = h('<input class="inp" type="datetime-local">'); inner.value = v ? String(v).slice(0, 16) : ''; getters[f.key] = () => inner.value; break;
       case 'color':
@@ -446,41 +460,43 @@ function openForm(cfg, item, after) {
 
 /* ---------------- 리소스 정의 ---------------- */
 let CACHE = {};
-const loadRefs = async () => { [CACHE.boards, CACHE.products, CACHE.staff, CACHE.customers, CACHE.extras, CACHE.pages] = await Promise.all(['boards', 'products', 'staff', 'customers', 'extras', 'pages'].map((c) => api('/api/admin/' + c))); };
+const safeList = (c) => (ACCESS.allowed(ME, 'GET', '/api/admin/' + c) ? api('/api/admin/' + c).catch(() => []) : Promise.resolve([]));
+const loadRefs = async () => { [CACHE.boards, CACHE.products, CACHE.staff, CACHE.customers, CACHE.extras, CACHE.pages] = await Promise.all(['boards', 'products', 'staff', 'customers', 'extras', 'pages'].map(safeList)); };
 const dateIn = (r) => (!r.startDate && !r.endDate ? '상시' : `${r.startDate || '∞'} ~ ${r.endDate || '∞'}`);
 
 const R = {
   banners: {
     col: 'banners', title: '배너', copy: true, wide: true, search: ['title', 'subtitle'],
-    desc: '메인 슬라이드, 상단 띠배너, 중간 띠배너를 관리합니다. 노출 스위치와 기간으로 표시를 제어하세요.',
-    filters: [{ key: 'position', label: '위치', options: [['main', '메인 슬라이드'], ['top', '상단 띠배너'], ['middle', '중간 띠배너']] }],
+    desc: '메인 슬라이드, <b>상단 공지배너</b>(홈페이지 맨 위 한 줄 공지), 중간 띠배너를 관리합니다. 노출 스위치와 기간으로 표시를 제어하세요. 상단 공지배너는 노출 중인 것 중 <b>순서가 가장 앞선 1개</b>만 보입니다.',
+    filters: [{ key: 'position', label: '위치', options: [['main', '메인 슬라이드'], ['top', '상단 공지배너'], ['middle', '중간 띠배너']] }],
     sort: (a, b) => a.position.localeCompare(b.position) || (a.order || 0) - (b.order || 0),
     columns: [
       { label: '이미지', render: (r) => (r.image ? `<img class="th" src="${esc(asset(r.image))}">` : `<span class="ch-dot" style="width:64px;height:40px;border-radius:4px;background:${esc(r.bgColor || '#ccc')}"></span>`) },
-      { label: '위치', render: (r) => pill({ main: '메인 슬라이드', top: '상단 띠배너', middle: '중간 띠배너' }[r.position], { main: 'acc' }) },
+      { label: '위치', render: (r) => pill({ main: '메인 슬라이드', top: '상단 공지배너', middle: '중간 띠배너' }[r.position], { main: 'acc' }) },
       { label: '제목', render: (r) => `<div class="strong">${esc(r.title).replace(/\n/g, ' ')}</div><div class="sub">${esc(r.subtitle || '')}</div>` },
       { label: '기간', render: dateIn }, { label: '순서', key: 'order', num: true }, { label: '노출', key: 'active', toggle: true },
     ],
     defaults: { position: 'main', active: true, order: 1, theme: 'dark', textAlign: 'left', bgColor: '#f7f7f7', textColor: '#1b2425' },
+    tools: [{ label: '＋ 상단 공지배너 추가', cls: '', fn: (reload) => openForm({ ...R.banners, defaults: { position: 'top', active: true, order: 1, bgColor: '#f7f7f7', textColor: '#1b2425', title: '', buttonText: '' } }, null, reload) }],
     fields: (d) => [
-      { key: 'position', label: '배너 위치', type: 'select', options: [['main', '메인 슬라이드 (상단 큰 배너)'], ['top', '상단 띠배너 (최상단 한 줄)'], ['middle', '중간 띠배너 (상품 아래)']], required: true },
+      { key: 'position', label: '배너 위치', type: 'select', options: [['main', '메인 슬라이드 (상단 큰 배너)'], ['top', '상단 공지배너 (맨 위 한 줄 공지)'], ['middle', '중간 띠배너 (상품 아래)']], required: true },
       { key: 'order', label: '노출 순서', type: 'number', hint: '작은 숫자가 먼저 나옵니다' },
       { key: 'title', label: '제목', type: 'textarea', rows: 2, required: true, hint: '줄바꿈이 그대로 반영됩니다' },
       { key: 'subtitle', label: '부제목', type: 'textarea', rows: 2 },
       { key: 'eyebrow', label: '제목 위 작은 문구 (메인 슬라이드)', type: 'text', placeholder: '비워두면 "후불제상조 3일의약속"' },
-      { key: 'image', label: 'PC 이미지', type: 'image', size: d.position === 'middle' ? '1920×300' : d.position === 'top' ? '' : '1920×900', note: d.position === 'middle' ? '중간 띠배너 배경' : d.position === 'top' ? '상단 띠배너는 이미지 없이 배경색만 사용합니다' : '메인 슬라이드 · 글씨가 왼쪽에 올라가니 주요 피사체는 오른쪽에' },
+      { key: 'image', label: 'PC 이미지', type: 'image', size: d.position === 'middle' ? '1920×300' : d.position === 'top' ? '' : '1920×900', note: d.position === 'middle' ? '중간 띠배너 배경' : d.position === 'top' ? '상단 공지배너는 이미지 없이 배경색만 사용합니다' : '메인 슬라이드 · 글씨가 왼쪽에 올라가니 주요 피사체는 오른쪽에' },
       { key: 'mobileImage', label: '모바일 이미지 (선택)', type: 'image', size: '750×1100', note: '세로형 · 비우면 PC 이미지를 잘라서 사용' },
       { key: 'theme', label: '글자 색 테마', type: 'select', options: [['dark', '어두운 배경 + 흰 글씨'], ['light', '밝은 배경 + 검은 글씨']] },
       { key: 'textAlign', label: '글 정렬', type: 'select', options: [['left', '왼쪽'], ['center', '가운데']] },
-      { key: 'buttonText', label: '버튼 1 문구', type: 'text' }, { key: 'buttonLink', label: '버튼 1 링크', type: 'text', placeholder: '#products, board.html?b=notice, https://...' },
+      { key: 'buttonText', label: '버튼 1 문구', type: 'text' }, { key: 'buttonLink', label: '버튼 1 링크', type: 'text', placeholder: '#products, board.html?b=notice, https://...', hint: '#checklist 를 넣으면 체크리스트 다운로드 창이 열립니다' },
       { key: 'button2Text', label: '버튼 2 문구', type: 'text' }, { key: 'button2Link', label: '버튼 2 링크', type: 'text' },
-      { key: 'bgColor', label: '띠배너 배경색', type: 'color' }, { key: 'textColor', label: '띠배너 글자색', type: 'color' },
+      { key: 'bgColor', label: '배경색 (상단 공지배너·중간 띠배너)', type: 'color' }, { key: 'textColor', label: '글자색 (상단 공지배너·중간 띠배너)', type: 'color' },
       { key: 'startDate', label: '노출 시작일', type: 'date', hint: '비우면 즉시' }, { key: 'endDate', label: '노출 종료일', type: 'date', hint: '비우면 계속' },
       { key: 'active', label: '노출', type: 'switch', text: '홈페이지에 표시' },
     ],
     onFormReady: (form) => {
       // 위치를 바꾸면 권장 크기 안내만 바꿈
-      const SZ = { main: ['1920×900', '메인 슬라이드 · 글씨가 왼쪽에 올라가니 주요 피사체는 오른쪽에'], middle: ['1920×300', '중간 띠배너 배경'], top: ['', '상단 띠배너는 이미지 없이 배경색만 사용합니다'] };
+      const SZ = { main: ['1920×900', '메인 슬라이드 · 글씨가 왼쪽에 올라가니 주요 피사체는 오른쪽에'], middle: ['1920×300', '중간 띠배너 배경'], top: ['', '상단 공지배너는 이미지 없이 배경색만 사용합니다'] };
       $('[data-key=position] select', form.el).addEventListener('change', (e) => {
         const [sz, note] = SZ[e.target.value] || SZ.main;
         const box = $('[data-key=image] .ctl', form.el);
@@ -672,10 +688,10 @@ const R = {
   },
   admins: {
     col: 'admins', title: '관리자 계정', search: ['username', 'name'],
-    desc: '관리자 계정을 추가합니다. 최고관리자만 계정·SNS 비밀번호 열람이 가능합니다.',
-    columns: [{ label: '아이디', render: (r) => `<span class="strong">${esc(r.username)}</span>` }, { label: '이름', key: 'name' }, { label: '권한', render: (r) => pill(r.role === 'super' ? '최고관리자' : '일반관리자', { 최고관리자: 'acc' }) }, { label: '최근 로그인', render: (r) => dt(r.lastLogin) }, { label: '사용', key: 'active', toggle: true }],
-    defaults: { role: 'staff', active: true },
-    fields: (d) => [{ key: 'username', label: '아이디', type: 'text', required: !d.id }, { key: 'name', label: '이름', type: 'text' }, { key: 'password', label: d.id ? '새 비밀번호 (변경 시에만)' : '비밀번호', type: 'text', inputType: 'password', required: !d.id }, { key: 'role', label: '권한', type: 'select', options: [['staff', '일반관리자'], ['super', '최고관리자']] }, { key: 'active', label: '사용', type: 'switch' }],
+    desc: '관리자 계정을 만들고 <b>계정마다 쓸 수 있는 메뉴</b>를 정합니다. 마스터는 모든 메뉴와 관리자·권한, 활동 기록을 볼 수 있고, 일반 관리자는 체크한 메뉴만 보이며 서버에서도 막힙니다.',
+    columns: [{ label: '아이디', render: (r) => `<span class="strong">${esc(r.username)}</span>` }, { label: '이름', key: 'name' }, { label: '권한', render: (r) => pill(r.role === 'super' ? '마스터' : '일반 관리자', { 마스터: 'acc' }) }, { label: '쓸 수 있는 메뉴', render: (r) => r.role === 'super' ? '<span class="hint" style="margin:0">전체</span>' : `<span title="${esc((r.perms || []).map((k) => ACCESS.MENU_LABEL[k]).join(', '))}">${(r.perms || []).length}개</span>` }, { label: '최근 로그인', render: (r) => dt(r.lastLogin) }, { label: '사용', key: 'active', toggle: true }],
+    defaults: { role: 'staff', active: true, perms: ['inquiries', 'customers', 'funerals'] },
+    fields: (d) => [{ key: 'username', label: '아이디', type: 'text', required: !d.id }, { key: 'name', label: '이름', type: 'text' }, { key: 'password', label: d.id ? '새 비밀번호 (변경 시에만)' : '비밀번호', type: 'text', inputType: 'password', required: !d.id }, { key: 'role', label: '권한', type: 'select', options: [['staff', '일반 관리자 (아래 체크한 메뉴만)'], ['super', '마스터 (모든 메뉴·권한 관리)']] }, { key: 'active', label: '사용', type: 'switch' }, { key: 'perms', label: '쓸 수 있는 메뉴 (일반 관리자)', type: 'perms', full: true, hint: '마스터로 지정하면 이 설정과 상관없이 모든 메뉴를 씁니다. 대시보드·비밀번호 변경은 누구나 씁니다.' }],
   },
 };
 
@@ -683,12 +699,12 @@ const R = {
 const NAV = [
   ['', [['dashboard', '대시보드', 'dash']]],
   ['고객관리', [['inquiries', '상담신청', 'inq'], ['customers', '고객 DB', 'users'], ['funerals', '장례 진행', 'flower'], ['settlement', '정산·매출', 'won'], ['staff', '의전팀장', 'staff'], ['retention', '보관기간·파기', 'lock']]],
-  ['사이트 관리', [['settings', '기본정보·SEO', 'set'], ['menus', '메뉴 관리', 'menu'], ['sections', '메인 섹션 노출', 'layout'], ['content', '화면 콘텐츠', 'text'], ['pages', '페이지 관리', 'page'], ['brochure', '소개서(PPT) 관리', 'doc']]],
+  ['사이트 관리', [['settings', '기본정보·SEO', 'set'], ['menus', '메뉴 관리', 'menu'], ['sections', '메인 섹션 노출', 'layout'], ['content', '화면 콘텐츠', 'text'], ['pages', '페이지 관리', 'page'], ['brochure', '소개서(PPT) 관리', 'doc'], ['notify', '상담 알림(메일·문자)', 'bell']]],
   ['배너·팝업', [['banners', '배너 관리', 'banner'], ['popups', '팝업 관리', 'pop']]],
   ['상품', [['products', '상품 관리', 'box'], ['extras', '추가품목 정찰가', 'tag']]],
   ['게시판', [['boards', '게시판 관리', 'board'], ['posts', '게시글 관리', 'doc'], ['reviews', '이용후기', 'star'], ['faqs', '자주 묻는 질문', 'faq']]],
   ['SNS', [['sns-studio', 'SNS 배포', 'share'], ['sns-history', '배포 이력', 'hist'], ['sns-accounts', 'SNS 계정', 'key']]],
-  ['설정', [['admins', '관리자 계정', 'lock'], ['password', '비밀번호 변경', 'key']]],
+  ['설정', [['admins', '관리자·권한', 'lock'], ['activity', '활동 기록·접속', 'hist'], ['password', '비밀번호 변경', 'key']]],
 ];
 const TITLES = Object.fromEntries(NAV.flatMap(([, items]) => items.map(([k, t]) => [k, t])));
 const SCREENS = {};
@@ -698,7 +714,7 @@ function showLogin() {
   document.body.innerHTML = `<div class="login"><form><h1>3일의약속</h1><p>관리자 로그인</p>
     <div class="fld"><input class="inp" name="u" placeholder="아이디" autocomplete="username" style="height:46px"></div>
     <div class="fld"><input class="inp" name="p" type="password" placeholder="비밀번호" autocomplete="current-password" style="height:46px"></div>
-    <button class="btn btn-p">로그인</button>${window.BASE !== undefined ? '<p class="hint" style="margin-top:14px">데모: admin / admin1234</p>' : ''}</form></div>`;
+    <button class="btn btn-p">로그인</button>${window.BASE !== undefined ? '<p class="hint" style="margin-top:14px">데모 마스터: admin / admin1234<br>데모 일반 관리자: manager / manager1234</p>' : ''}</form></div>`;
   $('form').onsubmit = async (e) => {
     e.preventDefault();
     try { await api('/api/admin/login', { method: 'POST', body: { username: e.target.u.value, password: e.target.p.value } }); boot(); }
@@ -709,9 +725,9 @@ function showLogin() {
 async function boot() {
   try { const ss = await api('/api/admin/session'); if (!ss.loggedIn) { showLogin(); return; } ME = ss.admin; } catch { showLogin(); return; }
   document.body.innerHTML = `<div class="app"><aside class="side"><div class="brand"><b>3일의약속</b><small>ADMIN</small></div>
-    ${NAV.map(([g, items]) => `<div class="grp">${g ? `<span>${g}</span>` : ''}${items.map(([k, t, i]) => `<a href="#/${k}" data-k="${k}">${icon(i)} ${t}${k === 'inquiries' ? '<b class="cnt" hidden></b>' : ''}</a>`).join('')}</div>`).join('')}
+    ${NAV.map(([g, all]) => [g, all.filter(([k]) => ACCESS.can(ME, k))]).filter(([, items]) => items.length).map(([g, items]) => `<div class="grp">${g ? `<span>${g}</span>` : ''}${items.map(([k, t, i]) => `<a href="#/${k}" data-k="${k}">${icon(i)} ${t}${k === 'inquiries' ? '<b class="cnt" hidden></b>' : ''}</a>`).join('')}</div>`).join('')}
     <div class="grp"><a href="${(window.BASE || '') + '/index.html'}" target="_blank">${icon('ext')} 홈페이지 보기</a><a href="#" id="logout">${icon('out')} 로그아웃</a></div></aside>
-    <div class="main"><div class="topbar"><button class="mbtn">${icon('bars')}</button><h2 id="ttl"></h2><span class="sp"></span><span class="who">${esc(ME.name || ME.username)} (${ME.role === 'super' ? '최고관리자' : '관리자'})</span></div><div class="content" id="content"></div></div></div>`;
+    <div class="main"><div class="topbar"><button class="mbtn">${icon('bars')}</button><h2 id="ttl"></h2><span class="sp"></span><span class="who">${esc(ME.name || ME.username)} (${ME.role === 'super' ? '마스터' : '관리자'})</span></div><div class="content" id="content"></div></div></div>`;
   $('#logout').onclick = async (e) => { e.preventDefault(); await api('/api/admin/logout', { method: 'POST' }); showLogin(); };
   $('.mbtn').onclick = () => $('.side').classList.toggle('on');
   if (ME.mustChange) setTimeout(() => toast('초기 비밀번호를 사용 중입니다. [설정 > 비밀번호 변경]에서 바꿔주세요.', 1), 600);
@@ -727,11 +743,12 @@ async function route() {
   $('.side').classList.remove('on');
   $('#ttl').textContent = TITLES[key] || '';
   const root = $('#content');
+  if (TITLES[key] && !ACCESS.can(ME, key)) { root.innerHTML = '<div class="empty">이 메뉴를 쓸 권한이 없습니다.<br>마스터에게 권한을 요청하세요.</div>'; return; }
   root.innerHTML = '<div class="empty">불러오는 중…</div>';
   try {
     await loadRefs();
-    [CACHE.posts, CACHE.menus, CACHE.inquiries, CACHE.funerals] = await Promise.all(['posts', 'menus', 'inquiries', 'funerals'].map((c) => api('/api/admin/' + c)));
-    const n = CACHE.inquiries.filter((i) => i.status === '신규').length; const c = $('.side .cnt'); c.hidden = !n; c.textContent = n;
+    [CACHE.posts, CACHE.menus, CACHE.inquiries, CACHE.funerals] = await Promise.all(['posts', 'menus', 'inquiries', 'funerals'].map(safeList));
+    const n = CACHE.inquiries.filter((i) => i.status === '신규').length; const c = $('.side .cnt'); if (c) { c.hidden = !n; c.textContent = n; }
     if (SCREENS[key]) await SCREENS[key](root);
     else if (R[key]) {
       const cfg = { ...R[key] };
@@ -1089,6 +1106,7 @@ async function printStatement(f, kind = 'customer') {
   const isTeam = kind === 'team';
   const items = isTeam ? f.teamItems || [] : f.customerItems || [];
   const sub = items.reduce((a, r) => a + lineAmt(r), 0);
+  track(isTeam ? '의전팀 정산서 출력' : '고객 정산서 출력', '장례 진행', funeralFileBase(f));
   const w = open('', '_blank');
   const css = `body{font-family:'Pretendard','Noto Sans KR','Noto Sans CJK KR',sans-serif;color:#1b2425;max-width:780px;margin:30px auto;padding:0 24px;font-size:13px}
     h1{font-family:'Noto Serif KR','Noto Serif CJK KR',serif;text-align:center;font-size:25px;letter-spacing:.25em;margin:0 0 6px}
@@ -1227,5 +1245,93 @@ SCREENS.password = async (root) => {
   root.innerHTML = `<div class="card" style="max-width:460px"><div class="card-b"><div class="fld" style="margin-bottom:12px"><label>현재 비밀번호</label><input class="inp" type="password" id="c"></div><div class="fld" style="margin-bottom:12px"><label>새 비밀번호 (8자 이상)</label><input class="inp" type="password" id="n"></div><div class="fld" style="margin-bottom:16px"><label>새 비밀번호 확인</label><input class="inp" type="password" id="n2"></div><button class="btn btn-p" id="s">변경</button></div></div>`;
   $('#s').onclick = async () => { if ($('#n').value !== $('#n2').value) return toast('새 비밀번호가 서로 다릅니다', 1); try { await api('/api/admin/password', { method: 'POST', body: { current: $('#c').value, next: $('#n').value } }); toast('변경했습니다'); root.querySelectorAll('input').forEach((i) => (i.value = '')); } catch (e) { toast(e.message, 1); } };
 };
-SCREENS.admins = async (root) => { if (ME.role !== 'super') { root.innerHTML = '<div class="empty">최고관리자만 접근할 수 있습니다.</div>'; return; } await listScreen(root, R.admins); };
+SCREENS.admins = async (root) => { if (ME.role !== 'super') { root.innerHTML = '<div class="empty">마스터만 접근할 수 있습니다.</div>'; return; } await listScreen(root, R.admins); };
 
+
+/* 활동 기록 · 접속 현황 (마스터 전용) */
+const uaShort = (ua = '') => `${/iPhone|iPad/.test(ua) ? 'iPhone/iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : '기타'} · ${/SamsungBrowser/.test(ua) ? '삼성인터넷' : /KAKAOTALK/.test(ua) ? '카카오톡' : /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : /Firefox\//.test(ua) ? 'Firefox' : '브라우저'}`;
+const ACT_TYPES = ['로그인', '로그인 실패', '로그아웃', '조회', '등록', '수정', '삭제', '노출', '엑셀 다운로드', '정산서 출력', '파일 올리기', '고객정보', 'SNS', '권한 없음 시도', '접속 끊기'];
+const actPill = (a) => pill(a, { '로그인 실패': 'bad', '권한 없음 시도': 'bad', 삭제: 'bad', 고객정보: 'warn', '고객정보 파기': 'bad', '고객정보 내보내기(암호화)': 'warn', 'SNS 비밀번호 열람': 'warn', '엑셀 다운로드': 'info', 로그인: 'ok', '접속 끊기': 'warn' });
+SCREENS.activity = async (root) => {
+  if (ME.role !== 'super') { root.innerHTML = '<div class="empty">마스터만 볼 수 있습니다.</div>'; return; }
+  const admins = await api('/api/admin/admins');
+  const d0 = new Date(Date.now() - 6 * 86400e3 + 9 * 3600e3).toISOString().slice(0, 10), d1 = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  root.innerHTML = `<p class="desc">관리자들이 언제 무엇을 했는지 기록합니다. 로그인·로그아웃, 등록·수정·삭제, 고객정보 조회, 엑셀 다운로드, 정산서 출력, 권한 밖 메뉴에 들어가려던 시도까지 남습니다. (최근 5,000건 보관)</p>
+    <div class="card" style="margin-bottom:16px"><div class="card-h"><h3>지금 접속 중</h3><span class="sp"></span><button class="btn btn-sm" id="olR">새로고침</button></div><div class="tw"><table class="t"><thead><tr><th>관리자</th><th>권한</th><th>로그인</th><th>마지막 활동</th><th>IP</th><th>기기</th><th></th></tr></thead><tbody id="ol"></tbody></table></div></div>
+    <div class="toolbar"><select class="sel" id="fa"><option value="">관리자 전체</option>${admins.map((a) => `<option value="${a.id}">${esc(a.name || a.username)} (${esc(a.username)})</option>`).join('')}</select>
+      <select class="sel" id="ft"><option value="">구분 전체</option>${ACT_TYPES.map((t) => `<option>${t}</option>`).join('')}</select>
+      <input class="inp" type="date" id="f0" value="${d0}" style="width:150px"> ~ <input class="inp" type="date" id="f1" value="${d1}" style="width:150px">
+      <input class="inp search" id="fq" placeholder="검색 (대상, 메뉴, IP)"><span class="sp"></span><button class="btn" id="xl">엑셀 다운로드</button></div>
+    <div class="card"><div class="tw"><table class="t"><thead><tr><th>일시</th><th>관리자</th><th>구분</th><th>메뉴</th><th>대상</th><th>IP</th></tr></thead><tbody id="al"></tbody></table></div>
+      <div class="toolbar" style="padding:12px 16px;margin:0"><span class="hint cnt" style="margin:0"></span><span class="sp"></span><span class="pg"></span></div></div>`;
+  const drawOnline = async () => {
+    const ol = await api('/api/admin/online');
+    $('#ol').innerHTML = ol.map((o) => `<tr><td class="strong">${esc(o.name || o.username)} <span class="hint" style="margin:0">${esc(o.username)}</span>${o.me ? ' ' + pill('나', { 나: 'info' }) : ''}</td><td>${pill(o.role === 'super' ? '마스터' : '일반 관리자', { 마스터: 'acc' })}</td><td>${dt(o.loginAt)}</td><td>${dt(o.lastSeen)}</td><td>${esc(o.ip || '')}</td><td>${esc(uaShort(o.ua))}</td><td class="acts">${o.me ? '' : `<button class="btn btn-xs btn-d" data-kick="${o.sid}">접속 끊기</button>`}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">접속 중인 관리자가 없습니다.</td></tr>';
+  };
+  $('#ol').onclick = async (e) => { const b = e.target.closest('[data-kick]'); if (!b) return; if (!(await confirmBox('이 관리자의 접속을 끊을까요?\n다시 로그인해야 쓸 수 있습니다.'))) return; try { await api('/api/admin/sessions/' + b.dataset.kick, { method: 'DELETE' }); toast('접속을 끊었습니다'); drawOnline(); load(); } catch (er) { toast(er.message, 1); } };
+  $('#olR').onclick = () => { drawOnline(); load(); };
+  let items = [], page = 1; const per = 50;
+  const draw = () => {
+    const pages = Math.max(1, Math.ceil(items.length / per)); page = Math.min(page, pages);
+    $('#al').innerHTML = items.slice((page - 1) * per, page * per).map((x) => `<tr><td style="white-space:nowrap">${dt(x.at)}</td><td class="strong">${esc(x.name || '-')} <span class="hint" style="margin:0">${esc(x.username)}</span></td><td>${actPill(x.action)}</td><td>${esc(x.menu)}</td><td>${esc(x.target)}</td><td>${esc(x.ip)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">기록이 없습니다.</td></tr>';
+    $('.cnt', root).textContent = `총 ${items.length}건`;
+    $('.pg', root).innerHTML = pages > 1 ? Array.from({ length: Math.min(pages, 30) }, (_, i) => `<button class="btn btn-xs ${i + 1 === page ? 'btn-p' : ''}" data-pg="${i + 1}">${i + 1}</button>`).join(' ') : '';
+  };
+  const load = async () => {
+    const q = new URLSearchParams({ admin: $('#fa').value, action: $('#ft').value, from: $('#f0').value, to: $('#f1').value, q: $('#fq').value.trim() });
+    const r = await api('/api/admin/activity?' + q); items = r.items; page = 1; draw();
+  };
+  $('.pg', root).onclick = (e) => { const b = e.target.closest('[data-pg]'); if (b) { page = +b.dataset.pg; draw(); } };
+  ['#fa', '#ft', '#f0', '#f1'].forEach((s) => ($(s).onchange = load));
+  let qt; $('#fq').oninput = () => { clearTimeout(qt); qt = setTimeout(load, 250); };
+  $('#xl').onclick = () => xlSave(`3일의약속_활동기록_${$('#f0').value}_${$('#f1').value}`, (wb) => xlSheet(wb, '활동 기록', [{ key: 'at', label: '일시', kind: 'dt' }, { key: 'name', label: '관리자' }, { key: 'username', label: '아이디' }, { key: 'action', label: '구분' }, { key: 'menu', label: '메뉴' }, { key: 'target', label: '대상', width: 46 }, { key: 'ip', label: 'IP' }], items), items.length);
+  await Promise.all([drawOnline(), load()]);
+};
+
+/* 상담 알림 (메일·문자) */
+SCREENS.notify = async (root) => {
+  const { config: c, log } = await api('/api/admin/notify');
+  const TYPES = ['사전상담', '긴급접수', '장지상담', '법인제휴', '체크리스트', '기타'];
+  root.innerHTML = `<p class="desc">홈페이지로 <b>상담신청·문의·체크리스트 신청</b>이 들어오면 담당자 메일과 법인폰 문자로 바로 알립니다. 비밀번호·API 키는 서버에 암호화해 보관하고 화면에는 ●●●● 로만 보입니다.</p>`;
+  const form = buildForm([
+    { type: 'section', label: '기본' },
+    { key: 'enabled', label: '알림 사용', type: 'switch', text: '새 상담이 들어오면 알림 보내기' },
+    { key: 'types', label: '알림 받을 상담 유형', type: 'readonly', full: true, render: () => '' },
+    { type: 'section', label: '메일 알림' },
+    { key: 'emailOn', label: '메일 보내기', type: 'switch', text: '사용' },
+    { key: 'emails', label: '받는 메일 (여러 명은 쉼표로)', type: 'text', full: true, placeholder: 'yth@chosun.com, 담당자2@chosun.com' },
+    { key: 'smtpHost', label: '메일 서버 (SMTP)', type: 'text', placeholder: '예) smtp.worksmobile.com / smtp.gmail.com', hint: '회사 메일 서버 주소는 전산팀에 확인하세요.' },
+    { key: 'smtpPort', label: '포트', type: 'number', hint: '보통 465 (SSL) 또는 587' },
+    { key: 'smtpSecure', label: 'SSL 사용', type: 'switch', text: '465 포트면 켜기' },
+    { key: 'smtpUser', label: '메일 계정 (아이디)', type: 'text', placeholder: 'noreply@chosun.com' },
+    { key: 'smtpPass', label: '메일 비밀번호 (앱 비밀번호)', type: 'text', inputType: 'password', hint: 'Gmail·네이버웍스는 "앱 비밀번호"를 따로 만들어 넣습니다.' },
+    { key: 'smtpFrom', label: '보내는 사람 표시', type: 'text', placeholder: '3일의약속 <noreply@chosun.com>' },
+    { type: 'section', label: '문자 알림 (법인폰)' },
+    { key: 'smsOn', label: '문자 보내기', type: 'switch', text: '사용' },
+    { key: 'smsTo', label: '받는 번호 (법인폰, 여러 개는 쉼표로)', type: 'text', full: true, placeholder: '010-0000-0000, 010-1111-1111' },
+    { key: 'smsProvider', label: '문자 발송 업체', type: 'select', options: [['solapi', '솔라피 (SOLAPI)'], ['aligo', '알리고 (Aligo)']], hint: '업체 가입 후 발신번호를 등록해야 보낼 수 있습니다. 문자 1건 약 8~30원.' },
+    { key: 'smsSender', label: '발신번호 (업체에 등록한 번호)', type: 'text', placeholder: '1668-0331' },
+    { key: 'smsApiKey', label: 'API Key', type: 'text', inputType: 'password' },
+    { key: 'smsApiSecret', label: 'API Secret (솔라피)', type: 'text', inputType: 'password' },
+    { key: 'smsUserId', label: '아이디 (알리고)', type: 'text', hint: '알리고는 발송 서버 IP를 업체 사이트에 등록해야 합니다.' },
+  ], c);
+  const sel = new Set(c.types || []);
+  const tbox = h(`<div class="perm-box" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">${TYPES.map((t) => `<label class="perm-g" style="display:flex;gap:7px;align-items:center"><input type="checkbox" value="${t}" ${!sel.size || sel.has(t) ? 'checked' : ''}> ${t}</label>`).join('')}</div>`);
+  const tf = $('[data-key=types]', form.el); if (tf) { const ctl = tf.querySelector('.inp'); ctl.replaceWith(tbox); }
+  const card = h('<div class="card"><div class="card-b"></div><div class="card-h" style="border-top:1px solid var(--line2);border-bottom:0;gap:8px;justify-content:flex-end"></div></div>');
+  $('.card-b', card).appendChild(form.el);
+  const values = () => { const v = form.get(); v.types = $$('input:checked', tbox).map((x) => x.value); if (v.types.length === TYPES.length) v.types = []; return v; };
+  const doSave = async () => { await api('/api/admin/notify', { method: 'PUT', body: values() }); };
+  $('.card-h', card).append(
+    btn('테스트 메일 보내기', '', async () => { try { await doSave(); await api('/api/admin/notify/test', { method: 'POST', body: { kind: 'email' } }); toast('테스트 메일을 보냈습니다'); } catch (e) { toast(e.message, 1); } SCREENS.notifyLog(); }),
+    btn('테스트 문자 보내기', '', async () => { try { await doSave(); await api('/api/admin/notify/test', { method: 'POST', body: { kind: 'sms' } }); toast('테스트 문자를 보냈습니다'); } catch (e) { toast(e.message, 1); } SCREENS.notifyLog(); }),
+    btn('저장', 'btn-p', async () => { try { await doSave(); toast('저장했습니다'); } catch (e) { toast(e.message, 1); } }),
+  );
+  root.appendChild(card);
+  const lc = h('<div class="card" style="margin-top:16px"><div class="card-h"><h3>최근 발송 기록</h3></div><div class="tw"><table class="t"><thead><tr><th>일시</th><th>구분</th><th>대상</th><th>메일</th><th>문자</th></tr></thead><tbody></tbody></table></div></div>');
+  root.appendChild(lc);
+  const res = (v) => (String(v).startsWith('성공') ? pill('성공', { 성공: 'ok' }) : v === '-' ? '<span class="hint" style="margin:0">-</span>' : `<span style="color:var(--bad)">${esc(v)}</span>`);
+  const drawLog = (L) => { $('tbody', lc).innerHTML = L.map((x) => `<tr><td style="white-space:nowrap">${dt(x.at)}</td><td>${esc(x.kind)}</td><td>${esc(x.target)}</td><td>${res(x.email)}</td><td>${res(x.sms)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">아직 발송 기록이 없습니다.</td></tr>'; };
+  SCREENS.notifyLog = async () => drawLog((await api('/api/admin/notify')).log);
+  drawLog(log);
+};

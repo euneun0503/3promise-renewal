@@ -263,3 +263,11 @@ table.t { width: 100%; border-collapse: collapse; }
 .thumb-pick button span { position: absolute; left: 4px; top: 4px; background: rgba(0,0,0,.6); color: #fff; font-size: 11px; padding: 0 6px; border-radius: 8px; }
 .thumb-pick button.on { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
 .thumb-pick button.busy { opacity: .5; }
+
+/* 메뉴 권한 체크 */
+.perm-box { border: 1px solid var(--line2, #e5e2dc); border-radius: 8px; padding: 14px 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px 18px; background: #fcfbf9; }
+.perm-g { display: grid; gap: 6px; align-content: start; }
+.perm-g label { display: flex; align-items: center; gap: 7px; font-size: 13.5px; cursor: pointer; }
+.perm-g .perm-h { font-weight: 700; font-size: 13px; color: var(--acc, #a8834f); padding-bottom: 4px; border-bottom: 1px solid var(--line2, #e5e2dc); margin-bottom: 2px; }
+.perm-g input { width: 15px; height: 15px; accent-color: var(--acc, #a8834f); }
+.perm-acts { grid-column: 1 / -1; display: flex; gap: 6px; }

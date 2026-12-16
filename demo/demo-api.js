@@ -35,8 +35,12 @@
   const firstImg = (h) => (String(h || '').match(/<img[^>]+src=["']([^"']+)["']/i) || [])[1] || '';
   const summary = (p) => ({ id: p.id, title: p.title, isNotice: !!p.isNotice, createdAt: p.createdAt, views: p.views || 0, author: p.author, thumbnail: p.thumbnail || firstImg(p.content), excerpt: strip(p.content).slice(0, 120) });
   const COLS = ['banners', 'popups', 'products', 'extras', 'reviews', 'faqs', 'notices', 'inquiries', 'customers', 'funerals', 'staff', 'admins', 'menus', 'boards', 'posts', 'pages'];
-  const logged = () => localStorage.getItem('demo_login') === '1';
-  const admin = () => db.admins[0] || { name: '데모관리자', username: 'admin', role: 'super' };
+  const DEMO_PW = { admin: 'admin1234', manager: 'manager1234' };
+  const loginId = () => localStorage.getItem('demo_login');
+  const admin = () => db.admins.find((a) => a.id === loginId() && a.active !== false) || null;
+  const logged = () => !!admin();
+  const act = (a, info) => { if (!info) return; db.activity = db.activity || []; db.activity.unshift({ id: uid('act_'), at: now(), adminId: a ? a.id : '', username: a ? a.username : info.username || '', name: a ? a.name || a.username : '', ip: '데모', action: info.action, menu: info.menu || '', target: String(info.target || '').slice(0, 120) }); if (db.activity.length > 5000) db.activity.length = 5000; save(); };
+  const seenRead = {};
   const fileToDataUrl = (f) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); });
   const CHANNELS = {
     instagram: { label: '인스타그램', w: 1080, h: 1350, api: true, writeUrl: 'https://www.instagram.com/' }, facebook: { label: '페이스북 페이지', w: 1200, h: 630, api: true, writeUrl: 'https://www.facebook.com/' },
@@ -78,11 +82,29 @@
 
     /* ---- 관리자 ---- */
     if (path === '/api/admin/session') { await ready; if (!logged()) return json({ loggedIn: false }); const { password, ...a } = admin(); return json({ loggedIn: true, admin: { ...a, mustChange: false } }); }
-    if (path === '/api/admin/login') { if (body.username === 'admin' && body.password === 'admin1234') { localStorage.setItem('demo_login', '1'); return json({ ok: true }); } return err('데모 계정은 admin / admin1234 입니다.', 401); }
+    if (path === '/api/admin/login') {
+      const a = db.admins.find((x) => x.username === body.username && x.active !== false);
+      if (a && DEMO_PW[a.username] === body.password) { localStorage.setItem('demo_login', a.id); localStorage.setItem('demo_login_at', now()); act(a, { action: '로그인', menu: '로그인' }); return json({ ok: true }); }
+      act(null, { action: '로그인 실패', menu: '로그인', username: body.username }); return err('데모 계정: 마스터 admin / admin1234 · 일반 manager / manager1234', 401);
+    }
     if (!path.startsWith('/api/admin/')) return err('없는 경로', 404);
     if (!logged()) return err('로그인이 필요합니다.', 401);
     const A = admin();
-    if (path === '/api/admin/logout') { localStorage.removeItem('demo_login'); return json({ ok: true }); }
+    if (path === '/api/admin/logout') { act(A, { action: '로그아웃', menu: '로그인' }); localStorage.removeItem('demo_login'); return json({ ok: true }); }
+    const AC = window.ACCESS;
+    if (AC && !AC.allowed(A, method, path)) { act(A, { action: '권한 없음 시도', menu: '', target: method + ' ' + path }); return err('이 메뉴를 쓸 권한이 없습니다. 마스터에게 요청하세요.', 403); }
+    if (AC) { const mm = path.match(/^\/api\/admin\/(\w+)\/([^/]+)/); const before = mm && Array.isArray(db[mm[1]]) ? db[mm[1]].find((x) => x.id === mm[2]) : null; const info = AC.describe(method, path, body, before); if (info) { const k = A.id + info.target; if (method !== 'GET' || !seenRead[k] || Date.now() - seenRead[k] > 600e3) { seenRead[k] = Date.now(); act(A, info); } } }
+    if (path === '/api/admin/activity') { const f = Object.fromEntries(qs); const L = (db.activity || []).filter((x) => (!f.admin || x.adminId === f.admin) && (!f.action || x.action.includes(f.action)) && (!f.from || kst(x.at) >= f.from) && (!f.to || kst(x.at) <= f.to) && (!f.q || `${x.name} ${x.username} ${x.menu} ${x.target}`.includes(f.q))); return json({ total: L.length, items: L.slice(0, 3000) }); }
+    if (path === '/api/admin/notify') {
+      db.notify = db.notify || { enabled: false, types: [], emailOn: true, emails: 'yth@chosun.com', smtpHost: '', smtpPort: 465, smtpSecure: true, smtpUser: '', smtpPass: '', smtpFrom: '', smsOn: true, smsProvider: 'solapi', smsApiKey: '', smsApiSecret: '', smsUserId: '', smsSender: '', smsTo: '' };
+      const M = '●●●●●●●●', SEC = ['smtpPass', 'smsApiKey', 'smsApiSecret'];
+      if (method === 'PUT') { for (const [k, v] of Object.entries(body)) { if (SEC.includes(k) && v === M) continue; db.notify[k] = v; } save(); }
+      const v = { ...db.notify }; SEC.forEach((k) => (v[k] = v[k] ? M : '')); return json({ config: v, log: db.notifyLog || [] });
+    }
+    if (path === '/api/admin/notify/test') return err('데모에서는 실제 메일·문자를 보내지 않습니다. 실서버에서 메일 서버와 문자 업체 정보를 넣으면 발송됩니다.');
+    if (path === '/api/admin/track') { act(A, { action: body.action, menu: body.menu, target: body.target }); return json({ ok: true }); }
+    if (path === '/api/admin/online') return json([{ sid: 'me', adminId: A.id, username: A.username, name: A.name, role: A.role, ip: '데모', ua: navigator.userAgent, loginAt: localStorage.getItem('demo_login_at') || now(), lastSeen: now(), me: true }]);
+    if (path.startsWith('/api/admin/sessions/')) return err('데모에서는 이 브라우저의 접속만 있습니다.');
     if (path === '/api/admin/me') { const { password, ...a } = A; return json({ ...a, mustChange: false }); }
     if (path === '/api/admin/password') return err('데모에서는 비밀번호를 바꿀 수 없습니다.');
     if (path === '/api/admin/dashboard') {
@@ -147,7 +169,7 @@
         db[col].unshift(it); save(); return json(strip2(it));
       }
       const i = db[col].findIndex((x) => x.id === id); if (i < 0) return err('없음', 404);
-      if (method === 'PUT') { const b = { ...body }; delete b.id; if (col === 'admins' && !b.password) delete b.password; db[col][i] = { ...db[col][i], ...b, updatedAt: now() }; save(); return json(strip2(db[col][i])); }
+      if (method === 'PUT') { const b = { ...body }; delete b.id; if (col === 'admins' && !b.password) delete b.password; if (col === 'admins') { const t = db[col][i]; const ms = db.admins.filter((a) => a.role === 'super' && a.active !== false); if (t.role === 'super' && ((b.role && b.role !== 'super') || b.active === false) && ms.length <= 1) return err('마스터는 최소 한 명 있어야 합니다.'); if (t.id === A.id && (b.active === false || (b.role && b.role !== 'super'))) return err('내 계정의 마스터 권한이나 사용 여부는 직접 바꿀 수 없습니다.'); } db[col][i] = { ...db[col][i], ...b, updatedAt: now() }; save(); return json(strip2(db[col][i])); }
       if (method === 'DELETE') { db[col].splice(i, 1); save(); return json({ ok: true }); }
     }
     return err('데모에서 지원하지 않는 기능입니다.', 404);
