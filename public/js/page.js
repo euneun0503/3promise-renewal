@@ -1,7 +1,7 @@
 /* 자유 페이지 */
 (async () => {
   const site = await bootSite();
-  const slug = new URLSearchParams(location.search).get('p');
+  const slug = new URLSearchParams(location.search).get('p') || document.body.dataset.geoPage;
   const main = $('#main');
   try {
     const p = await api('/api/pages/' + encodeURIComponent(slug));
