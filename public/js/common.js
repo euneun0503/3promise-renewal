@@ -52,7 +52,7 @@ const IS_HOME = !!document.body.dataset.home;
 function menuHref(m) {
   if (m.type === 'section') return (IS_HOME ? '' : 'index.html') + '#' + m.target;
   if (m.type === 'board') return 'board.html?b=' + encodeURIComponent(m.target);
-  if (m.type === 'page') undefined
+  if (m.type === 'page') return 'page.html?p=' + encodeURIComponent(m.target);
   return m.target || '#';
 }
 const linkAttr = (m) => `href="${esc(menuHref(m))}"${m.type === 'link' && m.newWindow ? ' target="_blank" rel="noopener"' : ''}`;

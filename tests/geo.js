@@ -58,4 +58,19 @@ assert.match(updated.doc(template('page.html'),updated.pageData(p)),/<title>ìž¥ì
 assert.match(updated.doc(template('page.html'),updated.pageData(p)),/data-geo-rendered="1"/);
 assert.doesNotMatch(updated.doc(template('index.html'),updated.homeData()),/PRIVATE_GOAL_SENTINEL|PRIVATE_QUESTION_SENTINEL/);
 assert.equal(core.clean({targets:[{keyword:'x',target:'__proto__'}]}).targets.length,0);
-console.log('GEO renderer, planner and demo build tests passed');
+// Regression: every public menu resolves to an existing page/board file.
+const vm=require('node:vm');
+const menuSource=dist('js/common.js').match(/function menuHref\(m\) \{[\s\S]*?\n\}/);
+assert.ok(menuSource,'menuHref function exists');
+for(const IS_HOME of [true,false]){
+  const menuHref=vm.runInNewContext(menuSource[0]+'\nmenuHref',{IS_HOME});
+  for(const m of db.menus.filter(m=>m.visible&&['page','board'].includes(m.type))){
+    const u=new URL(menuHref(m),'https://example.github.io/project/index.html');
+    assert.equal(u.pathname,'/project/'+(m.type==='page'?'page.html':'board.html'),m.label);
+    assert.equal(u.searchParams.get(m.type==='page'?'p':'b'),m.target,m.label);
+    assert.ok(fs.existsSync(path.join(__dirname,'../dist',u.pathname.split('/').pop())),m.label);
+  }
+  assert.equal(menuHref({type:'page',target:'jangji'}),'page.html?p=jangji');
+  assert.equal(menuHref({type:'page',target:'corporate'}),'page.html?p=corporate');
+}
+console.log('GEO renderer, planner, menu links and demo build tests passed');
