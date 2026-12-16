@@ -15,7 +15,7 @@
       ${canShare ? shareIcons() : ''}</div></section>
       ${sibs.length ? `<nav class="sub-tabs"><div class="wrap">${sibs.map((x) => `<a ${linkAttr(x)} class="${m && x.id === m.id ? 'on' : ''}">${esc(x.label)}</a>`).join('')}</div></nav>` : ''}
       <div class="content-area"><div class="wrap" style="max-width:960px"><div class="prose">${p.content || ''}</div>
-      ${p.hideCta ? '' : `<div class="page-cta"><div><span class="cta-eye">CONSULTING</span><strong>${esc(p.title)}, 전문 상담사가 함께 찾아드립니다</strong><p>장례상담 ${esc(s.phoneConsult)} · 24시간 장례접수 ${esc(s.phoneEmergency)}</p></div><div class="cta-acts">${canShare ? shareIcons('나에게 보내기') : ''}<a class="btn btn-accent" href="index.html#contact">상담 신청하기</a></div></div>`}
+      ${p.hideCta ? '' : `<div class="page-cta"><div><span class="cta-eye">CONSULTING</span><strong>${esc(p.title)}, 전문 상담사가 함께 찾아드립니다</strong><p>장례상담 ${esc(s.phoneConsult)} · 24시간 장례접수 ${esc(s.phoneEmergency)}</p></div><div class="cta-acts">${canShare ? shareIcons('공유하기') : ''}${slug === 'corporate' && s.corpEmail ? `<a class="btn btn-ghost-light" href="mailto:${esc(s.corpEmail)}?subject=${encodeURIComponent('[기업 제휴 문의]')}">✉ ${esc(s.corpEmail)}</a>` : ''}<a class="btn btn-accent" href="index.html#contact">상담 신청하기</a></div></div>`}
       </div></div>`;
     main.addEventListener('click', (e) => {
       const me = e.target.closest('[data-share-me]'), op = e.target.closest('[data-share-open]');

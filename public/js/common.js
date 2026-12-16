@@ -200,7 +200,7 @@ function shareData(extra = {}) {
 }
 async function copyText(t) { try { await navigator.clipboard.writeText(t); return true; } catch { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); const ok = document.execCommand('copy'); a.remove(); return ok; } }
 function shareIcons(label = '') {
-  return `<div class="share-icons">${label ? `<span>${esc(label)}</span>` : ''}<button class="si-btn kakao" data-share-me title="카카오톡 나에게 보내기" aria-label="카카오톡 나에게 보내기">TALK</button><button class="si-btn" data-share-open title="공유하기" aria-label="공유하기">${icon('share')}</button></div>`;
+  return `<div class="share-icons">${label ? `<span>${esc(label)}</span>` : ''}<button class="si-btn" data-share-open title="공유하기" aria-label="공유하기">${icon('share')}</button></div>`;
 }
 async function shareToMe(extra) {
   const s = window.SITE.settings; const d = shareData(extra);

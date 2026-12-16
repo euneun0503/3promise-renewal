@@ -523,7 +523,7 @@ const R = {
     defaults: { status: '상담고객', grade: '일반', source: '전화' },
     formTop: (d) => { if (!d.id) return h('<div></div>'); const fs = (CACHE.funerals || []).filter((f) => f.customerId === d.id); const iq = (CACHE.inquiries || []).filter((i) => i.phone === d.phone); const top = h(`<div class="card" style="margin-bottom:16px"><div class="card-b"><div class="sec-t">이력 <span style="flex:1"></span><button class="btn btn-sm" data-xl>엑셀 다운로드 (암호화)</button></div>${iq.map((i) => `<div>📞 ${day(i.createdAt)} 상담신청 ${esc(i.type)} · ${pill(i.status, ST_INQ)}</div>`).join('')}${fs.map((f) => `<div>⚱ ${esc(f.startDate)} 장례 ${esc(f.productName)} · ${won(f.totalAmount)}원 ${pill(f.payStatus, ST_PAY)}</div>`).join('') || (iq.length ? '' : '<span class="hint">이력 없음</span>')}</div></div>`); $('[data-xl]', top).onclick = () => exportCustomers(['c:' + d.id]); return top; },
     fields: [
-      { type: 'section', label: '기본 정보' }, { key: 'name', label: '이름', type: 'text', required: true }, { key: 'phone', label: '연락처', type: 'text', required: true }, { key: 'phone2', label: '보조 연락처', type: 'text' }, { key: 'email', label: '이메일', type: 'text' },
+      { type: 'section', label: '기본 정보' }, { key: 'name', label: '이름', type: 'text', required: true }, { key: 'phone', label: '연락처', type: 'text', required: true }, { key: 'phone2', label: '보조 연락처', type: 'text' }, { key: 'email', label: '이메일', type: 'text' }, { key: 'corpEmail', label: '기업 제휴 담당 이메일', type: 'text' },
       { key: 'address', label: '주소/지역', type: 'text', full: true },
       { type: 'section', label: '관리 정보' }, { key: 'status', label: '상태', type: 'select', options: ['상담고객', '계약고객', '장례진행', '장례완료', '휴면'] }, { key: 'grade', label: '등급', type: 'select', options: ['일반', 'VIP', '법인'] },
       { key: 'source', label: '유입 경로', type: 'select', options: ['홈페이지', '홈페이지(빠른상담)', '전화', '지인소개', '법인제휴', '병원', '기타'] }, { key: 'interest', label: '관심 상품', type: 'select', options: () => ['', ...(CACHE.products || []).map((p) => p.name)] },
@@ -641,7 +641,7 @@ SCREENS.settings = async (root) => {
     { key: 'kakaoClientSecret', label: '카카오 Client Secret (사용 시)', type: 'text', inputType: 'password' },
     { type: 'readonly', key: '_kh', label: '카카오 개발자 콘솔 설정', full: true, render: (d) => `플랫폼 Web 도메인: ${d.siteUrl || '홈페이지 주소'} · 카카오 로그인 Redirect URI: ${(d.siteUrl || 'https://도메인')}/api/kakao/callback · 동의항목: 카카오톡 메시지 전송` },
     { type: 'section', label: '사업자 정보 (하단)' }, { key: 'company', label: '상호', type: 'text' }, { key: 'ceo', label: '대표자', type: 'text' }, { key: 'address', label: '주소', type: 'text', full: true },
-    { key: 'bizNo', label: '사업자등록번호', type: 'text' }, { key: 'mailOrderNo', label: '통신판매업신고', type: 'text' }, { key: 'fax', label: '팩스', type: 'text' }, { key: 'email', label: '이메일', type: 'text' },
+    { key: 'bizNo', label: '사업자등록번호', type: 'text' }, { key: 'mailOrderNo', label: '통신판매업신고', type: 'text' }, { key: 'fax', label: '팩스', type: 'text' }, { key: 'email', label: '이메일', type: 'text' }, { key: 'corpEmail', label: '기업 제휴 담당 이메일', type: 'text' },
     { key: 'privacyOfficer', label: '개인정보 보호책임자', type: 'text' }, { key: 'copyright', label: '저작권 문구', type: 'text' },
     { type: 'section', label: '의전팀 단가표 (장례 진행 > 의전팀 정산에서 불러와 씁니다)' },
     { key: 'teamRates', label: '단가표', type: 'lines', footer: false, columns: [{ key: 'type', label: '구분', width: '100px', ph: '인건비' }, { key: 'name', label: '항목', ph: '의전팀장 수당' }, { key: 'unit', label: '단위', width: '140px', ph: '1일' }, { key: 'price', label: '단가', type: 'money', width: '130px' }] },

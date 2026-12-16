@@ -544,3 +544,11 @@ body.light-page { background: #faffff; } /* C 2% */
 .cta-acts { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; position: relative; z-index: 1; }
 .cta-acts .share-icons { margin-top: 0; }
 @media (max-width: 640px) { .light-page .page-cta { padding: 34px 26px; background-image: none; } .light-page .page-cta strong { font-size: 20px; } }
+
+.btn-ghost-light { border: 1px solid rgba(255,255,255,.4); color: #fff; }
+.btn-ghost-light:hover { background: rgba(255,255,255,.1); }
+.light-page .prose a[href^="mailto:"] { color: var(--accent); font-weight: 600; }
+/* 골드 상단: 밝고 따뜻하게 */
+.light-page .sub-hero.hero-gold { background-color: #b8925a; }
+.light-page .sub-hero.hero-gold::before { background: linear-gradient(90deg, #b8925a 0%, rgba(184,146,90,.96) 40%, rgba(184,146,90,.55) 68%, rgba(184,146,90,.05) 100%); }
+.light-page .hero-gold .si-btn { border-color: rgba(255,255,255,.55); background: rgba(255,255,255,.12); }
