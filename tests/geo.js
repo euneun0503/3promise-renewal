@@ -76,4 +76,8 @@ for(const IS_HOME of [true,false]){
   assert.equal(menuHref({type:'page',target:'jangji'}),'page.html?p=jangji');
   assert.equal(menuHref({type:'page',target:'corporate'}),'page.html?p=corporate');
 }
+assert.match(dist('js/page.js'),/slug === 'corporate' \? '소개서 다운받기'/);
+assert.doesNotMatch(dist('js/page.js'),/⬇/);
+const corp=demo.pages.find(p=>p.slug==='corporate');
+assert.match(corp.content,/>소개서 다운받기<\/a>/);
 console.log('GEO renderer, planner, menu links and demo build tests passed');

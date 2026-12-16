@@ -45,6 +45,15 @@ const server=app.listen(0,'127.0.0.1',async()=>{
       };
       await navigate('jangji',seed.pages.find(p=>p.slug==='jangji').title);
       await navigate('corporate',seed.pages.find(p=>p.slug==='corporate').title);
+      const downloadButtons=page.locator('#main a[download]');
+      assert.ok(await downloadButtons.count()>=3,'corporate brochure links');
+      for(const link of await downloadButtons.all()){
+        assert.equal((await link.textContent()).trim(),'소개서 다운받기');
+        const download=await link.getAttribute('href');
+        assert.ok(download && download.endsWith('.pptx'),'brochure href');
+        const file=await page.request.get(new URL(download,page.url()).href);
+        assert.equal(file.status(),200,'brochure file');
+      }
       for(const m of menus){
         const url=(m.type==='page'?'page.html?p=':'board.html?b=')+encodeURIComponent(m.target);
         const res=await page.goto(base+url,{waitUntil:'domcontentloaded'});
