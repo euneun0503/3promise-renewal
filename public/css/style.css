@@ -486,11 +486,16 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 
 
 /* ===== 화이트톤 페이지 (페이지 관리로 만든 모든 페이지) ===== */
 body.light-page { background: #faffff; } /* C 2% */
-.light-page .sub-hero { background-color: #faffff; color: var(--ink); padding: 120px 0 100px; }
-.light-page .sub-hero::before { background: linear-gradient(90deg, rgba(250,255,255,.97) 0%, rgba(250,255,255,.9) 42%, rgba(250,255,255,.35) 75%, rgba(250,255,255,.1) 100%); }
-.light-page .sub-hero h1 { font-weight: 600; letter-spacing: -0.02em; }
-.light-page .sub-hero p { opacity: 1; color: #6f6f6f; font-size: 17px; }
-.light-page .crumb { opacity: 1; color: var(--accent); font-weight: 600; letter-spacing: .08em; font-size: 12px; }
+.light-page .sub-hero { color: #fff; padding: 120px 0 100px; background-size: cover; background-position: right center; }
+.light-page .sub-hero.hero-black { background-color: #111; }
+.light-page .sub-hero.hero-black::before { background: linear-gradient(90deg, #111 0%, rgba(17,17,17,.95) 38%, rgba(17,17,17,.55) 70%, rgba(17,17,17,.25) 100%); }
+.light-page .sub-hero.hero-gold { background-color: #a8834f; }
+.light-page .sub-hero.hero-gold::before { background: linear-gradient(90deg, #9c7845 0%, rgba(156,120,69,.95) 40%, rgba(156,120,69,.6) 72%, rgba(156,120,69,.3) 100%); }
+.light-page .sub-hero h1 { font-weight: 600; letter-spacing: -0.02em; color: #fff; }
+.light-page .sub-hero p { opacity: 1; color: rgba(255,255,255,.78); font-size: 17px; }
+.light-page .crumb { opacity: 1; color: #d9bf91; font-weight: 600; letter-spacing: .08em; font-size: 12px; }
+.light-page .hero-gold .crumb { color: #fff3dd; }
+.page-share { margin-top: 28px; }
 .light-page .sub-tabs { background: #faffff; border-bottom: 1px solid #eee; border-top: 1px solid #f2f2f2; }
 .light-page .sub-tabs a { color: #9a9a9a; }
 .light-page .sub-tabs a.on { color: var(--ink); }

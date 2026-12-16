@@ -493,7 +493,9 @@ const R = {
     defaults: { visible: true },
     fields: [
       { key: 'title', label: '페이지 제목', type: 'text', required: true }, { key: 'slug', label: '페이지 주소 (영문)', type: 'text', required: true, hint: 'page.html?p=영문주소' },
-      { key: 'subtitle', label: '부제목', type: 'text', full: true }, { key: 'heroImage', label: '상단 배경 이미지', type: 'image', size: '1920×500', note: '어둡게 덮어 제목이 올라감' },
+      { key: 'subtitle', label: '부제목 (공유 시 설명으로도 쓰임)', type: 'text', full: true }, { key: 'heroImage', label: '상단 배경 이미지', type: 'image', size: '1920×500', note: '왼쪽은 배경색으로 덮이고 오른쪽에 사진이 보임' },
+      { key: 'heroStyle', label: '상단 배경 스타일', type: 'select', options: [['black', '검정 배경 + 흰 글씨'], ['gold', '골드 배경 + 흰 글씨']] },
+      { key: 'shareButton', label: '나에게 공유하기 버튼', type: 'switch', text: '카카오톡 나에게 보내기·SNS 공유 버튼 표시', default: true },
       { key: 'content', label: '내용', type: 'editor', copy: true },
       { key: 'hideCta', label: '하단 상담 배너 숨기기', type: 'switch' }, { key: 'visible', label: '노출', type: 'switch', text: '공개' },
     ],

@@ -226,21 +226,21 @@ function openShare(extra) {
   const fallbackMe = async () => {
     if (navigator.share && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) { try { await navigator.share({ title: d.title, text: d.text, url: d.url }); return; } catch { return; } }
     await copyText(`${d.title}\n${d.text}\n${d.url}`);
-    toast("장례비용 안내 링크를 복사했습니다.\n카카오톡 '나와의 채팅'에 붙여넣어 보관하세요.", 4500);
+    toast("안내 링크를 복사했습니다.\n카카오톡 '나와의 채팅'에 붙여넣어 보관하세요.", 4500);
   };
   m.addEventListener('click', async (e) => {
     if (e.target === m || e.target.closest('[data-close]')) return close();
     const b = e.target.closest('[data-act]'); if (!b) return;
     const a = b.dataset.act;
     if (a === 'me') {
-      if (s.kakaoMemo) { location.href = `${window.BASE || ''}/api/kakao/memo?url=${enc(d.url)}&title=${enc(d.title)}`; return; }
+      if (s.kakaoMemo) { location.href = `${window.BASE || ''}/api/kakao/memo?url=${enc(d.url)}&title=${enc(d.title)}&desc=${enc(d.text)}`; return; }
       return fallbackMe();
     }
     if (a === 'friend') {
       if (s.kakaoJsKey) {
         try {
           const K = await loadKakao(s.kakaoJsKey);
-          K.Share.sendDefault({ objectType: 'feed', content: { title: d.title, description: d.text, imageUrl: d.image, link: { mobileWebUrl: d.url, webUrl: d.url } }, buttons: [{ title: '장례비용 보기', link: { mobileWebUrl: d.url, webUrl: d.url } }] });
+          K.Share.sendDefault({ objectType: 'feed', content: { title: d.title, description: d.text, imageUrl: d.image, link: { mobileWebUrl: d.url, webUrl: d.url } }, buttons: [{ title: d.button || '장례비용 보기', link: { mobileWebUrl: d.url, webUrl: d.url } }] });
           return;
         } catch {}
       }

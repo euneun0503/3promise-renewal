@@ -14,7 +14,7 @@ module.exports = function mountKakao({ app, db }) {
     const url = String(req.query.url || '');
     if (!key) return res.status(400).send('카카오 REST API 키가 설정되지 않았습니다.');
     if (!sameSite(url, req)) return res.status(400).send('잘못된 주소입니다.');
-    const state = Buffer.from(JSON.stringify({ u: url, t: String(req.query.title || '').slice(0, 100) })).toString('base64url');
+    const state = Buffer.from(JSON.stringify({ u: url, t: String(req.query.title || '').slice(0, 100), d: String(req.query.desc || '').slice(0, 180) })).toString('base64url');
     const q = new URLSearchParams({ client_id: key, redirect_uri: redirectUri(req), response_type: 'code', scope: 'talk_message', state });
     res.redirect('https://kauth.kakao.com/oauth/authorize?' + q);
   });
@@ -35,7 +35,7 @@ module.exports = function mountKakao({ app, db }) {
       const desc = products.map((p) => `${p.name} ${Math.round(p.price / 10000)}만원`).join(' · ');
       const img = (s.ogImage || '').startsWith('http') ? s.ogImage : base(req) + (s.ogImage || '/img/site/og_image.jpg');
       const link = { web_url: back, mobile_web_url: back };
-      const template = { object_type: 'feed', content: { title: st.t || `${s.siteName} 정찰제 장례비용 안내`, description: `가입비·선납금 없는 후불 정산\n${desc}`.slice(0, 200), image_url: img, link }, buttons: [{ title: '장례비용 보기', link }] };
+      const template = { object_type: 'feed', content: { title: st.t || `${s.siteName} 정찰제 장례비용 안내`, description: (st.d || `가입비·선납금 없는 후불 정산\n${desc}`).slice(0, 200), image_url: img, link }, buttons: [{ title: st.d ? '자세히 보기' : '장례비용 보기', link }] };
       const r = await fetch('https://kapi.kakao.com/v2/api/talk/memo/default/send', { method: 'POST', headers: { Authorization: 'Bearer ' + tk.access_token, 'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8' }, body: new URLSearchParams({ template_object: JSON.stringify(template) }) }).then((x) => x.json());
       if (r.result_code !== 0) throw new Error(r.msg || '전송 실패');
       go('sent');
