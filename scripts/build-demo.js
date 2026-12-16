@@ -15,6 +15,7 @@ fs.copyFileSync(path.join(root, 'demo', 'demo-api.js'), path.join(dist, 'js', 'd
 
 const seed = buildSeed(() => '');
 seed._schema = CONTENT_SCHEMA;
+seed._version = String(Date.now()); // 새 배포 시 데모 데이터 갱신
 seed.snsAccounts = [];
 seed.snsPosts = [];
 fs.writeFileSync(path.join(dist, 'demo-seed.json'), JSON.stringify(seed));

@@ -17,7 +17,8 @@
   let db = null;
   const ready = (async () => {
     db = await idbGet('db');
-    if (!db) { db = await (await ORIGIN_FETCH(window.BASE + '/demo-seed.json')).json(); await idbSet('db', db); }
+    const seed = await (await ORIGIN_FETCH(window.BASE + '/demo-seed.json', { cache: 'no-cache' })).json();
+    if (!db || db._version !== seed._version) { db = seed; await idbSet('db', db); } // 새 배포가 올라오면 데모 데이터를 새로 받음
   })();
   let saveT; const save = () => { clearTimeout(saveT); saveT = setTimeout(() => idbSet('db', db), 30); };
   window.resetDemo = async () => { await idbSet('db', null); localStorage.removeItem('demo_login'); location.reload(); };
