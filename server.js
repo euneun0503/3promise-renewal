@@ -198,7 +198,8 @@ app.post('/api/inquiries', (req, res) => {
   rate.set(ip, [...recent, Date.now()]);
 
   const b = req.body || {};
-  const name = String(b.name || '').trim().slice(0, 30);
+  const isChecklist = b.type === '체크리스트';
+  const name = String(b.name || '').trim().slice(0, 30) || (isChecklist ? '체크리스트 신청' : '');
   const phone = String(b.phone || '').replace(/[^0-9-]/g, '').slice(0, 20);
   if (!name || phone.replace(/-/g, '').length < 9) return res.status(400).json({ error: '성함과 연락처를 확인해 주세요.' });
   if (!b.agree) return res.status(400).json({ error: '개인정보 수집·이용에 동의해 주세요.' });

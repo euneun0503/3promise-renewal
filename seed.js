@@ -138,6 +138,7 @@ function buildSeed(hash, initPw = 'admin1234') {
       fax: '070-4032-1503',
       email: '3promise@chosun.com',
       corpEmail: 'yth@chosun.com',
+      checklistUrl: '/files/3promise_funeral_checklist.pdf', checklistName: '3일의약속_장례준비_체크리스트.pdf',
       privacyOfficer: '',
       copyright: '© 3일의약속. All rights reserved.',
       seoTitle: '3일의약속 후불제상조 | 가입비 없는 정찰제 장례서비스',
@@ -333,7 +334,7 @@ function buildSeed(hash, initPw = 'admin1234') {
       { id: 'ban_main1', position: 'main', title: '필요한 순간,\n가장 먼저 도착하는 약속', subtitle: '가입비·선납금 0원. 장례를 마친 뒤 쓰신 만큼만 정산하는 후불제상조', image: '/img/site/hero1.jpg', mobileImage: '/img/site/hero1_m.jpg', buttonText: '상품 보기', buttonLink: '#products', button2Text: '무료 상담 신청', button2Link: '#contact', textAlign: 'left', theme: 'light', active: true, startDate: '', endDate: '', order: 1 },
       { id: 'ban_main2', position: 'main', title: '현장에서 바뀌지 않는\n정찰 가격', subtitle: '모든 품목과 인력의 가격을 미리 공개합니다. 추가 요금은 반드시 먼저 안내합니다.', image: '/img/site/hero2.jpg', mobileImage: '/img/site/hero2_m.jpg', buttonText: '가격표 확인', buttonLink: '#products', button2Text: '', button2Link: '', textAlign: 'left', theme: 'dark', active: true, startDate: '', endDate: '', order: 2 },
       { id: 'ban_main3', position: 'main', title: '연락 후 2시간,\n의전팀장이 곁에 섭니다', subtitle: '전국 어디서나 24시간 장례접수 1668-0332', image: '/img/site/hero3.jpg', mobileImage: '/img/site/hero3_m.jpg', buttonText: '긴급 장례접수', buttonLink: 'tel:1668-0332', button2Text: '', button2Link: '', textAlign: 'left', theme: 'dark', active: true, startDate: '', endDate: '', order: 3 },
-      { id: 'ban_top1', position: 'top', title: '사전 상담 고객께 장례 체크리스트를 무료로 보내드립니다.', subtitle: '', image: '', buttonText: '신청하기', buttonLink: '#contact', bgColor: '#f7f7f7', textColor: '#1b2425', active: true, startDate: '', endDate: '', order: 1 },
+      { id: 'ban_top1', position: 'top', title: '장례 준비 체크리스트(PDF)를 무료로 드립니다.', subtitle: '', image: '', buttonText: '무료 받기', buttonLink: '#checklist', bgColor: '#f7f7f7', textColor: '#1b2425', active: true, startDate: '', endDate: '', order: 1 },
       { id: 'ban_mid1', position: 'middle', title: '부모님 장례, 미리 상담만 받아도 비용이 달라집니다', subtitle: '전문 상담사가 상황에 맞는 상품과 예상 비용을 안내해 드립니다.', image: '/img/site/band_mid.jpg', buttonText: '무료 사전상담', buttonLink: '#contact', bgColor: '#1e1f1f', textColor: '#ffffff', active: true, startDate: '', endDate: '', order: 1 },
     ],
 

@@ -96,7 +96,8 @@
         <div class="calls">
           <a class="call" href="${tel(s.phoneEmergency)}"><span class="ic">${icon('phone')}</span><span><small>장례접수 · ${esc(s.phoneEmergencyHours)}</small><strong>${esc(s.phoneEmergency)}</strong></span></a>
           <a class="call" href="${tel(s.phoneConsult)}"><span class="ic">${icon('chat')}</span><span><small>장례상담 · ${esc(s.phoneConsultHours)}</small><strong>${esc(s.phoneConsult)}</strong></span></a>
-        </div></div>
+        </div>
+        ${s.checklistUrl ? `<button type="button" class="ck-card" data-checklist><span class="ck-ic">PDF</span><span><small>무료 · 전화번호만 입력</small><strong>장례 준비 체크리스트 받기</strong></span>${icon('arrow')}</button>` : ''}</div>
       <form class="form reveal" id="contactForm">
         <div class="row"><label class="f"><span>성함 <i>*</i></span><input name="name" required maxlength="30" placeholder="홍길동"></label>
         <label class="f"><span>연락처 <i>*</i></span><input name="phone" required inputmode="tel" placeholder="010-0000-0000"></label></div>

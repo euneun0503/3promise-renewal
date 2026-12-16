@@ -143,6 +143,7 @@ function renderFloat(site) {
   f.innerHTML = `<a class="emg" href="${tel(s.phoneEmergency)}" aria-label="긴급 장례접수 ${esc(s.phoneEmergency)} 전화걸기">${icon('phone')}<span class="lbl">24시간 긴급접수<b>${esc(s.phoneEmergency)}</b></span></a>
     <a href="${tel(s.phoneConsult)}" aria-label="장례상담 ${esc(s.phoneConsult)} 전화걸기">${icon('chat')}<span class="lbl">장례상담<b>${esc(s.phoneConsult)}</b></span></a>
     <a class="lite" href="${IS_HOME ? '' : 'index.html'}#contact" aria-label="온라인 상담신청">${icon('receipt')}<span class="lbl">온라인 상담신청</span></a>
+    ${s.checklistUrl ? `<button class="lite" data-checklist aria-label="장례 준비 체크리스트 받기">${icon('check')}<span class="lbl">체크리스트 받기<b>무료 PDF</b></span></button>` : ''}
     <button class="top-btn" title="맨 위로">${icon('up')}</button>`;
   document.body.appendChild(f);
   $('.top-btn', f).onclick = () => scrollTo({ top: 0, behavior: 'smooth' });
@@ -283,3 +284,60 @@ function revealOnScroll() {
   const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && (e.target.classList.add('in'), io.unobserve(e.target))), { threshold: 0.12 });
   $$('.reveal').forEach((el) => io.observe(el));
 }
+
+/* ===== 장례 준비 체크리스트: 전화번호 + 상담 동의 → 바로 다운로드 ===== */
+function fileDownload(url, name) {
+  // 카카오톡·네이버 등 앱 안 브라우저는 download 속성을 무시하므로 파일을 바로 열어 저장하게 함
+  if (/KAKAOTALK|NAVER\(|Instagram|FBAN|FBAV|Line\//i.test(navigator.userAgent)) { location.href = url; return; }
+  const a = document.createElement('a');
+  a.href = url; a.download = name || ''; a.rel = 'noopener';
+  document.body.appendChild(a); a.click(); a.remove();
+}
+function openChecklist() {
+  const s = (window.SITE && window.SITE.settings) || {};
+  if (!s.checklistUrl) return;
+  const url = asset(s.checklistUrl), name = s.checklistName || '장례준비_체크리스트.pdf';
+  let done = false; try { done = localStorage.getItem('ck_done') === '1'; } catch {}
+  const m = document.createElement('div'); m.className = 'modal on ck-modal';
+  const doneHtml = `<div class="ck-done"><span class="ck-ok">✓</span><h4>다운로드를 시작했습니다</h4><p>파일이 보이지 않으면 아래 버튼을 눌러 주세요.<br>상담사가 남겨주신 번호로 연락드립니다.</p>
+      <a class="btn btn-accent ck-submit" href="${esc(url)}" download="${esc(name)}">⬇ 체크리스트 다시 받기 (PDF)</a></div>`;
+  m.innerHTML = `<div class="box" style="width:min(440px,100%)"><div class="mh"><div><span class="sub">무료 · PDF</span><h3 style="font-size:22px">장례 준비 체크리스트</h3></div><button class="x" data-close aria-label="닫기">${icon('close')}</button></div>
+    <div class="mb">${done ? doneHtml : `<form class="ck-form" novalidate>
+      <p class="ck-desc">임종 직후 할 일, 3일 장례 순서, 사망신고·상속 기한까지 한 장에 정리했습니다. 휴대폰 번호를 남겨주시면 바로 내려받으실 수 있습니다.</p>
+      <label class="f"><span>휴대폰 번호 <i>*</i></span><input name="phone" type="tel" inputmode="numeric" autocomplete="tel" maxlength="13" placeholder="010-0000-0000" required></label>
+      <div class="ck-terms"><b>개인정보 수집·이용 및 상담 안내 동의</b><br>수집 항목: 휴대폰 번호<br>이용 목적: 체크리스트 제공, 장례 상담 안내 연락<br>보유 기간: 수집일로부터 3개월 후 파기<br>동의하지 않으실 수 있으며, 이 경우 체크리스트를 받으실 수 없습니다.</div>
+      <label class="agree"><input type="checkbox" name="agree"> 위 내용에 동의하고 상담 안내를 받겠습니다. (필수)</label>
+      <button class="btn btn-accent ck-submit" type="submit">동의하고 바로 다운로드</button>
+    </form>`}</div></div>`;
+  document.body.appendChild(m);
+  const close = () => m.remove();
+  m.addEventListener('click', (e) => { if (e.target === m || e.target.closest('[data-close]')) close(); });
+  const form = m.querySelector('.ck-form');
+  if (!form) return;
+  const ph = form.phone;
+  ph.addEventListener('input', () => {
+    const d = ph.value.replace(/\D/g, '').slice(0, 11);
+    ph.value = d.length < 4 ? d : d.length < 8 ? `${d.slice(0, 3)}-${d.slice(3)}` : `${d.slice(0, 3)}-${d.slice(3, d.length - 4)}-${d.slice(-4)}`;
+  });
+  setTimeout(() => ph.focus({ preventScroll: true }), 50);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const digits = ph.value.replace(/\D/g, '');
+    if (!/^01[016789]\d{7,8}$/.test(digits)) { toast('휴대폰 번호를 정확히 입력해 주세요.'); ph.focus(); return; }
+    if (!form.agree.checked) { toast('개인정보 수집·이용 및 상담 안내에 동의해 주세요.'); return; }
+    const btn = form.querySelector('button'); btn.disabled = true; btn.textContent = '준비 중…';
+    try {
+      await api('/api/inquiries', { method: 'POST', body: { type: '체크리스트', phone: ph.value, agree: true, source: '체크리스트 다운로드', message: '장례 준비 체크리스트(PDF) 다운로드 · 상담 안내 동의' } });
+      try { localStorage.setItem('ck_done', '1'); } catch {}
+      fileDownload(url, name);
+      m.querySelector('.mb').innerHTML = doneHtml;
+    } catch (err) { toast(err.message || '잠시 후 다시 시도해 주세요.'); btn.disabled = false; btn.textContent = '동의하고 바로 다운로드'; }
+  });
+}
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-checklist], a[href$="#checklist"]');
+  if (!t) return;
+  e.preventDefault();
+  openChecklist();
+});
+addEventListener('load', () => { if (location.hash === '#checklist') setTimeout(openChecklist, 300); });

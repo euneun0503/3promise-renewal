@@ -57,6 +57,7 @@
       return json({ settings: { ...pub, kakaoMemo: false }, content: db.content, banners: db.banners.filter((b) => b.active && inP(b)).sort(sortBy), popups: db.popups.filter((p) => p.active && inP(p)).sort(sortBy), products: db.products.filter((p) => p.visible).sort(sortBy), extras: db.extras.filter((p) => p.visible !== false).sort(sortBy), reviews: db.reviews.filter((r) => r.visible).sort((a, b) => (b.date || '').localeCompare(a.date || '')), faqs: db.faqs.filter((f) => f.visible).sort(sortBy), notices: [], menus: db.menus.filter((x) => x.visible).sort(sortBy), mainSections: db.mainSections, boards: db.boards.filter((b) => b.visible).sort(sortBy).map((b) => ({ ...b, latest: db.posts.filter((p) => p.boardId === b.id && p.visible).sort(postSort).slice(0, 4).map(summary) })), pages: db.pages.filter((p) => p.visible).map(({ id, slug, title }) => ({ id, slug, title })) });
     }
     if (method === 'POST' && path === '/api/inquiries') {
+      if (body.type === '체크리스트' && !body.name) body.name = '체크리스트 신청';
       if (!body.name || String(body.phone || '').replace(/\D/g, '').length < 9) return err('성함과 연락처를 확인해 주세요.');
       if (!body.agree) return err('개인정보 수집·이용에 동의해 주세요.');
       const it = { id: uid('inq_'), no: 'Q' + today().replace(/-/g, '') + '-' + String(db.inquiries.length + 1).padStart(4, '0'), name: body.name, phone: body.phone, type: body.type || '사전상담', product: body.product || '', region: body.region || '', message: body.message || '', source: body.source || '홈페이지', status: '신규', manager: '', logs: [], createdAt: now(), updatedAt: now() };

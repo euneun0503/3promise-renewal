@@ -692,6 +692,9 @@ SCREENS.settings = async (root) => {
     { type: 'section', label: '사업자 정보 (하단)' }, { key: 'company', label: '상호', type: 'text' }, { key: 'ceo', label: '대표자', type: 'text' }, { key: 'address', label: '주소', type: 'text', full: true },
     { key: 'bizNo', label: '사업자등록번호', type: 'text' }, { key: 'mailOrderNo', label: '통신판매업신고', type: 'text' }, { key: 'fax', label: '팩스', type: 'text' }, { key: 'email', label: '이메일', type: 'text' }, { key: 'corpEmail', label: '기업 제휴 담당 이메일', type: 'text' },
     { key: 'privacyOfficer', label: '개인정보 보호책임자', type: 'text' }, { key: 'copyright', label: '저작권 문구', type: 'text' },
+    { type: 'section', label: '장례 준비 체크리스트 (전화번호·상담 동의 후 다운로드)' },
+    { key: 'checklistUrl', label: '체크리스트 파일', type: 'file', hint: 'PDF 권장 (20MB 이하). 고객이 전화번호를 넣고 상담에 동의하면 바로 내려받습니다. 신청 내역은 상담 관리에 유형 "체크리스트"로 쌓입니다.' },
+    { key: 'checklistName', label: '내려받을 때 파일 이름', type: 'text', hint: '예) 3일의약속_장례준비_체크리스트.pdf' },
     { type: 'section', label: '의전팀 단가표 (장례 진행 > 의전팀 정산에서 불러와 씁니다)' },
     { key: 'teamRates', label: '단가표', type: 'lines', footer: false, columns: [{ key: 'type', label: '구분', width: '100px', ph: '인건비' }, { key: 'name', label: '항목', ph: '의전팀장 수당' }, { key: 'unit', label: '단위', width: '140px', ph: '1일' }, { key: 'price', label: '단가', type: 'money', width: '130px' }] },
     { type: 'section', label: '검색엔진 (SEO)' }, { key: 'seoTitle', label: '브라우저 제목', type: 'text', full: true }, { key: 'seoDescription', label: '검색 설명문', type: 'textarea', rows: 3 },
@@ -803,7 +806,7 @@ SCREENS.inquiries = async (root) => {
   await listScreen(root, {
     col: 'inquiries', csv: true, search: ['name', 'phone', 'message', 'no', 'region'], searchLabel: '이름, 연락처, 내용',
     desc: '홈페이지·전화로 들어온 상담입니다. 행을 누르면 상세·상담 메모·고객 등록·장례 접수를 할 수 있습니다.',
-    filters: [{ key: 'status', label: '상태', options: Object.keys(ST_INQ) }, { key: 'type', label: '유형', options: ['사전상담', '긴급접수', '장지상담', '법인제휴', '기타'] }],
+    filters: [{ key: 'status', label: '상태', options: Object.keys(ST_INQ) }, { key: 'type', label: '유형', options: ['사전상담', '긴급접수', '장지상담', '법인제휴', '체크리스트', '기타'] }],
     sort: (a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''),
     columns: [{ label: '상태', render: (r) => pill(r.status, ST_INQ) }, { label: '접수번호', key: 'no' }, { label: '이름', render: (r) => `<span class="strong">${esc(r.name)}</span>` }, { label: '연락처', render: (r) => esc(maskP(r.phone)) }, { label: '유형', key: 'type' }, { label: '관심상품', key: 'product' }, { label: '지역', key: 'region' }, { label: '담당', key: 'manager' }, { label: '접수일시', render: (r) => dt(r.createdAt) }],
     tools: [{ label: '＋ 전화 상담 등록', cls: 'btn-p', fn: (reload) => inquiryDetail(null, reload) }],
@@ -814,7 +817,7 @@ function inquiryDetail(r, reload) {
   const isNew = !r; r = r || { status: '신규', type: '사전상담', source: '전화', logs: [] };
   const f = buildForm([
     { key: 'name', label: '이름', type: 'text', required: true }, { key: 'phone', label: '연락처', type: 'text', required: true },
-    { key: 'type', label: '유형', type: 'select', options: ['사전상담', '긴급접수', '장지상담', '법인제휴', '기타'] }, { key: 'product', label: '관심 상품', type: 'select', options: ['', ...CACHE.products.map((p) => p.name)] },
+    { key: 'type', label: '유형', type: 'select', options: ['사전상담', '긴급접수', '장지상담', '법인제휴', '체크리스트', '기타'] }, { key: 'product', label: '관심 상품', type: 'select', options: ['', ...CACHE.products.map((p) => p.name)] },
     { key: 'region', label: '지역', type: 'text' }, { key: 'source', label: '유입', type: 'select', options: ['홈페이지', '홈페이지(빠른상담)', '전화', '지인소개', '법인제휴', '병원', '기타'] },
     { key: 'status', label: '처리 상태', type: 'select', options: Object.keys(ST_INQ) }, { key: 'manager', label: '담당자', type: 'text' },
     { key: 'message', label: '문의 내용', type: 'textarea', rows: 4 },
