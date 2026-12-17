@@ -36,5 +36,8 @@ jobs:
             curl --fail --location --retry 5 --retry-all-errors --retry-delay 3 --max-time 30 "$BASE/$path" -o /tmp/3promise-check.html
             test -s /tmp/3promise-check.html
           done
-          curl --fail --location --retry 5 --retry-all-errors --retry-delay 3 "$BASE/corporate/" | grep -q 'data-geo-page="corporate"'
-          curl --fail --location --retry 5 --retry-all-errors --retry-delay 3 "$BASE/jangji/" | grep -q 'data-geo-page="jangji"'
+          # 파일로 받은 뒤 확인 (curl | grep -q 는 grep이 먼저 끝나면 curl이 쓰기 실패(23)로 잘못 실패함)
+          curl --fail --location --retry 5 --retry-all-errors --retry-delay 3 --max-time 30 "$BASE/corporate/" -o /tmp/3promise-corporate.html
+          grep -q 'data-geo-page="corporate"' /tmp/3promise-corporate.html
+          curl --fail --location --retry 5 --retry-all-errors --retry-delay 3 --max-time 30 "$BASE/jangji/" -o /tmp/3promise-jangji.html
+          grep -q 'data-geo-page="jangji"' /tmp/3promise-jangji.html
