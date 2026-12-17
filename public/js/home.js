@@ -48,7 +48,7 @@
     middleBanner: () => {
       const b = site.banners.find((x) => x.position === 'middle');
       if (!b) return '';
-      return `<div class="mid-banner" style="background-color:${esc(b.bgColor || '#a8834f')};color:${esc(b.textColor || '#fff')};${b.image ? `background-image:url('${esc(asset(b.image))}')` : ''}"><div class="wrap">
+      return `<div class="mid-banner${b.image ? ' has-img' : ''}" style="background-color:${esc(b.bgColor || '#a8834f')};color:${esc(b.textColor || '#fff')};${b.image ? `background-image:url('${esc(asset(b.image))}')` : ''}"><div class="wrap">
         <div><h3>${esc(b.title)}</h3>${b.subtitle ? `<p>${esc(b.subtitle)}</p>` : ''}</div>
         ${b.buttonText ? `<a class="btn" href="${esc(btnHref(b.buttonLink))}">${esc(b.buttonText)} ${icon('arrow')}</a>` : ''}</div></div>`;
     },
