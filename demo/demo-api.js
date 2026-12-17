@@ -187,12 +187,4 @@
     catch (e) { console.error(e); return err('데모 처리 오류: ' + e.message, 500); }
   };
 
-  // 데모 안내 리본
-  addEventListener('DOMContentLoaded', () => {
-    const r = document.createElement('div');
-    r.innerHTML = '데모 버전 · 데이터는 이 브라우저에만 저장됩니다 <button style="margin-left:8px;text-decoration:underline;color:inherit;background:none;border:0;cursor:pointer;font:inherit">초기화</button>';
-    r.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:9999;background:#c0392b;color:#fff;font:600 12px/1 sans-serif;padding:8px 12px;border-radius:20px;box-shadow:0 4px 12px rgba(0,0,0,.2)';
-    r.querySelector('button').onclick = () => confirm('데모 데이터를 처음 상태로 되돌릴까요?') && window.resetDemo();
-    document.body.appendChild(r);
-  });
 })();
