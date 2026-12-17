@@ -15,6 +15,7 @@
     ['배너·팝업', [['banners', '배너 관리'], ['popups', '팝업 관리']]],
     ['상품', [['products', '상품 관리'], ['extras', '추가품목 정찰가']]],
     ['게시판', [['boards', '게시판 관리'], ['posts', '게시글 관리'], ['reviews', '이용후기'], ['faqs', '자주 묻는 질문']]],
+    ['헬스플러스', [['members', '헬스플러스 회원'], ['membership', '가입·결제 설정']]],
     ['SNS', [['sns-studio', 'SNS 배포'], ['sns-history', '배포 이력'], ['sns-accounts', 'SNS 계정']]],
   ];
   const MENU_LABEL = Object.fromEntries(MENU_GROUPS.flatMap(([, it]) => it));
@@ -44,6 +45,8 @@
     if (a === 'activity' || a === 'online' || a === 'admins') return 'master';
     if (a === 'settings') return read ? null : ['settings'];
     if (a === 'typography') return ['typography', 'settings'];
+    if (a === 'membership') return read ? ['membership', 'members'] : ['membership'];
+    if (a === 'member-orders') return ['members', 'membership'];
     if (a === 'geo') return ['geo'];
     if (a === 'content') return ['content'];
     if (a === 'main-sections') return ['sections'];
@@ -74,8 +77,8 @@
   }
 
   /* ---------- 활동 기록 문구 ---------- */
-  const COL_LABEL = { banners: '배너', popups: '팝업', products: '상품', extras: '추가품목', reviews: '이용후기', faqs: 'FAQ', notices: '공지', inquiries: '상담신청', customers: '고객', funerals: '장례', staff: '의전팀장', admins: '관리자 계정', menus: '메뉴', boards: '게시판', posts: '게시글', pages: '페이지' };
-  const SENSITIVE_READ = { customers: '고객 DB 조회', inquiries: '상담신청 조회', funerals: '장례 목록 조회' };
+  const COL_LABEL = { banners: '배너', popups: '팝업', products: '상품', extras: '추가품목', reviews: '이용후기', faqs: 'FAQ', notices: '공지', inquiries: '상담신청', customers: '고객', funerals: '장례', staff: '의전팀장', admins: '관리자 계정', menus: '메뉴', boards: '게시판', posts: '게시글', pages: '페이지', members: '헬스플러스 회원' };
+  const SENSITIVE_READ = { customers: '고객 DB 조회', inquiries: '상담신청 조회', funerals: '장례 목록 조회', members: '헬스플러스 회원 조회', 'member-orders': '헬스플러스 결제 내역 조회' };
   const itemLabel = (x) => (x && (x.no ? `${x.no}${x.name || x.deceased ? ' ' + (x.name || x.deceased) : ''}` : x.title || x.name || x.username || x.label || x.question)) || '';
   function describe(method, p, body, item) {
     const path = String(p || '').replace(/^\/api\/admin\/?/, '').split('?')[0];
@@ -85,6 +88,7 @@
     if (a === 'upload' || a === 'upload-file') return { action: '파일 올리기', menu: '파일', target: '' };
     if (a === 'password') return { action: '비밀번호 변경', menu: '계정', target: '본인' };
     if (a === 'settings') return { action: '수정', menu: '기본정보·SEO', target: '사이트 설정' };
+    if (a === 'membership') return { action: '수정', menu: '헬스플러스 가입·결제 설정', target: body && body.pg ? '결제 설정' : '가입 안내·약관' };
     if (a === 'typography') return { action: '수정', menu: '글씨체·글자 크기', target: `제목 ${body && body.fontTitle || ''} · 본문 ${body && body.fontBody || ''} · PC ${body && body.fontScale || ''}% · 모바일 ${body && body.fontScaleMobile || ''}%` };
     if (a === 'geo') return { action: '수정', menu: 'AI 검색·GEO 최적화', target: '목표 키워드 및 페이지 메타데이터' };
     if (a === 'content') return { action: '수정', menu: '화면 콘텐츠', target: b || '' };

@@ -39,7 +39,7 @@ for (const [data, template] of [
   fs.writeFileSync(path.join(dist, data.url), geo.doc(template, data));
   generated.push(data.url);
 }
-for (const f of ['page.html', 'board.html', 'admin/index.html']) {
+for (const f of ['page.html', 'board.html', 'join.html', 'admin/index.html']) {
   const file = path.join(dist, f);
   fs.writeFileSync(file, fs.readFileSync(file,'utf8').replace('</head>', '<meta name="robots" content="noindex,follow">\n</head>'));
 }
@@ -52,7 +52,7 @@ const inject = (file, src) => {
   html = html.replace('<head>', `<head>\n<script src="${src}?v=${V}"></script>`);
   fs.writeFileSync(file, html);
 };
-for (const f of [...generated, 'board.html', 'page.html']) inject(path.join(dist, f), 'js/demo-api.js');
+for (const f of [...generated, 'board.html', 'page.html', 'join.html']) inject(path.join(dist, f), 'js/demo-api.js');
 inject(path.join(dist, 'admin', 'index.html'), '../js/demo-api.js');
 // Preserve previously circulated bare-slug links. A base element keeps all
 // assets and internal navigation rooted at this project, not the alias folder.

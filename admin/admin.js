@@ -25,6 +25,7 @@ function loadExcel() {
   return (_xlLib ||= new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = '../js/vendor/exceljs.min.js'; sc.onload = () => ok(window.ExcelJS); sc.onerror = () => { _xlLib = null; no(new Error('엑셀 모듈을 불러오지 못했습니다')); }; document.head.appendChild(sc); }));
 }
 const XL_COLS = {
+  members: [['no', '회원번호'], ['status', '상태'], ['createdAt', '가입일시', 'dt'], ['name', '이름'], ['phone', '휴대폰'], ['birth', '생년월일'], ['gender', '성별'], ['email', '이메일'], ['zip', '우편번호'], ['address', '주소'], ['addressDetail', '상세주소'], ['fee', '가입비', 'money'], ['paidAt', '결제일시', 'dt'], ['payMethod', '결제수단'], ['cardName', '카드사'], ['authNum', '승인번호'], ['tid', '거래번호(TID)'], ['moid', '주문번호'], ['usedCount', '사용 구좌'], ['marketing', '마케팅 동의'], ['memo', '메모', 'wrap']],
   inquiries: [['no', '접수번호'], ['createdAt', '신청일시', 'dt'], ['status', '상태'], ['type', '유형'], ['name', '성함'], ['phone', '연락처'], ['product', '관심 상품'], ['region', '지역'], ['message', '문의 내용', 'wrap'], ['source', '유입 경로'], ['manager', '담당자'], ['logs', '상담 이력', 'logs']],
   funerals: [['no', '접수번호'], ['status', '진행'], ['startDate', '시작일'], ['deceased', '고인'], ['chiefMourner', '상주'], ['chiefPhone', '상주 연락처'], ['funeralHall', '장례식장'], ['productName', '상품'], ['customerItems', '고객 정산 항목 합계', 'sum'], ['discount', '할인', 'won'], ['totalAmount', '고객 청구액', 'won'], ['paidAmount', '입금액', 'won'], ['payStatus', '고객 정산'], ['teamItems', '의전팀 지급 합계', 'sum'], ['manager', '담당자'], ['memo', '메모', 'wrap']],
 };
@@ -638,18 +639,65 @@ const R = {
     rowActions: [{ key: 'view', label: '보기', fn: (r) => open(`${window.BASE || ''}/page.html?p=${r.slug}`) }],
     copyTransform: (r) => ({ ...r, title: r.title + ' (복사본)', slug: r.slug + '-copy', visible: false }),
     defaults: { visible: true },
-    fields: [
-      { key: 'title', label: '페이지 제목', type: 'text', required: true }, { key: 'slug', label: '페이지 주소 (영문)', type: 'text', required: true, hint: 'page.html?p=영문주소' },
-      { key: 'subtitle', label: '부제목 (공유 시 설명으로도 쓰임)', type: 'text', full: true }, { key: 'heroImage', label: '상단 배경 이미지', type: 'image', size: '1920×500', note: '왼쪽은 배경색으로 덮이고 오른쪽에 사진이 보임' },
-      { key: 'heroStyle', label: '상단 배경 스타일', type: 'select', options: [['black', '블랙 + 흰 글씨'], ['beige', '베이지 + 검정 글씨'], ['gold', '골드 + 흰 글씨']] },
-      { key: 'ctaStyle', label: '하단 상담 배너 스타일', type: 'select', options: [['black', '블랙 + 골드 포인트'], ['gold', '골드 + 블랙 버튼'], ['beige', '베이지 + 골드 라인']] },
-      { key: 'downloadUrl', label: '다운로드 파일 (소개서 등)', type: 'file', hint: 'PPT·PDF·한글·워드·엑셀 파일 (20MB 이하). 넣으면 상단에 다운로드 버튼이 생깁니다.' },
-      { key: 'downloadLabel', label: '다운로드 버튼 문구', type: 'text', placeholder: '소개서 다운받기' }, { key: 'downloadName', label: '내려받을 파일 이름', type: 'text', placeholder: '3일의약속_소개서.pptx' },
-      { key: 'shareButton', label: '나에게 공유하기 버튼', type: 'switch', text: '카카오톡 나에게 보내기·SNS 공유 버튼 표시', default: true },
-      { key: 'content', label: '내용', type: 'editor', copy: true },
-      { key: 'hideCta', label: '하단 상담 배너 숨기기', type: 'switch' }, { key: 'visible', label: '노출', type: 'switch', text: '공개' },
-    ],
-    beforeSave: (b) => { b.slug = String(b.slug).toLowerCase().replace(/[^a-z0-9-_]/g, ''); return b.slug ? b : (toast('영문 주소를 입력하세요', 1), null); },
+    fields: (d) => {
+      const head = [
+        { key: 'title', label: '페이지 제목', type: 'text', required: true }, { key: 'slug', label: '페이지 주소 (영문)', type: 'text', required: true, hint: 'page.html?p=영문주소' },
+        { key: 'template', label: '페이지 종류', type: 'select', options: [['', '일반 (자유 편집)'], ...Object.entries(PAGE_TPL.TEMPLATES).map(([k, t]) => [k, t.label])], hint: '종류를 바꾸면 저장 후 다시 열 때 입력 칸이 바뀝니다.' },
+        { key: 'subtitle', label: '부제목 (공유 시 설명으로도 쓰임)', type: 'text', full: true }, { key: 'heroImage', label: '상단 배경 이미지', type: 'image', size: '1920×500', note: '왼쪽은 배경색으로 덮이고 오른쪽에 사진이 보임' },
+        { key: 'heroStyle', label: '상단 배경 스타일', type: 'select', options: [['black', '블랙 + 흰 글씨'], ['beige', '베이지 + 검정 글씨'], ['gold', '골드 + 흰 글씨']] },
+      ];
+      const tail = [{ key: 'hideCta', label: '하단 상담 배너 숨기기', type: 'switch' }, { key: 'visible', label: '노출', type: 'switch', text: '공개' }];
+      if (d.template === 'about') return [...head,
+        { type: 'section', label: '헬스조선 소개 (맨 위)' },
+        { key: 'introHeadStrong', label: '제목 강조 글자 (색 강조)', type: 'text', placeholder: '헬스조선은' }, { key: 'introHead', label: '제목 나머지', type: 'text', placeholder: '조선미디어그룹의 일원으로서' },
+        { key: 'introText', label: '소개 글 (줄바꿈 그대로 표시)', type: 'textarea', rows: 6, full: true },
+        { key: 'introLogo', label: '로고 이미지', type: 'image', size: '207×62', note: '가로형 로고', free: true },
+        { type: 'section', label: 'CEO 인사말 탭' },
+        { key: 'ceoTabLabel', label: '탭 이름', type: 'text', placeholder: 'CEO 인사말' },
+        { key: 'ceoPhoto', label: 'CEO 사진', type: 'image', size: '500×556', note: '세로 사진 권장 · 비율을 바꾸지 않고 그대로 표시 (모바일에서는 작게 줄어듭니다)', free: true },
+        { key: 'ceoTitle', label: '사진 아래 직함', type: 'text', placeholder: '헬스조선 대표이사' }, { key: 'ceoName', label: '이름', type: 'text', placeholder: '임호준' },
+        { key: 'ceoHeadline', label: '인사말 제목 (선택)', type: 'textarea', rows: 2, full: true },
+        { key: 'ceoText', label: '인사말 본문 (빈 줄로 문단 구분)', type: 'textarea', rows: 18, full: true },
+        { key: 'ceoDate', label: '날짜', type: 'text', placeholder: '2023. 8. 1.' }, { key: 'ceoSignLine', label: '맺음말', type: 'text', placeholder: '헬스조선 대표이사 임호준 올림' },
+        { key: 'ceoSign', label: '서명 이미지 (선택)', type: 'image', size: '106×48', note: '흰 배경 또는 투명 PNG', free: true },
+        { type: 'section', label: 'BI소개 탭' },
+        { key: 'biTabLabel', label: '탭 이름', type: 'text', placeholder: 'BI소개' },
+        { key: 'biConceptTitle', label: '디자인 콘셉트 제목', type: 'text', placeholder: 'Design Concept' },
+        { key: 'biImage', label: '대표 BI 이미지', type: 'image', size: '400×240', free: true },
+        { key: 'biConceptText', label: '디자인 콘셉트 설명', type: 'textarea', rows: 8, full: true },
+        { key: 'biBasicTitle', label: '기본형 제목', type: 'text', placeholder: 'Basic Concept' },
+        { key: 'biBasic', label: '기본형 (가로형·세로형 등)', type: 'list', fields: [{ key: 'label', label: '이름', type: 'text' }, { key: 'image', label: '이미지', type: 'image', free: true }] },
+        { key: 'biColorTitle', label: '색상 제목', type: 'text', placeholder: 'Color System' },
+        { key: 'biColors', label: '색상', type: 'list', fields: [{ key: 'name', label: '이름', type: 'text', placeholder: 'RED' }, { key: 'hex', label: '색 (#코드)', type: 'text', placeholder: '#d71920' }, { key: 'pantone', label: 'PANTONE', type: 'text' }, { key: 'cmyk', label: 'CMYK', type: 'text' }, { key: 'rgb', label: 'RGB', type: 'text' }] },
+        ...tail];
+      if (d.template === 'membership') return [...head,
+        { type: 'section', label: '맨 위 배너' },
+        { key: 'heroTitle', label: '큰 제목 (줄바꿈 가능)', type: 'textarea', rows: 2, full: true }, { key: 'heroText', label: '설명', type: 'text', full: true },
+        { key: 'heroButton', label: '버튼 문구', type: 'text', placeholder: '회원가입 바로가기' }, { key: 'joinUrl', label: '가입 버튼 연결 주소', type: 'text', placeholder: 'join.html' },
+        { key: 'bannerImage', label: '배너 이미지', type: 'image', size: '1200×440', note: '오른쪽에 그림이 있는 가로 배너 · 왼쪽에 글씨가 올라감', free: true },
+        { type: 'section', label: '소개 (休·生·終)' },
+        { key: 'pillarEyebrow', label: '영문 소제목', type: 'text' }, { key: 'pillarTitle', label: '제목', type: 'text', full: true }, { key: 'pillarText', label: '설명', type: 'textarea', rows: 2, full: true },
+        { key: 'pillars', label: '항목', type: 'list', fields: [{ key: 'title', label: '제목', type: 'text' }, { key: 'text', label: '설명 (줄바꿈 가능)', type: 'textarea', rows: 2 }] },
+        { type: 'section', label: '주요 혜택' },
+        { key: 'benefitEyebrow', label: '영문 소제목', type: 'text' }, { key: 'benefitTitle', label: '제목', type: 'text', full: true },
+        { key: 'benefitImage', label: '왼쪽 그림', type: 'image', size: '500×600', free: true },
+        { key: 'benefits', label: '혜택', type: 'list', fields: [{ key: 'image', label: '아이콘 그림', type: 'image', free: true }, { key: 'title', label: '제목', type: 'text' }, { key: 'text', label: '설명 (줄바꿈 가능)', type: 'textarea', rows: 2 }] },
+        { key: 'benefitNote', label: '혜택 안내 문구', type: 'textarea', rows: 2, full: true },
+        { type: 'section', label: '사용 설명서' },
+        { key: 'guideEyebrow', label: '영문 소제목', type: 'text' }, { key: 'guideTitle', label: '제목', type: 'text', full: true },
+        { key: 'guides', label: '항목', type: 'list', fields: [{ key: 'image', label: '사진', type: 'image', size: '590×300', free: true }, { key: 'title', label: '제목', type: 'text' }, { key: 'text', label: '내용 (한 줄에 하나)', type: 'textarea', rows: 3 }] },
+        { type: 'section', label: '맨 아래 가입 안내' },
+        { key: 'ctaTitle', label: '제목', type: 'text', full: true }, { key: 'ctaText', label: '설명', type: 'text', full: true }, { key: 'ctaButton', label: '버튼 문구', type: 'text', placeholder: '회원가입 바로가기 →' },
+        ...tail];
+      return [...head,
+        { key: 'ctaStyle', label: '하단 상담 배너 스타일', type: 'select', options: [['black', '블랙 + 골드 포인트'], ['gold', '골드 + 블랙 버튼'], ['beige', '베이지 + 골드 라인']] },
+        { key: 'downloadUrl', label: '다운로드 파일 (소개서 등)', type: 'file', hint: 'PPT·PDF·한글·워드·엑셀 파일 (20MB 이하). 넣으면 상단에 다운로드 버튼이 생깁니다.' },
+        { key: 'downloadLabel', label: '다운로드 버튼 문구', type: 'text', placeholder: '소개서 다운받기' }, { key: 'downloadName', label: '내려받을 파일 이름', type: 'text', placeholder: '3일의약속_소개서.pptx' },
+        { key: 'shareButton', label: '나에게 공유하기 버튼', type: 'switch', text: '카카오톡 나에게 보내기·SNS 공유 버튼 표시', default: true },
+        { key: 'content', label: '내용', type: 'editor', copy: true },
+        ...tail];
+    },
+    beforeSave: (b, old) => { b.slug = String(b.slug).toLowerCase().replace(/[^a-z0-9-_]/g, ''); if (!b.slug) return (toast('영문 주소를 입력하세요', 1), null); const tp = b.template ?? (old && old.template); if (tp && PAGE_TPL.TEMPLATES[tp]) b.content = PAGE_TPL.toHtml({ ...(old || {}), ...b, template: tp }); return b; },
   },
   reviews: {
     col: 'reviews', title: '이용후기', copy: true, search: ['title', 'author', 'content'],
@@ -664,6 +712,28 @@ const R = {
     columns: [{ label: '순서', key: 'order', num: true }, { label: '분류', key: 'category' }, { label: '질문', render: (r) => `<span class="strong">${esc(r.question)}</span>` }, { label: '노출', key: 'visible', toggle: true }],
     defaults: { visible: true, order: 99 },
     fields: [{ key: 'category', label: '분류', type: 'text' }, { key: 'order', label: '순서', type: 'number' }, { key: 'question', label: '질문', type: 'text', required: true, full: true }, { key: 'answer', label: '답변', type: 'textarea', rows: 6, required: true }, { key: 'visible', label: '노출', type: 'switch' }],
+  },
+  members: {
+    col: 'members', title: '헬스플러스 회원', csv: true, wide: true, search: ['name', 'phone', 'no', 'email', 'memo'], searchLabel: '이름, 휴대폰, 회원번호, 이메일, 메모',
+    desc: '홈페이지 회원가입(가입비 결제)으로 들어온 헬스플러스 멤버십 회원입니다. 결제 설정 전 신청은 "결제 전"으로 들어오니 결제 안내 후 상태를 "정상"으로 바꿔 주세요. 회원 정보는 해지 후 5년 보관(약관 기준)이며, 90일 자동 파기 대상이 아닙니다.',
+    filters: [{ key: 'status', label: '상태', options: ['정상', '결제 전', '해지', '환불'] }],
+    columns: [{ label: '상태', render: (r) => pill(r.status, { 정상: 'ok', '결제 전': 'warn', 해지: 'bad', 환불: 'bad' }) }, { label: '회원번호', key: 'no' }, { label: '이름', render: (r) => `<span class="strong">${esc(r.name)}</span>` }, { label: '휴대폰', render: (r) => esc(maskP(r.phone)) }, { label: '가입비', num: true, render: (r) => won(r.fee) + '원' }, { label: '결제', render: (r) => r.paidAt ? `${esc(r.cardName || r.payMethod || '')}<div class="sub">${dt(r.paidAt)}</div>` : '<span class="sub">-</span>' }, { label: '사용 구좌', render: (r) => `${Number(r.usedCount) || 0} / 4` }, { label: '가입일', render: (r) => day(r.createdAt) }],
+    defaults: () => ({ status: '정상', fee: 100000, usedCount: 0 }),
+    fields: [
+      { type: 'section', label: '회원 정보' },
+      { key: 'no', label: '회원번호', type: 'text' }, { key: 'status', label: '상태', type: 'select', options: ['정상', '결제 전', '해지', '환불'] },
+      { key: 'name', label: '이름', type: 'text', required: true }, { key: 'phone', label: '휴대폰', type: 'text', required: true },
+      { key: 'birth', label: '생년월일', type: 'text', placeholder: '1960-01-01' }, { key: 'gender', label: '성별', type: 'select', options: ['', '남', '여'] },
+      { key: 'email', label: '이메일', type: 'text', full: true }, { key: 'zip', label: '우편번호', type: 'text' }, { key: 'address', label: '주소', type: 'text' }, { key: 'addressDetail', label: '상세주소', type: 'text', full: true },
+      { key: 'marketing', label: '마케팅 활용 동의', type: 'switch', text: '동의' },
+      { type: 'section', label: '멤버십 이용 (1인 4구좌)' },
+      { key: 'usedCount', label: '사용한 구좌 수', type: 'number', hint: '4구좌 모두 쓰면 회원 자격이 종료됩니다 (약관 제5조).' },
+      { key: 'memo', label: '메모 (구좌 사용 내역, 양도 등)', type: 'textarea', rows: 4, full: true },
+      { type: 'section', label: '결제 정보' },
+      { key: 'fee', label: '가입비', type: 'money' }, { key: 'paidAt', label: '결제일시', type: 'text' }, { key: 'payMethod', label: '결제수단', type: 'text' }, { key: 'cardName', label: '카드사', type: 'text' },
+      { key: 'authNum', label: '승인번호', type: 'text' }, { key: 'tid', label: '거래번호 (TID)', type: 'text' }, { key: 'moid', label: '주문번호', type: 'text' },
+      { key: 'receiptUrl', label: '영수증 주소', type: 'readonly', render: (d) => d.receiptUrl ? `<a href="${esc(d.receiptUrl)}" target="_blank" rel="noopener" style="color:var(--accent)">카드 영수증 열기</a>` : '-' },
+    ],
   },
   customers: {
     col: 'customers', title: '고객', csv: true, wide: true, search: ['name', 'phone', 'no', 'memo', 'tags'], searchLabel: '이름, 연락처, 고객번호, 메모',
@@ -703,6 +773,7 @@ const NAV = [
   ['배너·팝업', [['banners', '배너 관리', 'banner'], ['popups', '팝업 관리', 'pop']]],
   ['상품', [['products', '상품 관리', 'box'], ['extras', '추가품목 정찰가', 'tag']]],
   ['게시판', [['boards', '게시판 관리', 'board'], ['posts', '게시글 관리', 'doc'], ['reviews', '이용후기', 'star'], ['faqs', '자주 묻는 질문', 'faq']]],
+  ['헬스플러스', [['members', '헬스플러스 회원', 'user'], ['membership', '가입·결제 설정', 'set']]],
   ['SNS', [['sns-studio', 'SNS 배포', 'share'], ['sns-history', '배포 이력', 'hist'], ['sns-accounts', 'SNS 계정', 'key']]],
   ['설정', [['admins', '관리자·권한', 'lock'], ['activity', '활동 기록·접속', 'hist'], ['password', '비밀번호 변경', 'key']]],
 ];
@@ -1448,4 +1519,41 @@ SCREENS.typography = async (root) => {
   $('#tySave', root).onclick = async () => { try { const r = await api('/api/admin/typography', { method: 'PUT', body: cur }); cur = TYPO.clean(r); toast('저장했습니다. 홈페이지에 반영됩니다.'); SCREENS.typography(root); } catch (e) { toast(e.message, 1); } };
   addEventListener('resize', fit);
   show(); load();
+};
+
+
+/* 헬스플러스 가입·결제 설정 */
+SCREENS.membership = async (root) => {
+  const m = await api('/api/admin/membership');
+  const form = buildForm([
+    { type: 'section', label: '가입 안내' },
+    { key: 'fee', label: '가입비 (원)', type: 'money', hint: '결제 금액은 서버에서 이 값으로만 정합니다.' }, { key: 'goodsName', label: '결제창에 보일 상품명', type: 'text' },
+    { key: 'joinTitle', label: '가입 화면 제목', type: 'text' }, { key: 'joinIntro', label: '가입 화면 안내 문구', type: 'text' },
+    { key: 'doneMessage', label: '가입 완료 안내 문구', type: 'textarea', rows: 2, full: true },
+    { key: 'agreements', label: '동의 항목 (회원약관 · 개인정보 취급방침 · 마케팅 활용 동의 등)', type: 'list', fields: [
+      { key: 'title', label: '제목', type: 'text' }, { key: 'key', label: '영문 이름 (바꾸지 마세요)', type: 'text' },
+      { key: 'required', label: '필수 여부', type: 'switch', text: '필수 동의' }, { key: 'text', label: '내용', type: 'textarea', rows: 12 },
+    ] },
+    { type: 'section', label: '결제 (이노페이 · ㈜인피니소프트)' },
+    { key: 'pgEnabled', label: '온라인 결제 사용', type: 'switch', text: 'MID·MerchantKey를 넣고 켜면 가입 화면에서 카드 결제를 합니다' },
+    { key: 'pgMode', label: '구분', type: 'select', options: [['test', '테스트 (이노페이 테스트 MID)'], ['live', '실제 결제']] },
+    { key: 'pgMid', label: '가맹점 MID', type: 'text', placeholder: 'testpay01m', hint: '이노페이 계약 후 받은 가맹점 아이디' },
+    { key: 'pgKey', label: 'MerchantKey', type: 'text', inputType: 'password', hint: '암호화해서 저장하고 다시 보여주지 않습니다. 바꿀 때만 새로 입력하세요.' },
+    { key: 'pgStatus', label: '상태', type: 'readonly', full: true, render: () => m.payReady ? '<b style="color:var(--ok)">● 결제 연결됨</b> — 가입 화면에서 카드 결제창이 열립니다.' : '<b style="color:var(--warn)">● 결제 미연결</b> — 지금은 결제 없이 "가입 신청(결제 전)"으로 받습니다.' },
+    { key: 'pgHelp', label: '이노페이 가맹점 관리자에 등록할 주소', type: 'readonly', full: true, render: () => `결과 받는 주소(returnUrl): <code>${esc(location.origin)}/api/membership/pay/return</code> — 실제 도메인으로 옮긴 뒤 그 주소로 바뀝니다.` },
+  ], { ...m, pgEnabled: m.pg.enabled, pgMode: m.pg.mode, pgMid: m.pg.mid, pgKey: m.pg.merchantKey });
+  const card = h('<div class="card"><div class="card-b"></div><div class="card-h" style="border-top:1px solid var(--line2);border-bottom:0;justify-content:flex-end"></div></div>');
+  $('.card-b', card).appendChild(form.el);
+  $('.card-h', card).append(btn('저장', 'btn-p', async () => {
+    const v = form.get();
+    try {
+      await api('/api/admin/membership', { method: 'PUT', body: { fee: v.fee, goodsName: v.goodsName, joinTitle: v.joinTitle, joinIntro: v.joinIntro, doneMessage: v.doneMessage, agreements: v.agreements, pg: { enabled: v.pgEnabled, mode: v.pgMode, mid: v.pgMid, merchantKey: v.pgKey } } });
+      toast('저장했습니다'); SCREENS.membership(root);
+    } catch (e) { toast(e.message, 1); }
+  }));
+  root.innerHTML = '<p class="desc">헬스플러스 회원가입 화면(join.html)의 가입비·약관과 이노페이 결제 연결을 설정합니다. 멤버십 소개 페이지 내용은 <a href="#/pages" style="color:var(--accent)">페이지 관리 &gt; 헬스플러스 멤버십</a>에서 고칩니다.</p>';
+  root.appendChild(card);
+  const L = await api('/api/admin/member-orders').catch(() => []);
+  const lc = h(`<div class="card" style="margin-top:16px"><div class="card-h"><h3>최근 가입·결제 시도</h3></div><div class="tw"><table class="t"><thead><tr><th>일시</th><th>주문번호</th><th>신청인</th><th class="num">금액</th><th>상태</th><th>메모</th></tr></thead><tbody>${L.slice(0, 50).map((o) => `<tr><td style="white-space:nowrap">${dt(o.createdAt)}</td><td>${esc(o.moid)}</td><td>${esc(o.applicant && o.applicant.name)}</td><td class="num">${won(o.amount)}</td><td>${pill(o.status, { 결제완료: 'ok', 결제실패: 'bad', 결제대기: 'warn', '신청(결제 전)': 'info' })}</td><td class="sub">${esc(o.failMsg || '')}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">아직 기록이 없습니다.</td></tr>'}</tbody></table></div></div>`);
+  root.appendChild(lc);
 };

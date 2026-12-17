@@ -35,6 +35,16 @@ const CONTENT_SCHEMA = [
       { key: 'desc', label: '설명', type: 'textarea' },
       { key: 'note', label: '하단 안내문', type: 'textarea' },
       { key: 'extrasTitle', label: '추가품목 표 제목', type: 'text' },
+      { key: 'bandTitle', label: '상단 띠 문구 (줄바꿈 가능)', type: 'textarea' },
+      { key: 'bandImage', label: '상단 띠 배경 사진', type: 'image', size: '1200×600', note: '어둡게 덮어 글씨가 올라감' },
+      { key: 'features', label: '특징 4가지', type: 'list', fields: [
+        { key: 'image', label: '아이콘', type: 'image', free: true },
+        { key: 'title', label: '제목', type: 'text' },
+        { key: 'text', label: '설명 (줄바꿈 가능)', type: 'textarea' },
+      ] },
+      { key: 'priceLabel', label: '일반 가격 이름', type: 'text', placeholder: '비회원' },
+      { key: 'memberPriceLabel', label: '회원 가격 이름', type: 'text', placeholder: '플러스회원' },
+      { key: 'memberLink', label: '회원 가격 안내 링크', type: 'text', placeholder: 'page.html?p=membership' },
     ],
   },
   {
@@ -97,6 +107,13 @@ const CONTENT_SCHEMA = [
 ];
 
 const P = (category, name, detail = '', price = 0) => ({ category, name, detail, price });
+const { REAL_PRODUCTS, PRODUCT_FEATURES, ABOUT_PAGE, MEMBERSHIP_PAGE } = require('./seed-3promise');
+const { MEMBERSHIP_CONFIG } = require('./seed-terms');
+const HEALTHPLUS_MENUS = () => [
+  { id: 'm7', parentId: '', label: '헬스플러스', type: 'page', target: 'membership', visible: true, order: 7 },
+  { id: 'm7a', parentId: 'm7', label: '헬스플러스 멤버십', type: 'page', target: 'membership', visible: true, order: 1 },
+  { id: 'm7b', parentId: 'm7', label: '회원가입', type: 'link', target: 'join.html', visible: true, order: 2 },
+];
 
 /* 이용후기 게시판 — 기존 3promise.com 이용후기 411건 이전분 (data/reviews-import.json) */
 const REVIEW_BOARD = () => ({ id: 'brd_review', slug: 'review', name: '이용후기', description: '3일의약속과 함께한 가족들이 직접 남겨주신 이용후기입니다.', skin: 'list', perPage: 15, showOnMain: false, showDate: false, viewStart: 0, visible: true, order: 4, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
@@ -193,6 +210,7 @@ function buildSeed(hash, initPw = 'admin1234') {
         desc: '가족 규모와 원하시는 예우에 맞춰 선택하세요. 모든 상품은 가입 없이 장례 후 정산합니다.',
         note: '※ 표시 금액은 부가세 포함 정찰가이며, 장례식장 사용료(빈소·안치실)와 식대, 화장장·장지 비용은 이용하신 시설에 직접 지불하시는 비용으로 상품가에 포함되지 않습니다.\n※ 관외(서비스 권역 밖) 운구 시 거리에 따라 추가 비용이 발생할 수 있으며, 반드시 사전에 안내해 드립니다.',
         extrasTitle: '추가 선택 품목 정찰가',
+        ...PRODUCT_FEATURES(),
       },
       included: {
         eyebrow: 'ALL INCLUSIVE',
@@ -306,7 +324,7 @@ function buildSeed(hash, initPw = 'admin1234') {
 
     menus: [
       { id: 'm1', parentId: '', label: '3일의약속', type: 'section', target: 'intro', visible: true, order: 1 },
-      { id: 'm1a', parentId: 'm1', label: '회사소개', type: 'section', target: 'intro', visible: true, order: 1 },
+      { id: 'm1a', parentId: 'm1', label: '회사소개', type: 'page', target: 'about', visible: true, order: 1 },
       { id: 'm1b', parentId: 'm1', label: '공지사항', type: 'board', target: 'notice', visible: true, order: 2 },
       { id: 'm1c', parentId: 'm1', label: '언론홍보', type: 'board', target: 'press', visible: true, order: 3 },
       { id: 'm2', parentId: '', label: '상품안내', type: 'section', target: 'products', visible: true, order: 2 },
@@ -322,6 +340,7 @@ function buildSeed(hash, initPw = 'admin1234') {
       { id: 'm6a', parentId: 'm6', label: '자주 묻는 질문', type: 'section', target: 'faq', visible: true, order: 1 },
       { id: 'm6b', parentId: 'm6', label: '상담 신청', type: 'section', target: 'contact', visible: true, order: 2 },
       { id: 'm6c', parentId: 'm6', label: '장례 정보', type: 'board', target: 'guide', visible: true, order: 3 },
+      ...HEALTHPLUS_MENUS(),
     ],
 
     boards: [
@@ -339,6 +358,8 @@ function buildSeed(hash, initPw = 'admin1234') {
     ],
 
     pages: [
+      ABOUT_PAGE(),
+      MEMBERSHIP_PAGE(),
       { id: 'pg_privacy', slug: 'privacy', title: '개인정보처리방침', subtitle: '', heroImage: '', hideCta: true, content: '<p>(주)헬스조선(이하 회사)은 개인정보 보호법에 따라 이용자의 개인정보를 보호하고 이와 관련한 고충을 신속하게 처리하기 위하여 다음과 같이 개인정보처리방침을 수립·공개합니다.</p><h3>1. 수집하는 개인정보 항목</h3><p>성함, 연락처, 지역, 상담 내용</p><h3>2. 수집 및 이용 목적</h3><p>장례 상담 및 서비스 제공</p><h3>3. 보유 및 이용 기간</h3><p>상담 완료 후 1년. 관계 법령에 따라 보존할 필요가 있는 경우 해당 기간 동안 보관합니다.</p><p>※ 관리자 &gt; 페이지 관리에서 회사의 실제 방침으로 교체해 주세요.</p>', visible: true, createdAt: t, updatedAt: t },
       { id: 'pg_terms', slug: 'terms', title: '이용약관', subtitle: '', heroImage: '', hideCta: true, content: '<p>관리자 &gt; 페이지 관리에서 이용약관 내용을 입력해 주세요.</p>', visible: true, createdAt: t, updatedAt: t },
       { id: 'pg_jangji', slug: 'jangji', title: '장지 서비스', subtitle: '지역별 추천 장지와 방식 비교, 답사부터 안치까지 함께합니다', heroImage: '/img/site/page_jangji.jpg', heroStyle: 'gold', shareButton: true, content: "<h2>장지, 이렇게 고르세요</h2><table><tbody><tr><th>방식</th><th>특징</th><th>이런 분께</th></tr><tr><td>봉안당</td><td>실내 시설에 유골함을 모심. 날씨와 관계없이 참배 가능</td><td>자주 찾아뵙고 싶은 가족</td></tr><tr><td>자연장 (잔디·화초)</td><td>골분을 잔디·화초 아래 묻음. 비용이 비교적 낮고 관리 부담이 적음</td><td>간소하고 자연친화적인 장례를 원하는 분</td></tr><tr><td>수목장</td><td>골분을 나무 아래 묻음. 가족목·공동목으로 나뉨</td><td>숲에서 쉬기를 바라는 고인</td></tr></tbody></table><p>※ 자연장은 한 번 안장하면 유골을 돌려받거나 옮길 수 없는 방식이 일반적입니다. 가족과 충분히 상의해 결정하세요.</p><h2>지역별 추천 장지 (공설·국립 시설)</h2><p>이용 자격(관내 거주 등)·사용료·잔여 기수는 시설마다 다르고 수시로 바뀝니다. 상담 시 최신 정보로 다시 확인해 안내해 드립니다.</p><table><tbody><tr><th>권역</th><th>장지</th><th>운영</th><th>안장 방식</th><th>위치</th><th>참고</th></tr><tr><td>서울</td><td>서울시립 용미리 묘지 자연장지</td><td>서울시설공단</td><td>자연장 (수목형·정원형·잔디)</td><td>경기 파주시 광탄면 용미리</td><td>서울시립 봉안당은 2022년 이후 일반인 신규 봉안 중단 → 자연장 위주 상담</td></tr><tr><td>서울</td><td>서울시립승화원</td><td>서울시설공단</td><td>화장 · 유택동산(산골)</td><td>경기 고양시 덕양구 통일로 504</td><td>서울 서북권 화장</td></tr><tr><td>서울</td><td>서울추모공원</td><td>서울시설공단</td><td>화장 · 유택동산(산골)</td><td>서울 서초구 양재대로12길 74</td><td>서울 동남권 화장</td></tr><tr><td>경기 남부</td><td>용인 평온의숲</td><td>용인시</td><td>화장 · 봉안당 · 자연장 · 장례식장</td><td>경기 용인시 처인구 이동읍 어비리</td><td>장례부터 안장까지 한곳에서</td></tr><tr><td>경기 남부</td><td>수원 연화장</td><td>수원시</td><td>화장 · 봉안</td><td>경기 수원시 영통구</td><td>수원시민 우대</td></tr><tr><td>경기 서남부</td><td>함백산추모공원</td><td>화성시 등 6개 시 공동</td><td>화장</td><td>경기 화성시 매송면</td><td>화성·안양·부천·안산·광명·시흥 공동 이용</td></tr><tr><td>경기 동부</td><td>국립하늘숲추모원</td><td>산림청 (국립)</td><td>수목장 (가족목·공동목)</td><td>경기 양평군 양동면</td><td>국내 첫 국립 수목장림</td></tr><tr><td>인천</td><td>인천가족공원</td><td>인천시</td><td>화장 · 봉안당·봉안담 · 자연장(수목·잔디)</td><td>인천 부평구 평온로 61</td><td>도심형 대규모 종합 장사시설</td></tr><tr><td>세종·충청</td><td>세종 은하수공원</td><td>세종시</td><td>화장 · 봉안당 · 자연장 · 장례식장</td><td>세종 정안세종로 1527</td><td>공원형 종합 장사시설</td></tr><tr><td>충남</td><td>국립 기억의숲</td><td>산림청 (국립)</td><td>수목장</td><td>충남 보령시</td><td>제2 국립 수목장림</td></tr><tr><td>대전</td><td>대전추모공원</td><td>대전시설관리공단</td><td>봉안 · 자연장</td><td>대전 서구 상보안윗길 160</td><td>화장은 대전 정수원 이용</td></tr><tr><td>광주</td><td>광주 영락공원</td><td>광주시</td><td>매장 · 봉안당 · 자연장</td><td>광주 북구 효령동</td><td>자연장 확충 진행 중</td></tr><tr><td>울산</td><td>울산하늘공원</td><td>울산시설공단</td><td>화장 · 봉안 · 자연장</td><td>울산 울주군 삼동면 보삼길 550</td><td>울산 종합 장사시설</td></tr></tbody></table><p>부산·대구·경상·전라·강원·제주 지역과 사설 봉안당·수목장도 지역과 예산에 맞춰 비교해 안내해 드립니다.</p><h2>3일의약속 장지 서비스</h2><ul><li>장지 비교 상담 (무료)</li><li>현장 답사 동행</li><li>분양·사용 계약 및 안치 절차 대행</li><li>개장(이장)·화장 연계</li></ul><p>장지 상담: 1668-0331</p>", visible: true, createdAt: t, updatedAt: t },
@@ -357,118 +378,7 @@ function buildSeed(hash, initPw = 'admin1234') {
       { id: 'pop_1', title: '홈페이지 리뉴얼 안내', content: '3일의약속 홈페이지가 새롭게 바뀌었습니다.\n정찰 가격표와 상품 구성을 한눈에 확인하세요.', image: '', link: '#products', linkText: '상품 보러가기', width: 400, positionX: 80, positionY: 120, device: 'all', active: true, startDate: '', endDate: '', order: 1 },
     ],
 
-    products: [
-      {
-        id: 'prd_family', code: 'FAMILY', name: '약속 가족장', subtitle: '무빈소 · 1일장', price: 1900000, originalPrice: 0, badge: '', recommended: false, image: '',
-        summary: '빈소 없이 가까운 가족끼리 조용히 모시는 간소한 장례',
-        highlights: ['의전팀장 1명 · 입관보조 1명', '리무진 관내 운구', '고급 대마수의 · 오동나무관 1.0치'],
-        items: [
-          P('의전인력', '장례지도사(의전팀장)', '1명 / 안치·입관·발인 진행', 450000),
-          P('의전인력', '입관보조', '1명', 150000),
-          P('장의차량', '앰뷸런스', '관내 1회 (병원→장례식장)', 0),
-          P('장의차량', '운구 리무진', '관내 1회 (장례식장→화장장)', 300000),
-          P('수의·관', '수의', '고급 대마수의', 400000),
-          P('수의·관', '관', '오동나무 1.0치 (화장용)', 300000),
-          P('입관용품', '입관용품 일체', '명정, 관보, 습신, 결관바, 한지 등', 200000),
-          P('장식', '관 내부 생화 꽃장식', '기본형', 100000),
-          P('기타', '사망 후 행정절차 안내', '사망신고·안심상속 원스톱 안내', 0),
-        ],
-        visible: true, order: 1,
-      },
-      {
-        id: 'prd_300', code: 'P300', name: '약속 300', subtitle: '실속 3일장', price: 2900000, originalPrice: 0, badge: '실속', recommended: false, image: '',
-        summary: '꼭 필요한 것만 담은 합리적인 3일장',
-        highlights: ['의전팀장 3일 상주', '접객도우미 2명 × 1일', '리무진 관내 운구', '상복 남·여 각 5벌'],
-        items: [
-          P('의전인력', '장례지도사(의전팀장)', '1명 / 3일 상주', 600000),
-          P('의전인력', '입관보조', '1명', 150000),
-          P('의전인력', '접객도우미', '2명 × 1일 (8시간)', 260000),
-          P('장의차량', '앰뷸런스', '관내 1회', 0),
-          P('장의차량', '운구 리무진', '관내 왕복', 400000),
-          P('수의·관', '수의', '고급 대마수의', 400000),
-          P('수의·관', '관', '오동나무 1.0치', 300000),
-          P('입관용품', '입관용품 일체', '명정, 관보, 습신, 결관바, 한지 등', 200000),
-          P('장식', '관 내부 생화 꽃장식', '기본형', 100000),
-          P('상복', '상복 대여', '남 5벌 / 여 5벌', 200000),
-          P('장례용품', '빈소 용품', '근조기, 안내판, 방명록, 부의함', 290000),
-          P('기타', '사망 후 행정절차 안내', '', 0),
-        ],
-        visible: true, order: 2,
-      },
-      {
-        id: 'prd_400', code: 'P400', name: '약속 400', subtitle: '표준 3일장', price: 3900000, originalPrice: 0, badge: '가장 많이 선택', recommended: true, image: '',
-        summary: '가장 많은 가족이 선택하는 표준 구성',
-        highlights: ['접객도우미 4명 × 1일', '리무진 + 장의버스 관내', '삼베수의 · 오동나무관 1.5치', '제단 생화 장식 기본형'],
-        items: [
-          P('의전인력', '장례지도사(의전팀장)', '1명 / 3일 상주', 550000),
-          P('의전인력', '입관보조', '2명', 300000),
-          P('의전인력', '접객도우미', '4명 × 1일 (8시간)', 520000),
-          P('장의차량', '앰뷸런스', '관내 1회', 0),
-          P('장의차량', '운구 리무진', '관내 왕복', 350000),
-          P('장의차량', '장의버스 (45인승)', '관내 왕복', 400000),
-          P('수의·관', '수의', '특수 대마(삼베) 수의', 450000),
-          P('수의·관', '관', '오동나무 1.5치', 300000),
-          P('입관용품', '입관용품 일체', '명정, 관보, 습신, 결관바, 한지 등', 200000),
-          P('장식', '관 내부 생화 꽃장식', '고급형', 150000),
-          P('장식', '제단 생화 장식', '기본형', 250000),
-          P('상복', '상복 대여', '남 10벌 / 여 10벌', 250000),
-          P('장례용품', '빈소 용품', '근조기, 안내판, 방명록, 부의함', 120000),
-          P('장례용품', '영정사진 액자', '1개', 60000),
-          P('기타', '사망 후 행정절차 안내', '', 0),
-        ],
-        visible: true, order: 3,
-      },
-      {
-        id: 'prd_500', code: 'P500', name: '약속 500', subtitle: '고급 3일장', price: 4900000, originalPrice: 0, badge: '', recommended: false, image: '',
-        summary: '조문객이 많은 장례에 맞춘 넉넉한 인력과 품격 있는 예우',
-        highlights: ['접객도우미 6명 (3명 × 2일)', '최고급 대마 손수의', '제단 생화 장식 고급형', '고급 진공 유골함'],
-        items: [
-          P('의전인력', '장례지도사(의전팀장)', '1명 / 3일 상주', 550000),
-          P('의전인력', '입관보조', '2명', 300000),
-          P('의전인력', '접객도우미', '3명 × 2일 (총 6명)', 780000),
-          P('장의차량', '앰뷸런스', '관내 1회', 0),
-          P('장의차량', '운구 리무진', '관내 왕복', 350000),
-          P('장의차량', '장의버스 (45인승)', '관내 왕복', 400000),
-          P('수의·관', '수의', '최고급 대마 손수의', 600000),
-          P('수의·관', '관', '오동나무 1.5치 고급', 400000),
-          P('입관용품', '입관용품 일체', '명정, 관보, 습신, 결관바, 한지 등', 200000),
-          P('장식', '관 내부 생화 꽃장식', '고급형', 150000),
-          P('장식', '제단 생화 장식', '고급형', 400000),
-          P('상복', '상복 대여', '남 15벌 / 여 15벌', 300000),
-          P('장례용품', '빈소 용품', '근조기, 안내판, 방명록, 부의함', 120000),
-          P('장례용품', '영정사진 액자', '1개', 60000),
-          P('장례용품', '유골함', '고급 진공 유골함', 290000),
-          P('기타', '사망 후 행정절차 안내', '', 0),
-        ],
-        visible: true, order: 4,
-      },
-      {
-        id: 'prd_vip', code: 'VIP', name: '약속 VIP', subtitle: '프리미엄 3일장', price: 6900000, originalPrice: 0, badge: '프리미엄', recommended: false, image: '',
-        summary: '의전팀 2인 체제와 최상급 예단으로 모시는 격조 있는 장례',
-        highlights: ['의전팀장 + 부팀장 2인 상주', '접객도우미 8명 (4명 × 2일)', '안동포 수의 · 오동나무 특관', '관외 운구 200km 포함'],
-        items: [
-          P('의전인력', '장례지도사(의전팀장)', '1명 / 3일 상주', 600000),
-          P('의전인력', '부팀장', '1명 / 3일 상주', 400000),
-          P('의전인력', '입관보조', '2명', 300000),
-          P('의전인력', '접객도우미', '4명 × 2일 (총 8명)', 1040000),
-          P('장의차량', '앰뷸런스', '관내 1회', 0),
-          P('장의차량', '운구 리무진 (최고급)', '왕복 200km 이내', 550000),
-          P('장의차량', '장의버스 (45인승)', '왕복 200km 이내', 550000),
-          P('수의·관', '수의', '안동포 수의', 1000000),
-          P('수의·관', '관', '오동나무 2.0치 특관', 600000),
-          P('입관용품', '입관용품 일체', '명정, 관보, 습신, 결관바, 한지 등', 200000),
-          P('장식', '관 내부 생화 꽃장식', '프리미엄', 200000),
-          P('장식', '제단 생화 장식', '프리미엄', 500000),
-          P('상복', '상복 대여', '남 20벌 / 여 20벌', 400000),
-          P('장례용품', '빈소 용품', '근조기, 안내판, 방명록, 부의함', 120000),
-          P('장례용품', '영정사진 액자', '1개', 60000),
-          P('장례용품', '유골함', '최고급 진공 유골함', 280000),
-          P('장례용품', '근조화환', '3단 1개', 100000),
-          P('기타', '사망 후 행정절차 안내', '', 0),
-        ],
-        visible: true, order: 5,
-      },
-    ],
+    products: REAL_PRODUCTS(),
 
     extras: [
       { id: 'ext_1', category: '의전인력', name: '접객도우미 추가', unit: '1인 1일(8시간)', price: 130000, visible: true, order: 1 },
@@ -484,6 +394,9 @@ function buildSeed(hash, initPw = 'admin1234') {
     ],
 
     reviews: REVIEW_HIGHLIGHTS(),
+    membership: MEMBERSHIP_CONFIG(),
+    members: [],
+    memberOrders: [],
 
     faqs: [
       { id: 'faq_1', category: '후불제', question: '정말 가입비나 선납금이 전혀 없나요?', answer: '네. 3일의약속은 가입비·월 납입금·선납금이 없습니다. 장례가 필요할 때 연락 주시면 되고, 비용은 장례를 마친 뒤(발인 전) 사용하신 항목만 정산합니다.', visible: true, order: 1 },
@@ -545,4 +458,4 @@ function buildSeed(hash, initPw = 'admin1234') {
   };
 }
 
-module.exports = { CONTENT_SCHEMA, ICONS, buildSeed, REVIEW_BOARD, REVIEW_POSTS, REVIEW_HIGHLIGHTS };
+module.exports = { CONTENT_SCHEMA, ICONS, buildSeed, REVIEW_BOARD, REVIEW_POSTS, REVIEW_HIGHLIGHTS, REAL_PRODUCTS, PRODUCT_FEATURES, ABOUT_PAGE, MEMBERSHIP_PAGE, MEMBERSHIP_CONFIG, HEALTHPLUS_MENUS };

@@ -66,11 +66,41 @@ const server=app.listen(0,'127.0.0.1',async()=>{
         await page.locator('#main .prose').waitFor({state:'attached'});
         assert.equal((await page.locator('#main h1').first().textContent()).trim(),seed.pages.find(p=>p.slug===slug).title);
       }
+      // 회사소개: CEO 인사말 → BI 탭
+      await page.goto(base+'page.html?p=about',{waitUntil:'domcontentloaded'});
+      await page.locator('.ceo-photo img').waitFor();
+      const ph=await page.locator('.ceo-photo img').evaluate(i=>({w:i.clientWidth,h:i.clientHeight,nw:i.naturalWidth,nh:i.naturalHeight}));
+      assert.ok(Math.abs(ph.w/ph.h-ph.nw/ph.nh)<0.02,'CEO 사진 비율 유지 '+viewport.width);
+      if(viewport.width<768) assert.ok(ph.w<=220,'모바일 CEO 사진 작게');
+      await page.click('[data-ab-tab="bi"]');
+      await page.locator('[data-ab-panel="bi"] .bi-color').first().waitFor();
+      assert.equal(await page.locator('[data-ab-panel="ceo"]').isHidden(),true,'탭 전환');
+      // 헬스플러스 멤버십 · 상품 4종
+      await page.goto(base+'page.html?p=membership',{waitUntil:'domcontentloaded'});
+      await page.locator('.mem-guide article').nth(3).waitFor({state:'attached'});
+      await page.goto(base,{waitUntil:'domcontentloaded'});
+      await page.locator('#products .prod').nth(3).waitFor({state:'attached'});
+      assert.equal(await page.locator('#products .prod').count(),4,'상품 4종');
+      // 회원가입 (데모: 실제 결제 없이 완료)
+      await page.goto(base+'join.html',{waitUntil:'domcontentloaded'});
+      await page.locator('#joinForm').waitFor();
+      await page.click('.join-submit');
+      await page.locator('.toast').first().waitFor();
+      await page.check('#agAll');
+      await page.fill('input[name=name]','홍길동'); await page.fill('input[name=phone]','01012345678'); await page.fill('input[name=birth]','19600101');
+      await page.check('input[name=gender][value="남"]'); await page.fill('input[name=email]','a@b.co'); await page.fill('input[name=address]','서울 중구 세종대로 1');
+      assert.equal(await page.inputValue('input[name=phone]'),'010-1234-5678','휴대폰 자동 하이픈');
+      page.once('dialog',d=>d.accept());
+      await page.click('.join-submit');
+      await page.locator('.join-result.ok').waitFor();
+      assert.match(await page.locator('.join-result h2').innerText(),/가입이 완료/);
+      const jw=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+      assert.ok(jw<=0,'가입 화면 가로 넘침 없음 '+viewport.width);
       assert.deepEqual(errors,[],'browser errors at '+viewport.width);
       await page.close();
     }
     const nojs=await browser.newPage({javaScriptEnabled:false});
-    for(const file of ['index.html','page-jangji.html','page-corporate.html','board-guide.html','jangji/','corporate/']){
+    for(const file of ['index.html','page-jangji.html','page-corporate.html','page-about.html','page-membership.html','board-guide.html','jangji/','corporate/']){
       const res=await nojs.goto(base+file);
       assert.equal(res.status(),200,file);
       assert.ok((await nojs.locator('main').innerText()).trim().length>20,file);

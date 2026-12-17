@@ -7,7 +7,7 @@ const multer = require('multer');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { CONTENT_SCHEMA, buildSeed, REVIEW_BOARD, REVIEW_POSTS, REVIEW_HIGHLIGHTS } = require('./seed');
+const { CONTENT_SCHEMA, buildSeed, REVIEW_BOARD, REVIEW_POSTS, REVIEW_HIGHLIGHTS, REAL_PRODUCTS, PRODUCT_FEATURES, ABOUT_PAGE, MEMBERSHIP_PAGE, MEMBERSHIP_CONFIG, HEALTHPLUS_MENUS } = require('./seed');
 const { makeRenderer } = require('./geo-render');
 const GEOCore = require('./admin/geo-core');
 
@@ -70,6 +70,7 @@ const COLLECTIONS = {
   boards: { label: '게시판' },
   posts: { label: '게시글' },
   pages: { label: '페이지' },
+  members: { label: '헬스플러스 회원' },
   admins: { label: '관리자계정', super: true },
 };
 for (const k of Object.keys(COLLECTIONS)) if (!Array.isArray(db[k])) db[k] = [];
@@ -82,6 +83,22 @@ db.admins.forEach((a) => { if (a.role !== 'super' && !Array.isArray(a.perms)) a.
 // 새 메뉴 "글씨체·글자 크기": 기본정보 권한이 있던 관리자에게 함께 줌
 db.admins.forEach((a) => { if (Array.isArray(a.perms) && a.perms.includes('settings') && !a.perms.includes('typography')) a.perms.push('typography'); });
 if (!Array.isArray(db.mainSections)) db.mainSections = buildSeed(hashPassword).mainSections;
+// 기존 3promise.com 내용 이전 (한 번만): 회사소개 · 헬스플러스 페이지, 장례 상품 4종, 메뉴
+if (!db.migrated3promise) {
+  if (!db.pages.some((p) => p.slug === 'about')) db.pages.unshift(ABOUT_PAGE());
+  if (!db.pages.some((p) => p.slug === 'membership')) db.pages.unshift(MEMBERSHIP_PAGE());
+  const OLD = ['prd_family', 'prd_300', 'prd_400', 'prd_500', 'prd_vip'];
+  if (!db.products.some((p) => p.id === 'prd_380')) {
+    db.products.forEach((p) => { if (OLD.includes(p.id)) p.visible = false; });
+    db.products.push(...REAL_PRODUCTS());
+  }
+  db.content.products = { ...PRODUCT_FEATURES(), ...(db.content.products || {}) };
+  const m1a = db.menus.find((m) => m.id === 'm1a' && m.type === 'section' && m.target === 'intro');
+  if (m1a) Object.assign(m1a, { type: 'page', target: 'about' });
+  if (!db.menus.some((m) => m.id === 'm7')) db.menus.push(...HEALTHPLUS_MENUS());
+  db.migrated3promise = new Date().toISOString();
+  save();
+}
 // 기존 홈페이지 이용후기 411건 이전 (한 번만): 이용후기 게시판·게시글 추가, 샘플 후기 카드 교체, 메뉴 연결
 if (!db.boards.some((b) => b.id === 'brd_review' || b.slug === 'review')) {
   db.boards.push(REVIEW_BOARD());
@@ -437,6 +454,7 @@ require('./sns')({ app, auth, db, save, uid, now, DATA_DIR, UPLOAD_DIR });
 require('./retention')({ app, auth, db, save, now });
 require('./kakao')({ app, db });
 notifier = require('./notify')({ app, auth, db, save, DATA_DIR });
+require('./membership')({ app, auth, db, save, DATA_DIR, notifier, defaults: MEMBERSHIP_CONFIG });
 
 /* ===== 마스터: 활동 기록 · 접속 현황 ===== */
 app.get('/api/admin/activity', auth, (req, res) => {

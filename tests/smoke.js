@@ -20,7 +20,7 @@ const srv = app.listen(0, async () => {
   };
   try {
     const site = await call('/api/site');
-    assert.equal(site.status, 200); assert.ok(site.body.products.length >= 5); assert.ok(site.body.menus.length > 0);
+    assert.equal(site.status, 200); assert.ok(site.body.products.length >= 4); assert.ok(site.body.menus.length > 0);
     assert.equal((await call('/api/boards/notice')).status, 200);
     assert.equal((await call('/api/pages/privacy')).status, 200);
     const inq = await call('/api/inquiries', { method: 'POST', body: JSON.stringify({ name: '테스트', phone: '010-1234-5678', agree: true }) });

@@ -22,24 +22,35 @@
 
     products: () => {
       const ps = site.products;
-      const cats = [...new Set(ps.flatMap((p) => (p.items || []).map((i) => i.category + '|' + i.name)))];
-      return `<section class="sec" id="products"><div class="wrap">
-      <div class="sec-head center reveal"><p class="eyebrow">${esc(c.products.eyebrow)}</p><h2 class="sec-title">${esc(c.products.title)}</h2><p class="sec-desc">${esc(c.products.desc)}</p>
+      const pc = c.products || {};
+      const compKey = (x) => x.category;
+      const comps = (p) => (p.components && p.components.length ? p.components : (p.items || []).map((i) => ({ category: i.category, spec: i.name + (i.detail ? ' · ' + i.detail : '') })));
+      const cats = [...new Set(ps.flatMap((p) => comps(p).map(compKey)))];
+      const priceBox = (p) => p.memberPrice ? `<div class="price two"><div><em>${esc(pc.priceLabel || '비회원')}</em><strong>${won(p.price)}</strong><span>원</span></div><div class="mem"><em>${pc.memberLink ? `<a href="${esc(pc.memberLink)}">${esc(pc.memberPriceLabel || '플러스회원')}</a>` : esc(pc.memberPriceLabel || '플러스회원')}</em><strong>${won(p.memberPrice)}</strong><span>원</span></div></div>`
+        : `<div class="price">${p.originalPrice ? `<del>${won(p.originalPrice)}원</del>` : ''}<strong>${won(p.price)}</strong><span>원</span></div>`;
+      return `<section class="sec" id="products">
+      ${(pc.features || []).length ? `<div class="prod-band"${pc.bandImage ? ` style="background-image:url('${esc(asset(pc.bandImage))}')"` : ''}><div class="wrap">
+        ${pc.bandTitle ? `<h3 class="band-title reveal">${esc(pc.bandTitle)}</h3>` : ''}
+        <div class="feat-grid">${pc.features.map((f) => `<div class="feat reveal"><b>${esc(f.title)}</b>${f.image ? `<img src="${esc(asset(f.image))}" alt="" loading="lazy">` : ''}<p>${esc(f.text)}</p></div>`).join('')}</div>
+      </div></div>` : ''}
+      <div class="wrap">
+      <div class="sec-head center reveal"><p class="eyebrow">${esc(pc.eyebrow)}</p><h2 class="sec-title">${esc(pc.title)}</h2><p class="sec-desc">${esc(pc.desc)}</p>
         <button class="btn btn-share-line" data-share>${icon('share')} 장례비용 공유하기</button></div>
-      <div class="prod-grid">${ps.map((p) => `<article class="prod reveal ${p.recommended ? 'rec' : ''}">
+      <div class="prod-grid n${ps.length}">${ps.map((p) => `<article class="prod reveal ${p.recommended ? 'rec' : ''}">
         ${p.badge ? `<span class="badge">${esc(p.badge)}</span>` : ''}
         <span class="sub">${esc(p.subtitle)}</span><h3>${esc(p.name)}</h3><p class="sum">${esc(p.summary)}</p>
-        <div class="price">${p.originalPrice ? `<del>${won(p.originalPrice)}원</del>` : ''}<strong>${won(p.price)}</strong><span>원</span></div>
+        ${priceBox(p)}
         <ul>${(p.highlights || []).map((h) => `<li>${esc(h)}</li>`).join('')}</ul>
         <button class="btn ${p.recommended ? 'btn-accent' : 'btn-line'}" data-prod="${p.id}">구성 자세히 보기</button>
       </article>`).join('')}</div>
       <div class="compare-toggle"><button class="btn btn-line btn-sm" id="cmpBtn">상품 구성 한눈에 비교하기 ＋</button></div>
-      <div class="table-wrap" id="cmpTable" style="display:none"><table class="tbl"><thead><tr><th>구분</th><th>항목</th>${ps.map((p) => `<th>${esc(p.name)}</th>`).join('')}</tr></thead><tbody>
-        ${cats.map((k) => { const [cat, name] = k.split('|'); return `<tr><td class="cat">${esc(cat)}</td><td>${esc(name)}</td>${ps.map((p) => { const it = (p.items || []).find((i) => i.category === cat && i.name === name); return `<td>${it ? esc(it.detail || '포함') : '<span class="x">—</span>'}</td>`; }).join('')}</tr>`; }).join('')}
-        <tr><td class="cat">금액</td><td>정찰가</td>${ps.map((p) => `<td><b>${won(p.price)}원</b></td>`).join('')}</tr>
+      <div class="table-wrap" id="cmpTable" style="display:none"><table class="tbl"><thead><tr><th>구분</th>${ps.map((p) => `<th>${esc(p.name)}</th>`).join('')}</tr></thead><tbody>
+        ${cats.map((cat) => `<tr><td class="cat">${esc(cat)}</td>${ps.map((p) => { const it = comps(p).find((x) => compKey(x) === cat); return `<td>${it ? esc(it.spec || '포함') : '<span class="x">—</span>'}</td>`; }).join('')}</tr>`).join('')}
+        <tr><td class="cat">${esc(pc.priceLabel || '금액')}</td>${ps.map((p) => `<td><b>${won(p.price)}원</b></td>`).join('')}</tr>
+        ${ps.some((p) => p.memberPrice) ? `<tr><td class="cat">${esc(pc.memberPriceLabel || '플러스회원')}</td>${ps.map((p) => `<td>${p.memberPrice ? `<b class="mem-price">${won(p.memberPrice)}원</b>` : '<span class="x">—</span>'}</td>`).join('')}</tr>` : ''}
       </tbody></table></div>
-      <p class="prod-note">${esc(c.products.note)}</p>
-      ${site.extras.length ? `<div class="extras" id="extras"><h3 class="reveal">${esc(c.products.extrasTitle)}</h3><div class="table-wrap"><table class="tbl"><thead><tr><th>구분</th><th>품목</th><th>단위</th><th style="text-align:right">정찰가</th></tr></thead><tbody>
+      <p class="prod-note">${esc(pc.note)}</p>
+      ${site.extras.length ? `<div class="extras" id="extras"><h3 class="reveal">${esc(pc.extrasTitle)}</h3><div class="table-wrap"><table class="tbl"><thead><tr><th>구분</th><th>품목</th><th>단위</th><th style="text-align:right">정찰가</th></tr></thead><tbody>
         ${site.extras.map((x) => `<tr><td class="cat">${esc(x.category)}</td><td>${esc(x.name)}</td><td>${esc(x.unit)}</td><td class="price">${won(x.price)}원</td></tr>`).join('')}
       </tbody></table></div></div>` : ''}
     </div></section>`;
@@ -121,10 +132,15 @@
     const b = e.target.closest('[data-prod]');
     if (b) {
       const p = site.products.find((x) => x.id === b.dataset.prod);
-      modal.querySelector('.box').innerHTML = `<div class="mh"><div><span class="sub">${esc(p.subtitle)}</span><h3>${esc(p.name)}</h3><p style="color:var(--muted);font-size:15px">${esc(p.summary)}</p></div><button class="x" data-close>${icon('close')}</button></div>
-        <div class="mb"><div class="table-wrap"><table class="tbl" style="min-width:0"><thead><tr><th>구분</th><th>항목</th><th>내용</th></tr></thead><tbody>
-        ${(p.items || []).map((i) => `<tr><td class="cat">${esc(i.category)}</td><td>${esc(i.name)}</td><td>${esc(i.detail)}</td></tr>`).join('')}</tbody></table></div>
-        <div class="total"><span>정찰가 (후불 정산)</span><strong>${won(p.price)}원</strong></div>
+      const pc = c.products || {};
+      const comps = p.components && p.components.length ? p.components : null;
+      modal.querySelector('.box').innerHTML = `<div class="mh"><div><span class="sub">${esc(p.subtitle)}</span><h3>${esc(p.name)}</h3><p style="color:var(--muted);font-size:15px">${esc(p.summary)}</p></div><button class="x" data-close aria-label="닫기">${icon('close')}</button></div>
+        <div class="mb">
+        ${comps ? `<div class="comp-grid">${comps.map((x) => `<div class="comp${x.image ? '' : ' noimg'}">${x.image ? `<div class="ci"><img src="${esc(asset(x.image))}" alt="${esc(x.category)}" loading="lazy"></div>` : ''}<div class="ct"><b>${esc(x.category)}</b>${x.spec ? `<em>${esc(x.spec)}</em>` : ''}${x.desc ? `<p>${esc(x.desc)}</p>` : ''}</div></div>`).join('')}</div>`
+          : `<div class="table-wrap"><table class="tbl" style="min-width:0"><thead><tr><th>구분</th><th>항목</th><th>내용</th></tr></thead><tbody>${(p.items || []).map((i) => `<tr><td class="cat">${esc(i.category)}</td><td>${esc(i.name)}</td><td>${esc(i.detail)}</td></tr>`).join('')}</tbody></table></div>`}
+        <div class="total"><span>${esc(pc.priceLabel || '정찰가')} (후불 정산)</span><strong>${won(p.price)}원</strong></div>
+        ${p.memberPrice ? `<div class="total mem"><span>${esc(pc.memberPriceLabel || '플러스회원')}${pc.memberLink ? ` <a href="${esc(pc.memberLink)}">멤버십 안내 ›</a>` : ''}</span><strong>${won(p.memberPrice)}원</strong></div>` : ''}
+        ${p.notice ? `<div class="prod-notice"><b>상품 주의사항</b><p>${esc(p.notice)}</p></div>` : ''}
         <div class="modal-acts"><button class="btn btn-share-line" data-share="${esc(p.name)}">${icon('share')} 비용 공유하기</button><a class="btn btn-accent" href="#contact" data-close data-pick="${esc(p.name)}">이 상품으로 상담 신청</a></div></div>`;
       modal.classList.add('on');
     }

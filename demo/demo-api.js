@@ -87,6 +87,34 @@
       if (a && DEMO_PW[a.username] === body.password) { localStorage.setItem('demo_login', a.id); localStorage.setItem('demo_login_at', now()); act(a, { action: '로그인', menu: '로그인' }); return json({ ok: true }); }
       act(null, { action: '로그인 실패', menu: '로그인', username: body.username }); return err('데모 계정: 마스터 admin / admin1234 · 일반 manager / manager1234', 401);
     }
+    /* 헬스플러스 가입 (데모: 실제 결제 없이 완료 처리) */
+    if (path === '/api/membership/config') { const m = db.membership || {}; return json({ fee: m.fee, goodsName: m.goodsName, joinTitle: m.joinTitle, joinIntro: m.joinIntro, agreements: m.agreements || [], payReady: true, payMethods: ['CARD'], demo: true }); }
+    if (path === '/api/membership/orders' && method === 'POST') {
+      const m = db.membership || {}; const ag = body.agrees || {};
+      for (const a of m.agreements || []) if (a.required && !ag[a.key]) return err(`(필수) ${a.title}에 동의해 주세요.`);
+      const ph = String(body.phone || '').replace(/\D/g, ''); const bi = String(body.birth || '').replace(/\D/g, '');
+      if (String(body.name || '').trim().length < 2) return err('이름을 입력해 주세요.');
+      if (!/^01[016789]\d{7,8}$/.test(ph)) return err('휴대폰 번호를 확인해 주세요.');
+      if (!/^(19|20)\d{6}$/.test(bi)) return err('생년월일 8자리(예: 19600101)를 확인해 주세요.');
+      if (!['남', '여'].includes(body.gender)) return err('성별을 선택해 주세요.');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email || '')) return err('이메일 주소를 확인해 주세요.');
+      if (!String(body.address || '').trim()) return err('주소를 입력해 주세요.');
+      const moid = 'HPDEMO' + Date.now().toString(36).toUpperCase();
+      db.memberOrders = db.memberOrders || [];
+      db.memberOrders.unshift({ id: 'mo_' + moid, moid, amount: m.fee, goodsName: m.goodsName, status: '결제대기', createdAt: new Date().toISOString(), applicant: { name: body.name, phone: ph.replace(/^(\d{3})(\d{3,4})(\d{4})$/, '$1-$2-$3'), birth: bi.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3'), gender: body.gender, email: body.email, zip: body.zip || '', address: body.address, addressDetail: body.addressDetail || '' }, agrees: ag });
+      save(); return json({ moid, demo: true });
+    }
+    if (path === '/api/membership/demo-complete' && method === 'POST') {
+      const o = (db.memberOrders || []).find((x) => x.moid === body.moid); if (!o) return err('주문 정보를 찾을 수 없습니다.', 404);
+      if (o.status !== '결제완료') {
+        Object.assign(o, { status: '결제완료', paidAt: new Date().toISOString(), payMethod: 'CARD', cardName: '데모카드', authNum: 'DEMO' });
+        db.members = db.members || [];
+        db.members.unshift({ id: 'mem_' + o.moid, no: 'HP' + String(db.members.length + 1).padStart(5, '0'), ...o.applicant, status: '정상', fee: o.amount, moid: o.moid, paidAt: o.paidAt, payMethod: 'CARD', cardName: '데모카드', authNum: 'DEMO', tid: '', receiptUrl: '', marketing: !!(o.agrees && o.agrees.marketing), usedCount: 0, memo: '데모 가입', createdAt: o.paidAt, updatedAt: o.paidAt });
+        clearTimeout(saveT); await idbSet('db', db); // 다음 화면으로 넘어가기 전에 바로 저장
+      }
+      return json({ ok: true });
+    }
+    if ((m = path.match(/^\/api\/membership\/orders\/([\w-]+)$/))) { const o = (db.memberOrders || []).find((x) => x.moid === m[1]); if (!o) return err('주문 정보를 찾을 수 없습니다.', 404); const n = o.applicant.name; return json({ moid: o.moid, status: o.status, amount: o.amount, goodsName: o.goodsName, name: n.slice(0, 1) + '○' + (n.length > 2 ? n.slice(-1) : ''), paidAt: o.paidAt || '', receiptUrl: '', failMsg: '', doneMessage: (db.membership || {}).doneMessage }); }
     if (!path.startsWith('/api/admin/')) return err('없는 경로', 404);
     if (!logged()) return err('로그인이 필요합니다.', 401);
     const A = admin();
@@ -114,6 +142,12 @@
       return json({ todayInquiries: inq.filter((i) => kst(i.createdAt) === d).length, newInquiries: inq.filter((i) => i.status === '신규').length, ongoingFunerals: fun.filter((f) => ['진행중', '접수'].includes(f.status)).length, monthFunerals: mf.length, monthRevenue: mf.reduce((s, f) => s + (+f.totalAmount || 0), 0), unpaid: fun.filter((f) => f.payStatus !== '완납' && f.status !== '취소').reduce((s, f) => s + Math.max(0, (+f.totalAmount || 0) - (+f.paidAmount || 0)), 0), customers: db.customers.length, byStatus, trend, recentInquiries: inq.slice(0, 6), activeFunerals: fun.filter((f) => ['진행중', '접수'].includes(f.status)).slice(0, 6) });
     }
     if (path === '/api/admin/geo') { if (!window.GEOCore) return err('GEO 관리 모듈을 불러오지 못했습니다.'); if (method === 'PUT') { db.geoConfig = window.GEOCore.clean(body); save(); } return json(window.GEOCore.report(db)); }
+    if (path === '/api/admin/membership') {
+      const mm = db.membership;
+      if (method === 'PUT') { ['fee', 'goodsName', 'joinTitle', 'joinIntro', 'doneMessage', 'agreements'].forEach((k) => { if (k in body) mm[k] = k === 'fee' ? Number(body.fee) || 0 : body[k]; }); if (body.pg) { const { merchantKey, ...rest } = body.pg; Object.assign(mm.pg, rest); if (merchantKey && merchantKey !== '●●●●●●●●') mm.pg.merchantKey = 'demo-set'; } save(); }
+      return json({ ...mm, pg: { ...mm.pg, merchantKey: mm.pg.merchantKey ? '●●●●●●●●' : '' }, payReady: false });
+    }
+    if (path === '/api/admin/member-orders') return json((db.memberOrders || []).slice(0, 500));
     if (path === '/api/admin/typography' && method === 'PUT') { const T = window.TYPO; db.settings = { ...db.settings, ...(T ? T.clean(body) : body) }; save(); return json(T ? T.clean(db.settings) : db.settings); }
     if (path === '/api/admin/settings') { if (method === 'PUT') { db.settings = { ...db.settings, ...body }; save(); } return json(db.settings); }
     if (path === '/api/admin/content' && method === 'GET') return json({ schema: db._schema, content: db.content });
