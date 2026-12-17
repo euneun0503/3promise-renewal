@@ -72,8 +72,9 @@
 
     reviews: () => site.reviews.length ? `<section class="sec bg-white" id="reviews"><div class="wrap">
       <div class="sec-head reveal"><p class="eyebrow">${esc(c.reviews.eyebrow)}</p><h2 class="sec-title">${esc(c.reviews.title)}</h2></div>
-      <div class="rev-grid">${site.reviews.slice(0, 6).map((r) => `<div class="rev reveal"><div class="stars">${'★'.repeat(Number(r.rating) || 5)}</div><h3>${esc(r.title)}</h3><p>${esc(r.content)}</p>
-        <div class="meta"><span>${esc(r.author)} · ${esc(r.region || '')}</span><span>${esc(r.product || '')}</span></div></div>`).join('')}</div>
+      <div class="rev-grid">${site.reviews.slice(0, 6).map((r) => { const tag = r.link ? 'a' : 'div'; return `<${tag} class="rev reveal"${r.link ? ` href="${esc(r.link)}"` : ''}>${Number(r.rating) ? `<div class="stars">${'★'.repeat(Number(r.rating))}</div>` : ''}<h3>${esc(r.title)}</h3><p>${esc(r.content)}</p>
+        <div class="meta"><span>${esc([r.author, r.region].filter(Boolean).join(' · '))}</span><span>${esc(r.product || '')}</span></div></${tag}>`; }).join('')}</div>
+      ${site.boards.some((b) => b.slug === 'review') ? `<div class="rev-more reveal"><a class="btn btn-line" href="board.html?b=review">이용후기 전체 보기 ${icon('arrow')}</a></div>` : ''}
     </div></section>` : '',
 
     board: () => {

@@ -98,6 +98,19 @@ const CONTENT_SCHEMA = [
 
 const P = (category, name, detail = '', price = 0) => ({ category, name, detail, price });
 
+/* 이용후기 게시판 — 기존 3promise.com 이용후기 411건 이전분 (data/reviews-import.json) */
+const REVIEW_BOARD = () => ({ id: 'brd_review', slug: 'review', name: '이용후기', description: '3일의약속과 함께한 가족들이 직접 남겨주신 이용후기입니다.', skin: 'list', perPage: 15, showOnMain: false, showDate: false, viewStart: 0, visible: true, order: 4, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+const REVIEW_POSTS = () => require('./data/reviews-import.json').map((p) => ({ ...p }));
+// 메인 이용후기 카드: 실제 후기 중 최근 글
+function REVIEW_HIGHLIGHTS() {
+  const strip = (h) => h.replace(/<[^>]+>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+  return REVIEW_POSTS().filter((p) => strip(p.content).length > 60).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6).map((p, i) => {
+    const m = p.title.match(/^(.*?장례식장)\s+(\S+)\s*회원/);
+    const text = strip(p.content);
+    return { id: 'rev_' + p.srcId, author: m ? m[2] + ' 회원' : '이용 고객', product: '', region: m ? m[1] : '', rating: 0, title: p.title, content: text.length > 140 ? text.slice(0, 140) + '…' : text, link: 'board.html?b=review&id=' + p.id, date: p.createdAt.slice(0, 10), visible: true };
+  });
+}
+
 function buildSeed(hash, initPw = 'admin1234') {
   const t = new Date().toISOString();
   const d = (offset) => new Date(Date.now() + 9 * 3600e3 + offset * 86400e3).toISOString().slice(0, 10);
@@ -304,7 +317,7 @@ function buildSeed(hash, initPw = 'admin1234') {
       { id: 'm4', parentId: '', label: '장지·법인', type: 'section', target: 'services', visible: true, order: 4 },
       { id: 'm4a', parentId: 'm4', label: '장지 서비스', type: 'page', target: 'jangji', visible: true, order: 1 },
       { id: 'm4b', parentId: 'm4', label: '기업 장례복지', type: 'page', target: 'corporate', visible: true, order: 2 },
-      { id: 'm5', parentId: '', label: '이용후기', type: 'section', target: 'reviews', visible: true, order: 5 },
+      { id: 'm5', parentId: '', label: '이용후기', type: 'board', target: 'review', visible: true, order: 5 },
       { id: 'm6', parentId: '', label: '고객센터', type: 'section', target: 'faq', visible: true, order: 6 },
       { id: 'm6a', parentId: 'm6', label: '자주 묻는 질문', type: 'section', target: 'faq', visible: true, order: 1 },
       { id: 'm6b', parentId: 'm6', label: '상담 신청', type: 'section', target: 'contact', visible: true, order: 2 },
@@ -315,12 +328,14 @@ function buildSeed(hash, initPw = 'admin1234') {
       { id: 'brd_notice', slug: 'notice', name: '공지사항', description: '3일의약속의 새로운 소식을 알려드립니다.', skin: 'list', perPage: 10, showOnMain: true, showDate: true, viewStart: 0, visible: true, order: 1, createdAt: t, updatedAt: t },
       { id: 'brd_press', slug: 'press', name: '언론홍보', description: '언론에 소개된 3일의약속', skin: 'gallery', perPage: 9, showOnMain: false, showDate: true, viewStart: 0, visible: true, order: 2, createdAt: t, updatedAt: t },
       { id: 'brd_guide', slug: 'guide', name: '장례 정보', description: '알아두면 도움이 되는 장례 상식', skin: 'gallery', perPage: 9, showOnMain: true, showDate: false, viewStart: 689, visible: true, order: 3, createdAt: t, updatedAt: t },
+      REVIEW_BOARD(),
     ],
 
     posts: [
       { id: 'pst_1', boardId: 'brd_notice', title: '3일의약속 홈페이지 리뉴얼 오픈 안내', content: '<p>안녕하세요, 3일의약속입니다.</p><p>정찰 가격표와 상품 구성을 더 쉽게 확인하실 수 있도록 홈페이지를 새롭게 단장했습니다.</p><ul><li>상품별 구성품 상세 공개</li><li>추가 품목 정찰가 공개</li><li>온라인 사전 상담 신청</li></ul><p>앞으로도 투명한 장례 서비스로 보답하겠습니다.</p>', thumbnail: '', author: '관리자', isNotice: true, visible: true, views: 0, createdAt: t, updatedAt: t },
       { id: 'pst_2', boardId: 'brd_guide', title: '임종 직후 가장 먼저 해야 할 일 5가지', content: '<p><img src="/img/site/post_guide1.jpg" alt="헌화하는 모습" style="width:100%"></p><h3>1. 장례접수 연락</h3><p>24시간 장례접수(1668-0332)로 연락하시면 의전팀장이 출동합니다.</p><h3>2. 사망진단서 발급</h3><p>병원에서 임종하신 경우 담당 의사에게, 자택이라면 119 또는 지정 병원을 통해 발급받습니다. 최소 5~10부를 준비하세요.</p><h3>3. 장례식장 결정</h3><p>예상 조문객 수와 위치를 고려해 정합니다.</p><h3>4. 부고 알림</h3><p>가족·친지에게 장례식장과 발인 일시를 알립니다.</p><h3>5. 장지 방식 결정</h3><p>화장·매장, 봉안당·수목장 등 고인의 뜻을 확인합니다.</p>', thumbnail: '/img/site/post_guide1.jpg', author: '관리자', isNotice: false, visible: true, views: 712, createdAt: t, updatedAt: t },
       { id: 'pst_3', boardId: 'brd_guide', title: '봉안당과 수목장, 무엇이 다를까요?', content: '<p><img src="/img/site/post_guide2.jpg" alt="봉안당 내부" style="width:100%"></p><p>봉안당은 실내 시설에 유골함을 모시는 방식이고, 수목장은 나무 아래 유골을 묻는 자연장의 한 형태입니다.</p><table><tbody><tr><th>구분</th><th>봉안당</th><th>수목장</th></tr><tr><td>장소</td><td>실내 봉안시설</td><td>수목장림</td></tr><tr><td>관리</td><td>시설 관리</td><td>자연 상태</td></tr></tbody></table>', thumbnail: '/img/site/post_guide2.jpg', author: '관리자', isNotice: false, visible: true, views: 846, createdAt: t, updatedAt: t },
+      ...REVIEW_POSTS(),
     ],
 
     pages: [
@@ -468,11 +483,7 @@ function buildSeed(hash, initPw = 'admin1234') {
       { id: 'ext_10', category: '장례용품', name: '영정사진 액자', unit: '1개', price: 80000, visible: true, order: 10 },
     ],
 
-    reviews: [
-      { id: 'rev_1', author: '김○○ 님', product: '약속 400', region: '서울', rating: 5, title: '[샘플] 새벽에 전화했는데 정말 2시간 안에 오셨어요', content: '샘플 후기입니다. 실제 고객 후기로 교체해 주세요. 관리자 > 이용후기 관리에서 수정·삭제할 수 있습니다.', date: d(-12), visible: true },
-      { id: 'rev_2', author: '이○○ 님', product: '약속 300', region: '경기', rating: 5, title: '[샘플] 가격표 그대로 정산되어 안심했습니다', content: '샘플 후기입니다. 실제 고객 후기로 교체해 주세요.', date: d(-20), visible: true },
-      { id: 'rev_3', author: '박○○ 님', product: '약속 가족장', region: '인천', rating: 5, title: '[샘플] 조용히 가족끼리 모실 수 있었습니다', content: '샘플 후기입니다. 실제 고객 후기로 교체해 주세요.', date: d(-33), visible: true },
-    ],
+    reviews: REVIEW_HIGHLIGHTS(),
 
     faqs: [
       { id: 'faq_1', category: '후불제', question: '정말 가입비나 선납금이 전혀 없나요?', answer: '네. 3일의약속은 가입비·월 납입금·선납금이 없습니다. 장례가 필요할 때 연락 주시면 되고, 비용은 장례를 마친 뒤(발인 전) 사용하신 항목만 정산합니다.', visible: true, order: 1 },
@@ -534,4 +545,4 @@ function buildSeed(hash, initPw = 'admin1234') {
   };
 }
 
-module.exports = { CONTENT_SCHEMA, ICONS, buildSeed };
+module.exports = { CONTENT_SCHEMA, ICONS, buildSeed, REVIEW_BOARD, REVIEW_POSTS, REVIEW_HIGHLIGHTS };

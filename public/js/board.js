@@ -17,7 +17,7 @@ function subNav(site, type, target) {
       if (!document.body.dataset.geoRendered) document.title = post.title + ' | ' + site.settings.siteName;
       main.innerHTML = `<section class="sub-hero"><div class="wrap"><p class="crumb">HOME · ${esc(nav.parent?.label || '')} · ${esc(board.name)}</p><h1>${esc(board.name)}</h1>${board.description ? `<p>${esc(board.description)}</p>` : ''}</div></section>${nav.html}
         <div class="content-area"><div class="wrap" style="max-width:960px">
-          <div class="post-hd"><h2>${post.isNotice ? '<i class="tag-n">공지</i>' : ''}${esc(post.title)}</h2><div class="meta"><span>${esc(post.author || '관리자')}</span>${board.showDate !== false ? `<span>${ymd(post.createdAt)}</span>` : ''}<span>조회 ${won(post.views)}</span></div></div>
+          <div class="post-hd"><h2>${post.isNotice ? '<i class="tag-n">공지</i>' : ''}${esc(post.title)}</h2><div class="meta"><span>${esc(post.author || '관리자')}</span>${board.showDate !== false ? `<span>${ymd(post.createdAt)}</span>` : ''}${post.views ? `<span>조회 ${won(post.views)}</span>` : ''}</div></div>
           <div class="prose">${fixHtml(post.content)}</div>
           <div class="post-nav">${next ? `<a href="board.html?b=${esc(board.slug)}&id=${next.id}"><b>다음글</b>${esc(next.title)}</a>` : ''}${prev ? `<a href="board.html?b=${esc(board.slug)}&id=${prev.id}"><b>이전글</b>${esc(prev.title)}</a>` : ''}</div>
           <div class="post-foot"><a class="btn btn-line btn-sm" href="board.html?b=${esc(board.slug)}">목록으로</a></div>
@@ -31,12 +31,12 @@ function subNav(site, type, target) {
       const list = !d.posts.length ? `<div class="empty">${q ? '검색 결과가 없습니다.' : '등록된 글이 없습니다.'}</div>` :
         b.skin === 'gallery'
           ? `<div class="bgal">${d.posts.map((p) => `<a href="${link(p)}"><div class="th" style="background-image:url('${esc(asset(p.thumbnail))}')"></div><h3>${p.isNotice ? '<i class="tag-n">공지</i>' : ''}${esc(p.title)}</h3><p>${esc(p.excerpt)}</p><time>${b.showDate !== false ? ymd(p.createdAt) + ' · ' : ''}조회 ${won(p.views)}</time></a>`).join('')}</div>`
-          : `<div class="blist">${d.posts.map((p, i) => `<a href="${link(p)}" class="${p.isNotice ? 'notice' : ''}"><span class="c n">${p.isNotice ? '<i class="tag-n">공지</i>' : d.total - (d.page - 1) * (b.perPage || 10) - i}</span><span class="t">${esc(p.title)}</span><span class="c">${b.showDate !== false ? ymd(p.createdAt) : ''}</span><span class="c v">${won(p.views)}</span></a>`).join('')}</div>`;
+          : `<div class="blist">${d.posts.map((p, i) => `<a href="${link(p)}" class="${p.isNotice ? 'notice' : ''}"><span class="c n">${p.isNotice ? '<i class="tag-n">공지</i>' : d.total - (d.page - 1) * (b.perPage || 10) - i}</span><span class="t">${esc(p.title)}</span><span class="c">${b.showDate !== false ? ymd(p.createdAt) : ''}</span><span class="c v">${p.views ? won(p.views) : ''}</span></a>`).join('')}</div>`;
       main.innerHTML = `<section class="sub-hero"><div class="wrap"><p class="crumb">HOME · ${esc(nav.parent?.label || '')} · ${esc(b.name)}</p><h1>${esc(b.name)}</h1>${b.description ? `<p>${esc(b.description)}</p>` : ''}</div></section>${nav.html}
         <div class="content-area"><div class="wrap">
           <div class="board-tools"><span>전체 <b>${d.total}</b>건</span><form><input type="hidden" name="b" value="${esc(b.slug)}"><input name="q" value="${esc(q)}" placeholder="검색어를 입력하세요"><button class="btn btn-dark btn-sm">검색</button></form></div>
           ${list}
-          ${d.pages > 1 ? `<div class="pager">${Array.from({ length: d.pages }, (_, i) => `<a class="${i + 1 === d.page ? 'on' : ''}" href="board.html?b=${esc(b.slug)}&page=${i + 1}&q=${encodeURIComponent(q)}">${i + 1}</a>`).join('')}</div>` : ''}
+          ${d.pages > 1 ? (() => { const pg = (n, t, cls = '') => `<a class="${cls}" href="board.html?b=${esc(b.slug)}&page=${n}&q=${encodeURIComponent(q)}">${t}</a>`; const s = Math.floor((d.page - 1) / 10) * 10 + 1, e = Math.min(d.pages, s + 9); let h = s > 1 ? pg(1, '«', 'pg-end') + pg(s - 1, '‹', 'pg-end') : ''; for (let n = s; n <= e; n++) h += pg(n, n, n === d.page ? 'on' : ''); if (e < d.pages) h += pg(e + 1, '›', 'pg-end') + pg(d.pages, '»', 'pg-end'); return `<div class="pager">${h}</div>`; })() : ''}
         </div></div>`;
     }
   } catch (e) {

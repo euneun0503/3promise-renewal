@@ -7,7 +7,7 @@ const multer = require('multer');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { CONTENT_SCHEMA, buildSeed } = require('./seed');
+const { CONTENT_SCHEMA, buildSeed, REVIEW_BOARD, REVIEW_POSTS, REVIEW_HIGHLIGHTS } = require('./seed');
 const { makeRenderer } = require('./geo-render');
 const GEOCore = require('./admin/geo-core');
 
@@ -80,6 +80,16 @@ if (!Array.isArray(db.activity)) db.activity = [];
 // 권한 항목이 없던 기존 일반 관리자는 이전처럼 모든 메뉴를 쓰도록 맞춤 (마스터가 나중에 조정)
 db.admins.forEach((a) => { if (a.role !== 'super' && !Array.isArray(a.perms)) a.perms = [...ACCESS.ALL_PERMS]; });
 if (!Array.isArray(db.mainSections)) db.mainSections = buildSeed(hashPassword).mainSections;
+// 기존 홈페이지 이용후기 411건 이전 (한 번만): 이용후기 게시판·게시글 추가, 샘플 후기 카드 교체, 메뉴 연결
+if (!db.boards.some((b) => b.id === 'brd_review' || b.slug === 'review')) {
+  db.boards.push(REVIEW_BOARD());
+  const have = new Set(db.posts.map((p) => p.id));
+  db.posts.push(...REVIEW_POSTS().filter((p) => !have.has(p.id)));
+  if (!db.reviews.length || db.reviews.every((r) => /^\[샘플\]/.test(r.title || ''))) db.reviews = REVIEW_HIGHLIGHTS();
+  const m5 = db.menus.find((m) => m.id === 'm5' && m.type === 'section' && m.target === 'reviews');
+  if (m5) Object.assign(m5, { type: 'board', target: 'review' });
+  save();
+}
 
 /* ---------------- 세션 ---------------- */
 const sessions = new Map(); // token -> {sid, adminId, exp, ip, ua, loginAt, lastSeen}
