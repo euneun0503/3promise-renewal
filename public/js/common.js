@@ -63,11 +63,18 @@ function menuTree(menus) {
 /* 버튼 링크 (#section 은 서브페이지에서 홈으로) */
 const btnHref = (u) => (!u ? '#' : u.startsWith('#') && !IS_HOME ? 'index.html' + u : u);
 
+/* 글씨체·글자 크기: 지난번 값을 먼저 적용해 화면 깜빡임을 줄임 */
+const TYPO_PREVIEW = /[?&]typo-preview=1/.test(location.search);
+try { const t = JSON.parse(localStorage.getItem('site_typo') || 'null'); if (t && window.TYPO && !TYPO_PREVIEW) TYPO.apply(document, t); } catch (e) { /* 저장소를 못 쓰는 브라우저 */ }
 async function bootSite() {
   const site = await api('/api/site');
   window.SITE = site;
   const s = site.settings;
   document.documentElement.style.setProperty('--accent', s.accentColor || '#a8834f');
+  if (window.TYPO && !window.__typoPreview) {
+    TYPO.apply(document, s);
+    if (!TYPO_PREVIEW) try { localStorage.setItem('site_typo', JSON.stringify(TYPO.clean(s))); } catch (e) { /* 무시 */ }
+  }
   if (s.favicon) { const l = document.createElement('link'); l.rel = 'icon'; l.href = asset(s.favicon); document.head.appendChild(l); }
   if (s.ogImage) { const og = document.createElement('meta'); og.setAttribute('property', 'og:image'); og.content = (s.siteUrl || location.origin) + s.ogImage; document.head.appendChild(og); }
   const md = document.querySelector('meta[name=description]');
@@ -155,6 +162,7 @@ function renderFloat(site) {
 }
 
 function renderPopups(site) {
+  if (TYPO_PREVIEW) return; // 관리자 글씨체 미리보기에서는 팝업을 띄우지 않음
   if (!IS_HOME) return; // 팝업은 메인에서만
   const mobile = innerWidth < 768;
   const list = site.popups.filter((p) => {

@@ -79,6 +79,8 @@ const ACCESS = require('./admin/access-rules.js');
 if (!Array.isArray(db.activity)) db.activity = [];
 // 권한 항목이 없던 기존 일반 관리자는 이전처럼 모든 메뉴를 쓰도록 맞춤 (마스터가 나중에 조정)
 db.admins.forEach((a) => { if (a.role !== 'super' && !Array.isArray(a.perms)) a.perms = [...ACCESS.ALL_PERMS]; });
+// 새 메뉴 "글씨체·글자 크기": 기본정보 권한이 있던 관리자에게 함께 줌
+db.admins.forEach((a) => { if (Array.isArray(a.perms) && a.perms.includes('settings') && !a.perms.includes('typography')) a.perms.push('typography'); });
 if (!Array.isArray(db.mainSections)) db.mainSections = buildSeed(hashPassword).mainSections;
 // 기존 홈페이지 이용후기 411건 이전 (한 번만): 이용후기 게시판·게시글 추가, 샘플 후기 카드 교체, 메뉴 연결
 if (!db.boards.some((b) => b.id === 'brd_review' || b.slug === 'review')) {
@@ -354,6 +356,12 @@ app.get('/api/admin/dashboard', auth, (req, res) => {
 /* ===== 사이트 설정 / 콘텐츠 ===== */
 app.get('/api/admin/geo', auth, (req,res)=>res.json(GEOCore.report(db)));
 app.put('/api/admin/geo', auth, (req,res)=>{db.geoConfig=GEOCore.clean(req.body);save();res.json(GEOCore.report(db));});
+const TYPO = require('./public/js/typography.js');
+app.put('/api/admin/typography', auth, (req, res) => {
+  db.settings = { ...db.settings, ...TYPO.clean(req.body) };
+  save();
+  res.json(TYPO.clean(db.settings));
+});
 app.get('/api/admin/settings', auth, (req, res) => res.json(db.settings));
 app.put('/api/admin/settings', auth, (req, res) => {
   db.settings = { ...db.settings, ...(req.body || {}) };

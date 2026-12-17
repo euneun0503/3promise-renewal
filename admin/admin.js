@@ -699,7 +699,7 @@ const R = {
 const NAV = [
   ['', [['dashboard', '대시보드', 'dash']]],
   ['고객관리', [['inquiries', '상담신청', 'inq'], ['customers', '고객 DB', 'users'], ['funerals', '장례 진행', 'flower'], ['settlement', '정산·매출', 'won'], ['staff', '의전팀장', 'staff'], ['retention', '보관기간·파기', 'lock']]],
-  ['사이트 관리', [['settings', '기본정보·SEO', 'set'], ['geo', 'AI 검색·GEO 최적화', 'text'], ['menus', '메뉴 관리', 'menu'], ['sections', '메인 섹션 노출', 'layout'], ['content', '화면 콘텐츠', 'text'], ['pages', '페이지 관리', 'page'], ['brochure', '소개서(PPT) 관리', 'doc'], ['notify', '상담 알림(메일·문자)', 'bell']]],
+  ['사이트 관리', [['settings', '기본정보·SEO', 'set'], ['typography', '글씨체·글자 크기', 'text'], ['geo', 'AI 검색·GEO 최적화', 'text'], ['menus', '메뉴 관리', 'menu'], ['sections', '메인 섹션 노출', 'layout'], ['content', '화면 콘텐츠', 'text'], ['pages', '페이지 관리', 'page'], ['brochure', '소개서(PPT) 관리', 'doc'], ['notify', '상담 알림(메일·문자)', 'bell']]],
   ['배너·팝업', [['banners', '배너 관리', 'banner'], ['popups', '팝업 관리', 'pop']]],
   ['상품', [['products', '상품 관리', 'box'], ['extras', '추가품목 정찰가', 'tag']]],
   ['게시판', [['boards', '게시판 관리', 'board'], ['posts', '게시글 관리', 'doc'], ['reviews', '이용후기', 'star'], ['faqs', '자주 묻는 질문', 'faq']]],
@@ -1366,4 +1366,86 @@ SCREENS.notify = async (root) => {
   const drawLog = (L) => { $('tbody', lc).innerHTML = L.map((x) => `<tr><td style="white-space:nowrap">${dt(x.at)}</td><td>${esc(x.kind)}</td><td>${esc(x.target)}</td><td>${res(x.email)}</td><td>${res(x.sms)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">아직 발송 기록이 없습니다.</td></tr>'; };
   SCREENS.notifyLog = async () => drawLog((await api('/api/admin/notify')).log);
   drawLog(log);
+};
+
+/* 휴대폰: 목록 표를 카드로 보여주기 위해 각 칸에 머리글 이름을 붙임 */
+(function labelTables() {
+  let pend = false;
+  const run = () => {
+    pend = false;
+    document.querySelectorAll('table.t:not(.lt)').forEach((t) => {
+      const ths = t.tHead ? [...t.tHead.rows[0]?.cells || []] : [];
+      if (!ths.length) return;
+      t.classList.add('cardify');
+      const names = ths.map((th) => th.textContent.trim());
+      [...t.tBodies].forEach((tb) => [...tb.rows].forEach((tr) => {
+        if (tr.dataset.lb === String(tr.cells.length) + tr.innerHTML.length) return;
+        let i = 0;
+        [...tr.cells].forEach((td) => { if (td.colSpan > 1) { td.removeAttribute('data-label'); i += td.colSpan; return; } if (names[i]) td.dataset.label = names[i]; else td.removeAttribute('data-label'); i += 1; });
+        tr.dataset.lb = String(tr.cells.length) + tr.innerHTML.length;
+      }));
+    });
+  };
+  new MutationObserver(() => { if (!pend) { pend = true; requestAnimationFrame(run); } }).observe(document.body, { childList: true, subtree: true });
+  run();
+})();
+
+/* 글씨체·글자 크기 (홈페이지) */
+SCREENS.typography = async (root) => {
+  const s = await api('/api/admin/settings');
+  let cur = TYPO.clean(s);
+  const saved = JSON.stringify(cur);
+  const SAMPLE = '가장 먼저 도착하는 약속, 3일의약속 · 가나다 ABC 123';
+  const loadFont = (k) => { const f = TYPO.byKey(k); if (f && f.css && !document.querySelector(`link[data-font="${k}"]`)) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = f.css; l.dataset.font = k; document.head.appendChild(l); } };
+  const opts = (sel) => ['sans', 'serif'].map((kind) => `<optgroup label="${kind === 'sans' ? '고딕 (돋움) — 깔끔하고 잘 읽힘' : '명조 (바탕) — 격식 있고 차분함'}">${TYPO.FONTS.filter((f) => f.kind === kind).map((f) => `<option value="${f.key}" ${f.key === sel ? 'selected' : ''}>${esc(f.label)}</option>`).join('')}</optgroup>`).join('');
+  const range = (key, label, hint) => { const [lo, hi] = TYPO.LIMITS[key]; return `<div class="fld"><label>${label} <b class="ty-val" data-v="${key}"></b></label><div class="ty-range"><button type="button" class="btn btn-sm" data-step="${key}:-5" aria-label="작게">가−</button><input type="range" min="${lo}" max="${hi}" step="5" data-k="${key}" value="${cur[key]}"><button type="button" class="btn btn-sm" data-step="${key}:5" aria-label="크게">가＋</button></div><p class="hint">${hint}</p></div>`; };
+  root.innerHTML = `<p class="desc">홈페이지 전체의 글씨체와 글자 크기를 바꿉니다. 오른쪽 미리보기로 확인하고 <b>저장</b>을 누르면 홈페이지에 바로 반영됩니다. 관리자 화면 글씨는 바뀌지 않습니다.</p>
+  <div class="ty-grid">
+    <div class="card"><div class="card-b ty-form">
+      <div class="sec-t">글씨체</div>
+      <div class="fld"><label>제목 글씨체 <span class="hint" style="display:inline">(큰 제목·섹션 제목)</span></label><select class="sel" data-k="fontTitle">${opts(cur.fontTitle)}</select><p class="ty-sample" data-s="fontTitle">${SAMPLE}</p></div>
+      <div class="fld"><label>본문 글씨체 <span class="hint" style="display:inline">(본문·메뉴·버튼)</span></label><select class="sel" data-k="fontBody">${opts(cur.fontBody)}</select><p class="ty-sample" data-s="fontBody">${SAMPLE}</p></div>
+      <div class="sec-t">글자 크기</div>
+      ${range('fontScale', '전체 글자 크기 · PC', '컴퓨터·태블릿 화면 (가로 761px 이상)')}
+      ${range('fontScaleMobile', '전체 글자 크기 · 모바일', '휴대폰 화면. 어르신 고객이 많으면 105~110%를 권합니다.')}
+      ${range('titleScale', '제목 크기 (추가 배율)', '큰 제목만 따로 키우거나 줄입니다. 전체 크기에 한 번 더 곱해집니다.')}
+      <p class="hint" style="margin-top:4px">※ 입력칸 글씨는 휴대폰에서 화면이 확대되지 않도록 16px 아래로 내려가지 않습니다.</p>
+    </div>
+    <div class="card-h ty-acts" style="border-top:1px solid var(--line2);border-bottom:0;gap:8px;justify-content:flex-end"><button class="btn" id="tyReset">기본값으로</button><button class="btn btn-p" id="tySave">저장</button></div></div>
+    <div class="card ty-prev"><div class="card-h"><h3>미리보기</h3><span class="sp"></span>
+      <select class="sel" id="tyPage" style="width:auto"><option value="index.html">메인</option><option value="page.html?p=corporate">기업 장례복지</option><option value="board.html?b=review">이용후기</option></select>
+      <div class="seg" id="tyDev"><button class="on" data-d="pc">PC</button><button data-d="mo">모바일</button></div></div>
+      <div class="ty-frame"><iframe title="홈페이지 미리보기" id="tyIf"></iframe></div>
+      <p class="hint" style="padding:0 16px 14px">저장 전 값으로 보여 줍니다. 미리보기 안을 눌러 이동할 수 있습니다.</p></div>
+  </div>`;
+  const ifr = $('#tyIf', root), frame = $('.ty-frame', root);
+  let dev = innerWidth <= 640 ? 'mo' : 'pc';
+  $$('#tyDev button', root).forEach((b) => b.classList.toggle('on', b.dataset.d === dev));
+  // 실제 화면 폭(PC 1280 / 모바일 390)으로 그린 뒤, 칸에 맞게 줄여서 보여 줌
+  const fit = () => {
+    const W = frame.clientWidth || 1, vw = dev === 'pc' ? 1280 : 390, k = Math.min(1, W / vw), FH = dev === 'pc' ? 620 : 720;
+    frame.style.height = FH + 'px';
+    Object.assign(ifr.style, { width: vw + 'px', height: Math.round(FH / k) + 'px', transform: `scale(${k})`, left: Math.max(0, (W - vw * k) / 2) + 'px' });
+  };
+  const push = () => { try { const w = ifr.contentWindow; if (w && w.TYPO) { w.__typoPreview = true; w.TYPO.apply(w.document, cur); } } catch (e) { /* 다른 주소면 무시 */ } };
+  const show = () => {
+    $$('[data-v]', root).forEach((b) => { b.textContent = cur[b.dataset.v] + '%'; });
+    ['fontTitle', 'fontBody'].forEach((k) => { loadFont(cur[k]); const f = TYPO.byKey(cur[k]); const p = $(`[data-s="${k}"]`, root); p.style.fontFamily = TYPO.stack(f); });
+    $$('input[type=range]', root).forEach((r) => { r.value = cur[r.dataset.k]; });
+    $$('select[data-k]', root).forEach((x) => { x.value = cur[x.dataset.k]; });
+    $('#tySave', root).textContent = JSON.stringify(cur) === saved ? '저장됨' : '저장';
+    push();
+  };
+  const load = () => { const sep = $('#tyPage', root).value.includes('?') ? '&' : '?'; ifr.src = '../' + $('#tyPage', root).value + sep + 'typo-preview=1'; fit(); };
+  ifr.addEventListener('load', () => { push(); setTimeout(push, 400); setTimeout(push, 1200); });
+  root.addEventListener('input', (e) => { const k = e.target.dataset.k; if (!k) return; cur = TYPO.clean({ ...cur, [k]: e.target.value }); show(); });
+  root.addEventListener('click', (e) => {
+    const st = e.target.closest('[data-step]'); if (st) { const [k, d] = st.dataset.step.split(':'); cur = TYPO.clean({ ...cur, [k]: cur[k] + Number(d) }); show(); return; }
+    const d = e.target.closest('#tyDev button'); if (d) { dev = d.dataset.d; $$('#tyDev button', root).forEach((b) => b.classList.toggle('on', b === d)); fit(); }
+  });
+  $('#tyPage', root).addEventListener('change', load);
+  $('#tyReset', root).onclick = () => { cur = { ...TYPO.DEFAULTS }; show(); };
+  $('#tySave', root).onclick = async () => { try { const r = await api('/api/admin/typography', { method: 'PUT', body: cur }); cur = TYPO.clean(r); toast('저장했습니다. 홈페이지에 반영됩니다.'); SCREENS.typography(root); } catch (e) { toast(e.message, 1); } };
+  addEventListener('resize', fit);
+  show(); load();
 };

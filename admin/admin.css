@@ -293,3 +293,84 @@ table.t { width: 100%; border-collapse: collapse; }
 .side .grp.fold .grp-b { display: none; padding-bottom: 6px; }
 .side .grp.fold.open .grp-b { display: block; }
 @media (hover: none) { .side .grp-h .pin { opacity: 1; } }
+
+/* ── 모바일 최적화 (휴대폰) ── */
+@media (max-width: 640px) {
+  /* 입력창 16px: 아이폰에서 누를 때 화면이 확대되지 않게 */
+  .inp, .sel, .ta, .login input, input[type=date], input[type=search] { font-size: 16px; }
+  .inp, .sel { height: 42px; }
+  .btn { height: 40px; }
+  .btn-sm { height: 36px; }
+  .btn-xs { height: 34px; padding: 0 12px; font-size: 13px; }
+  .topbar { height: 54px; gap: 8px; }
+  .topbar h2 { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .topbar .who { font-size: 12px; max-width: 34vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mbtn { width: 42px; height: 42px; margin-left: -6px; }
+  .side a { padding: 11px 10px; font-size: 15px; }
+  .card-b { padding: 16px; }
+  .card-h { padding: 14px 16px; flex-wrap: wrap; }
+  .toolbar { gap: 6px; }
+  .toolbar .sel, .toolbar .inp { flex: 1 1 140px; min-width: 0; }
+  .toolbar .btn { flex: 0 0 auto; }
+  .login form { width: calc(100vw - 32px); padding: 32px 22px; }
+  .ed-tb select { font-size: 16px; height: 38px; }
+  .ed-tb button { height: 38px; min-width: 38px; }
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .kpi { padding: 14px 14px; min-width: 0; }
+  .kpi strong { font-size: clamp(19px, 6.4vw, 26px); overflow-wrap: anywhere; }
+  .sumbox { grid-template-columns: 1fr 1fr; }
+  /* 이미지 입력: 미리보기 위, 주소·버튼 아래 */
+  .img-fld { flex-direction: column; }
+  .img-fld .ctl { width: 100%; }
+  .img-fld .row .inp { min-width: 0; }
+  /* 줄 입력 표(정산 항목 등)는 가로로 밀어서 보기 */
+  table.lt { min-width: 640px; }
+  .fg > *, .fld, .lines, .card, .grid2 > *, .studio > * { min-width: 0; }
+  .lines .tw { max-width: 100%; }
+  .tree .node { flex-wrap: wrap; gap: 8px; padding: 12px; }
+  .tree .node.child { padding-left: 24px; }
+  .tree .node .lbl { min-width: 0; flex: 1 1 auto; }
+  .tree .node .tg { order: 5; flex: 1 1 100%; overflow-wrap: anywhere; }
+  .tree .node > .btn { order: 6; }
+  .tree .node > .btn:first-of-type { margin-left: auto; }
+  .cgrid { grid-template-columns: 1fr !important; }
+  .cgrid > * { min-width: 0; }
+  .cgrid #secs { max-height: 260px; overflow-y: auto; }
+  div.inp { height: auto !important; min-height: 42px; padding-top: 8px; padding-bottom: 8px; overflow-wrap: anywhere; min-width: 0; }
+  /* 목록 표 → 카드 */
+  table.t.cardify thead { display: none; }
+  table.t.cardify, table.t.cardify tbody, table.t.cardify tr, table.t.cardify td { display: block; width: 100%; }
+  table.t.cardify tbody { padding: 4px 10px; }
+  table.t.cardify tr { border: 1px solid var(--line); border-radius: 10px; margin: 10px 0; padding: 6px 14px; background: #fff; }
+  table.t.cardify tr:hover td { background: none; }
+  table.t.cardify td { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 7px 0; border: 0; text-align: right; min-height: 34px; word-break: keep-all; overflow-wrap: anywhere; }
+  table.t.cardify td::before { content: attr(data-label); color: var(--muted); font-size: 12px; font-weight: 600; text-align: left; flex-shrink: 0; max-width: 40%; }
+  table.t.cardify td:not([data-label])::before, table.t.cardify td[data-label=""]::before { display: none; }
+  table.t.cardify td:not([data-label]), table.t.cardify td[data-label=""] { justify-content: flex-start; text-align: left; }
+  table.t.cardify td.num { text-align: right; }
+  table.t.cardify td.acts { justify-content: flex-end; flex-wrap: wrap; white-space: normal; border-top: 1px solid var(--line2); margin-top: 4px; padding-top: 10px; }
+  table.t.cardify td.acts:empty { display: none; }
+  table.t.cardify td.empty { justify-content: center; text-align: center; padding: 30px 0; }
+  table.t.cardify tr:has(td.empty) { border: 0; background: none; }
+  .t img.th { width: 88px; height: 55px; }
+}
+
+/* 글씨체·글자 크기 */
+.ty-grid { display: grid; grid-template-columns: minmax(300px, 400px) 1fr; gap: 16px; align-items: start; }
+.ty-grid > * { min-width: 0; }
+.ty-form .fld { margin-bottom: 16px; }
+.ty-form .sec-t { font-size: 13px; font-weight: 700; color: var(--accent); margin: 4px 0 12px; }
+.ty-form .sec-t:not(:first-child) { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line2); }
+.ty-sample { margin-top: 8px; padding: 10px 12px; background: #faf8f3; border: 1px solid var(--line2); border-radius: 6px; font-size: 17px; line-height: 1.5; }
+.ty-val { color: var(--accent); margin-left: 4px; }
+.ty-range { display: flex; align-items: center; gap: 8px; }
+.ty-range input[type=range] { flex: 1; accent-color: var(--accent); height: 30px; min-width: 0; }
+.ty-prev { position: sticky; top: 76px; }
+.ty-prev .card-h { flex-wrap: wrap; }
+.ty-frame { position: relative; overflow: hidden; margin: 12px 16px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.ty-frame iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; background: #fff; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { height: 34px; padding: 0 14px; font-size: 13px; font-weight: 600; background: #fff; }
+.seg button.on { background: var(--ink); color: #fff; }
+@media (max-width: 1100px) { .ty-grid { grid-template-columns: 1fr; } .ty-prev { position: static; } }
+@media (max-width: 640px) { .ty-frame { margin: 10px; } .seg button { height: 40px; } }

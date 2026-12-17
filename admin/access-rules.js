@@ -11,7 +11,7 @@
   // 권한을 줄 수 있는 메뉴 (마스터 전용 메뉴는 여기 없음)
   const MENU_GROUPS = [
     ['고객관리', [['inquiries', '상담신청'], ['customers', '고객 DB'], ['funerals', '장례 진행'], ['settlement', '정산·매출'], ['staff', '의전팀장'], ['retention', '보관기간·파기']]],
-    ['사이트 관리', [['settings', '기본정보·SEO'], ['geo', 'AI 검색·GEO 최적화'], ['menus', '메뉴 관리'], ['sections', '메인 섹션 노출'], ['content', '화면 콘텐츠'], ['pages', '페이지 관리'], ['brochure', '소개서(PPT) 관리'], ['notify', '상담 알림(메일·문자)']]],
+    ['사이트 관리', [['settings', '기본정보·SEO'], ['typography', '글씨체·글자 크기'], ['geo', 'AI 검색·GEO 최적화'], ['menus', '메뉴 관리'], ['sections', '메인 섹션 노출'], ['content', '화면 콘텐츠'], ['pages', '페이지 관리'], ['brochure', '소개서(PPT) 관리'], ['notify', '상담 알림(메일·문자)']]],
     ['배너·팝업', [['banners', '배너 관리'], ['popups', '팝업 관리']]],
     ['상품', [['products', '상품 관리'], ['extras', '추가품목 정찰가']]],
     ['게시판', [['boards', '게시판 관리'], ['posts', '게시글 관리'], ['reviews', '이용후기'], ['faqs', '자주 묻는 질문']]],
@@ -43,6 +43,7 @@
     if (['session', 'me', 'password', 'logout', 'login', 'dashboard', 'upload', 'upload-file', 'track'].includes(a)) return null;
     if (a === 'activity' || a === 'online' || a === 'admins') return 'master';
     if (a === 'settings') return read ? null : ['settings'];
+    if (a === 'typography') return ['typography', 'settings'];
     if (a === 'geo') return ['geo'];
     if (a === 'content') return ['content'];
     if (a === 'main-sections') return ['sections'];
@@ -84,6 +85,7 @@
     if (a === 'upload' || a === 'upload-file') return { action: '파일 올리기', menu: '파일', target: '' };
     if (a === 'password') return { action: '비밀번호 변경', menu: '계정', target: '본인' };
     if (a === 'settings') return { action: '수정', menu: '기본정보·SEO', target: '사이트 설정' };
+    if (a === 'typography') return { action: '수정', menu: '글씨체·글자 크기', target: `제목 ${body && body.fontTitle || ''} · 본문 ${body && body.fontBody || ''} · PC ${body && body.fontScale || ''}% · 모바일 ${body && body.fontScaleMobile || ''}%` };
     if (a === 'geo') return { action: '수정', menu: 'AI 검색·GEO 최적화', target: '목표 키워드 및 페이지 메타데이터' };
     if (a === 'content') return { action: '수정', menu: '화면 콘텐츠', target: b || '' };
     if (a === 'main-sections') return { action: '수정', menu: '메인 섹션 노출', target: '섹션 순서·노출' };

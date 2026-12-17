@@ -114,6 +114,7 @@
       return json({ todayInquiries: inq.filter((i) => kst(i.createdAt) === d).length, newInquiries: inq.filter((i) => i.status === '신규').length, ongoingFunerals: fun.filter((f) => ['진행중', '접수'].includes(f.status)).length, monthFunerals: mf.length, monthRevenue: mf.reduce((s, f) => s + (+f.totalAmount || 0), 0), unpaid: fun.filter((f) => f.payStatus !== '완납' && f.status !== '취소').reduce((s, f) => s + Math.max(0, (+f.totalAmount || 0) - (+f.paidAmount || 0)), 0), customers: db.customers.length, byStatus, trend, recentInquiries: inq.slice(0, 6), activeFunerals: fun.filter((f) => ['진행중', '접수'].includes(f.status)).slice(0, 6) });
     }
     if (path === '/api/admin/geo') { if (!window.GEOCore) return err('GEO 관리 모듈을 불러오지 못했습니다.'); if (method === 'PUT') { db.geoConfig = window.GEOCore.clean(body); save(); } return json(window.GEOCore.report(db)); }
+    if (path === '/api/admin/typography' && method === 'PUT') { const T = window.TYPO; db.settings = { ...db.settings, ...(T ? T.clean(body) : body) }; save(); return json(T ? T.clean(db.settings) : db.settings); }
     if (path === '/api/admin/settings') { if (method === 'PUT') { db.settings = { ...db.settings, ...body }; save(); } return json(db.settings); }
     if (path === '/api/admin/content' && method === 'GET') return json({ schema: db._schema, content: db.content });
     if ((m = path.match(/^\/api\/admin\/content\/(\w+)$/))) { db.content[m[1]] = body; save(); return json(body); }
