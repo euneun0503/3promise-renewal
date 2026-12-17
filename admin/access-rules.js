@@ -20,7 +20,7 @@
   ];
   const MENU_LABEL = Object.fromEntries(MENU_GROUPS.flatMap(([, it]) => it));
   const ALL_PERMS = Object.keys(MENU_LABEL);
-  const MASTER_ONLY = ['admins', 'activity'];
+  const MASTER_ONLY = ['admins', 'activity', 'pg'];
   const ALWAYS = ['dashboard', 'password'];
 
   const isMaster = (a) => !!a && a.role === 'super';
@@ -42,7 +42,7 @@
     const read = method === 'GET';
     const [a, b, c] = seg;
     if (['session', 'me', 'password', 'logout', 'login', 'dashboard', 'upload', 'upload-file', 'track'].includes(a)) return null;
-    if (a === 'activity' || a === 'online' || a === 'admins') return 'master';
+    if (a === 'activity' || a === 'online' || a === 'admins' || a === 'pg') return 'master';
     if (a === 'settings') return read ? null : ['settings'];
     if (a === 'typography') return ['typography', 'settings'];
     if (a === 'membership') return read ? ['membership', 'members'] : ['membership'];
@@ -88,7 +88,8 @@
     if (a === 'upload' || a === 'upload-file') return { action: '파일 올리기', menu: '파일', target: '' };
     if (a === 'password') return { action: '비밀번호 변경', menu: '계정', target: '본인' };
     if (a === 'settings') return { action: '수정', menu: '기본정보·SEO', target: '사이트 설정' };
-    if (a === 'membership') return { action: '수정', menu: '헬스플러스 가입·결제 설정', target: body && body.pg ? '결제 설정' : '가입 안내·약관' };
+    if (a === 'membership') return { action: '수정', menu: '헬스플러스 가입·결제 설정', target: '가입 안내·약관' };
+    if (a === 'pg') return { action: b === 'test' ? (body && body.activate ? '연결 테스트 후 사용 켜기' : '연결 테스트') : b === 'enable' ? (body && body.enabled ? '사용 켜기' : '사용 끄기') : '설정 수정', menu: '결제 모듈(이노페이)', target: body && body.mid ? 'MID ' + String(body.mid).slice(0, 40) : '' };
     if (a === 'typography') return { action: '수정', menu: '글씨체·글자 크기', target: `제목 ${body && body.fontTitle || ''} · 본문 ${body && body.fontBody || ''} · PC ${body && body.fontScale || ''}% · 모바일 ${body && body.fontScaleMobile || ''}%` };
     if (a === 'geo') return { action: '수정', menu: 'AI 검색·GEO 최적화', target: '목표 키워드 및 페이지 메타데이터' };
     if (a === 'content') return { action: '수정', menu: '화면 콘텐츠', target: b || '' };

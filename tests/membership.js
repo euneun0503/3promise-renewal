@@ -13,9 +13,15 @@ if (had) fs.rmSync(dbFile);
 
 // 이노페이 승인 API 흉내 (같은 프로세스의 fetch 를 가로챔)
 const realFetch = global.fetch;
-let pgReply = null; const pgCalls = [];
+let pgReply = null; const pgCalls = []; const testCalls = []; let sdkUp = true;
 global.fetch = async (url, opt = {}) => {
+  if (String(url).startsWith('https://pg.innopay.co.kr/')) return new Response('/* innopay sdk */', { status: sdkUp ? 200 : 503 });
   if (String(url).startsWith('https://api.innopay.co.kr/')) {
+    if (opt.headers && opt.headers['Payment-Token'] === 'CONNTEST') {
+      testCalls.push({ headers: opt.headers, body: JSON.parse(opt.body) });
+      const good = opt.headers['Merchant-Key'] === KEY;
+      return new Response(JSON.stringify(good ? { success: false, code: 'T001', message: '거래 정보가 존재하지 않습니다.' } : { success: false, code: 'A002', message: 'Merchant-Key 인증에 실패했습니다.' }), { status: good ? 400 : 401, headers: { 'Content-Type': 'application/json' } });
+    }
     pgCalls.push({ url: String(url), headers: opt.headers, body: JSON.parse(opt.body) });
     return new Response(JSON.stringify(pgReply(JSON.parse(opt.body))), { status: 200, headers: { 'Content-Type': 'application/json' } });
   }
@@ -91,12 +97,35 @@ const srv = app.listen(0, async () => {
     eq((await call('/api/admin/login', { method: 'POST', body: JSON.stringify({ username: 'admin', password: 'admin1234' }) })).status, 200);
     const mlist = await call('/api/admin/members');
     ok(mlist.body.some((m) => m.name === '박결제전' && m.status === '결제 전'), '결제 전 신청이 회원 목록에');
-    const put = await call('/api/admin/membership', { method: 'PUT', body: JSON.stringify({ pg: { enabled: true, mode: 'test', mid: 'testpay01m', merchantKey: KEY } }) });
-    eq(put.status, 200); eq(put.body.payReady, true, '결제 연결됨'); eq(put.body.pg.merchantKey, '●●●●●●●●', 'MerchantKey 가려서 보여줌');
+    /* 5-1. 결제 모듈: 마스터 · 연결 테스트를 통과해야만 켜짐 */
+    eq((await call('/api/admin/pg/enable', { method: 'POST', body: JSON.stringify({ enabled: true }) })).status, 400, '테스트 전에는 켤 수 없음');
+    eq((await call('/api/admin/membership', { method: 'PUT', body: JSON.stringify({ pg: { enabled: true, mid: 'x', merchantKey: 'y' } }) })).status, 200);
+    eq((await call('/api/membership/config')).body.payReady, false, '가입 설정 화면으로는 결제 모듈을 못 바꿈');
+    let t = await call('/api/admin/pg/test', { method: 'POST', body: JSON.stringify({ mode: 'test', mid: 'testpay01m', merchantKey: 'WRONG_KEY_123456', activate: true }) });
+    eq(t.body.ok, false, '틀린 키는 연결 실패'); eq(t.body.enabled, false); ok(/거부/.test(t.body.verified.steps[2].msg), '실패 이유 표시');
+    eq(testCalls[0].body.amt, 0, '연결 테스트는 0원 가짜 거래'); ok(testCalls[0].body.tid.startsWith('CONNTEST'), '가짜 거래번호');
+    await new Promise((r) => setTimeout(r, 3100));
+    sdkUp = false;
+    t = await call('/api/admin/pg/test', { method: 'POST', body: JSON.stringify({ merchantKey: KEY, activate: true }) });
+    eq(t.body.ok, false, '결제창 서버 접속 안 되면 실패'); sdkUp = true;
+    await new Promise((r) => setTimeout(r, 3100));
+    t = await call('/api/admin/pg/test', { method: 'POST', body: JSON.stringify({ merchantKey: '●●●●●●●●' }) });
+    eq(t.body.ok, true, '맞는 키는 연결 확인'); eq(t.body.enabled, false, '테스트만 하면 아직 꺼짐'); eq(t.body.verifiedNow, true);
+    eq(t.body.merchantKey, '●●●●●●●●', 'MerchantKey 가려서 보여줌');
+    let en = await call('/api/admin/pg/enable', { method: 'POST', body: JSON.stringify({ enabled: true }) });
+    eq(en.body.payReady, true, '테스트 통과 후 사용 켜기');
     ok(!fs.readFileSync(dbFile, 'utf8').includes(KEY), 'MerchantKey 평문 저장 안 함');
-    await call('/api/admin/membership', { method: 'PUT', body: JSON.stringify({ pg: { merchantKey: '●●●●●●●●' } }) });
-    eq((await call('/api/membership/config')).body.payReady, true, '가린 값 그대로 저장해도 키 유지');
-    eq((await call('/api/admin/membership', { method: 'PUT', body: JSON.stringify({ pg: { apiUrl: 'https://evil.example.com/pay' } }) })).body.pg.apiUrl, '', '승인 주소는 이노페이 도메인만');
+    await call('/api/admin/pg', { method: 'PUT', body: JSON.stringify({ merchantKey: '●●●●●●●●' }) });
+    eq((await call('/api/membership/config')).body.payReady, true, '가린 값 그대로 저장해도 키·사용 유지');
+    eq((await call('/api/admin/pg', { method: 'PUT', body: JSON.stringify({ apiUrl: 'https://evil.example.com/pay' }) })).body.apiUrl, 'https://api.innopay.co.kr/v1/transactions/pay', '승인 주소는 이노페이 도메인만');
+    const chg = await call('/api/admin/pg', { method: 'PUT', body: JSON.stringify({ merchantKey: 'ANOTHER_KEY_77777' }) });
+    eq(chg.body.enabled, false, '키를 바꾸면 결제 자동으로 꺼짐'); eq(chg.body.verifiedNow, false, '다시 테스트 필요');
+    eq((await call('/api/admin/pg/enable', { method: 'POST', body: JSON.stringify({ enabled: true }) })).status, 400, '바뀐 키로는 바로 못 켬');
+    await new Promise((r) => setTimeout(r, 3100));
+    t = await call('/api/admin/pg/test', { method: 'POST', body: JSON.stringify({ mode: 'test', mid: 'testpay01m', merchantKey: KEY, activate: true }) });
+    eq(t.body.ok && t.body.payReady, true, '연결 테스트 후 사용 켜기 한 번에');
+    const act = (await call('/api/admin/activity')).body; const actText = JSON.stringify(act);
+    ok(/결제 모듈/.test(actText) && !actText.includes(KEY), '활동 기록에 남고 키는 안 남음');
 
     /* 6. 결제창 정보: 금액은 서버가 정함 */
     const ord = await call('/api/membership/orders', { method: 'POST', body: JSON.stringify(person({ amt: 1, fee: 1 })) });
@@ -144,6 +173,8 @@ const srv = app.listen(0, async () => {
     eq((await call('/api/admin/login', { method: 'POST', body: JSON.stringify({ username: 'memtest', password: 'pw-1234' }) })).status, 200);
     eq((await call('/api/admin/members')).status, 403, '권한 없으면 회원 목록 차단');
     eq((await call('/api/admin/membership', { method: 'PUT', body: JSON.stringify({ fee: 1 }) })).status, 403, '권한 없으면 가입비 수정 차단');
+    eq((await call('/api/admin/pg')).status, 403, '일반 관리자는 결제 모듈 못 봄');
+    eq((await call('/api/admin/pg/test', { method: 'POST', body: JSON.stringify({ mid: 'x' }) })).status, 403, '일반 관리자는 연결 테스트 못 함');
 
     /* 11. 페이지 · 이미지 파일 */
     for (const f of ['join.html', 'js/join.js', 'js/page-templates.js', 'img/about/ceo.jpg', 'img/membership/hero.png', 'img/products/coffin.jpg']) eq((await realFetch(base + '/' + f)).status, 200, f);
@@ -154,8 +185,11 @@ const srv = app.listen(0, async () => {
     process.exitCode = 1;
   } finally {
     srv.close();
-    if (fs.existsSync(dbFile)) fs.rmSync(dbFile);
-    if (had) fs.copyFileSync(path.join(tmp, 'db.json'), dbFile);
-    setTimeout(() => process.exit(process.exitCode || 0), 200);
+    // 서버의 지연 저장(save)이 끝난 뒤에 원래 데이터를 되돌림
+    setTimeout(() => {
+      if (fs.existsSync(dbFile)) fs.rmSync(dbFile);
+      if (had) fs.copyFileSync(path.join(tmp, 'db.json'), dbFile);
+      process.exit(process.exitCode || 0);
+    }, 1200);
   }
 });

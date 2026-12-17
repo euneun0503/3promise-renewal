@@ -9,7 +9,7 @@
  *  4) 서버가 이노페이 승인 API(https://api.innopay.co.kr/v1/transactions/pay)를
  *     Payment-Token · Merchant-Key 헤더로 호출 → 금액·주문번호가 맞을 때만 가입 완료
  *
- * MID · MerchantKey 는 관리자 > 헬스플러스 > 가입·결제 설정에서 넣습니다 (MerchantKey 는 암호화 저장).
+ * MID · MerchantKey 는 관리자 > 헬스플러스 > 결제 모듈(마스터 전용)에서 넣고, 연결 테스트를 통과해야 켤 수 있습니다 (MerchantKey 는 암호화 저장).
  * 결제 설정 전에는 결제 없이 "가입 신청(결제 대기)"으로 받아 담당자가 결제를 안내합니다.
  */
 const crypto = require('crypto');
@@ -53,7 +53,10 @@ module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, noti
   if (!Array.isArray(db.memberOrders)) db.memberOrders = [];
   const M = () => db.membership;
   const now = () => new Date().toISOString();
-  const pgReady = () => { const p = M().pg || {}; return !!(p.enabled && p.mid && dec(p.merchantKey)); };
+  /* 키 지문: 키 자체는 남기지 않고, 연결 테스트 때와 같은 키인지만 비교 */
+  const keyFp = (k) => (k ? crypto.createHmac('sha256', KEY).update('pg-key:' + k).digest('hex').slice(0, 24) : '');
+  const verifiedNow = (p = M().pg || {}) => { const v = p.verified; return !!(v && v.ok && v.mid === p.mid && v.mode === p.mode && v.keyFp === keyFp(dec(p.merchantKey))); };
+  const pgReady = () => { const p = M().pg || {}; return !!(p.enabled && p.mid && dec(p.merchantKey) && verifiedNow(p)); };
   const API_URL = () => (M().pg && M().pg.apiUrl) || 'https://api.innopay.co.kr/v1/transactions/pay';
   const SDK_URL = 'https://pg.innopay.co.kr/tpay/js/innopay.js';
   const onlyDigits = (s) => String(s || '').replace(/[^0-9]/g, '');
@@ -173,24 +176,95 @@ module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, noti
   });
 
   /* ---------- 관리자: 가입·결제 설정 ---------- */
-  const view = () => { const m = M(); return { ...m, pg: { ...m.pg, merchantKey: m.pg.merchantKey ? MASK : '' }, payReady: pgReady() }; };
+  const view = () => { const m = M(); return { ...m, pg: { enabled: !!m.pg.enabled, mode: m.pg.mode, configured: !!(m.pg.mid && m.pg.merchantKey) }, payReady: pgReady() }; };
   app.get('/api/admin/membership', auth, (req, res) => res.json(view()));
   app.put('/api/admin/membership', auth, (req, res) => {
     const b = req.body || {}, m = M();
     if (b.fee != null) { const f = Math.round(Number(b.fee)); if (!(f >= 0 && f <= 10000000)) return res.status(400).json({ error: '가입비를 확인해 주세요.' }); m.fee = f; }
     ['goodsName', 'joinTitle', 'joinIntro', 'doneMessage'].forEach((k) => { if (k in b) m[k] = clean(b[k], 2000); });
     if (Array.isArray(b.agreements)) m.agreements = b.agreements.slice(0, 10).map((a, i) => ({ key: clean(a.key, 30).replace(/[^a-z0-9_-]/gi, '') || 'agree' + (i + 1), title: clean(a.title, 100), required: !!a.required, text: String(a.text || '').slice(0, 60000) }));
-    if (b.pg) {
-      const p = m.pg;
-      if ('enabled' in b.pg) p.enabled = !!b.pg.enabled;
-      if ('mode' in b.pg) p.mode = b.pg.mode === 'live' ? 'live' : 'test';
-      if ('mid' in b.pg) p.mid = clean(b.pg.mid, 40);
-      if ('apiUrl' in b.pg) p.apiUrl = /^https:\/\/[a-z0-9.-]+\.innopay\.co\.kr\//i.test(b.pg.apiUrl || '') ? b.pg.apiUrl : '';
-      if (Array.isArray(b.pg.payMethods)) p.payMethods = b.pg.payMethods.filter((x) => ['CARD', 'BANK', 'VBANK', 'EPAY'].includes(x));
-      if ('merchantKey' in b.pg && b.pg.merchantKey !== MASK) p.merchantKey = b.pg.merchantKey ? enc(String(b.pg.merchantKey).trim()) : '';
-    }
     save();
     res.json(view());
   });
   app.get('/api/admin/member-orders', auth, (req, res) => res.json(db.memberOrders.slice(0, 500)));
+
+  /* ---------- 마스터 전용: 결제 모듈(이노페이) 설정 · 연결 테스트 · 사용 켜기 ---------- */
+  const pgView = () => {
+    const p = M().pg, v = p.verified || null;
+    return {
+      provider: 'innopay', mode: p.mode, mid: p.mid, merchantKey: p.merchantKey ? MASK : '', payMethods: p.payMethods || ['CARD'],
+      enabled: !!p.enabled, payReady: pgReady(), verifiedNow: verifiedNow(p),
+      verified: v ? { ok: !!v.ok, at: v.at, mid: v.mid, mode: v.mode, steps: v.steps || [], summary: v.summary || '' } : null,
+      apiUrl: API_URL(), sdk: SDK_URL,
+    };
+  };
+  /* 값 저장. MID·키·구분이 바뀌면 지난 테스트가 무효라서 결제를 끕니다. */
+  const applyPg = (b) => {
+    const p = M().pg;
+    const before = [p.mid, p.mode, dec(p.merchantKey)].join('|');
+    if ('mode' in b) p.mode = b.mode === 'live' ? 'live' : 'test';
+    if ('mid' in b) p.mid = clean(b.mid, 40).replace(/\s/g, '');
+    if ('merchantKey' in b && b.merchantKey !== MASK) p.merchantKey = b.merchantKey ? enc(String(b.merchantKey).trim()) : '';
+    if (Array.isArray(b.payMethods)) p.payMethods = b.payMethods.filter((x) => ['CARD', 'BANK', 'VBANK', 'EPAY'].includes(x));
+    if (!p.payMethods || !p.payMethods.length) p.payMethods = ['CARD'];
+    if ('apiUrl' in b) p.apiUrl = /^https:\/\/[a-z0-9.-]+\.innopay\.co\.kr\//i.test(b.apiUrl || '') ? b.apiUrl : '';
+    if ([p.mid, p.mode, dec(p.merchantKey)].join('|') !== before) p.enabled = false;
+  };
+  /* 연결 테스트
+   * 1) 값 형식  2) 결제창 스크립트(pg.innopay.co.kr) 접속  3) 승인 API(api.innopay.co.kr)에 이 MID·키로 요청
+   * 3)은 없는 거래번호로 보내므로 돈이 나가거나 승인되는 일은 없습니다.
+   * 이노페이가 키·가맹점을 거부하면 실패, 거래가 없다는 식으로 답하면 키는 받아들여진 것으로 봅니다. */
+  const REJECT = /(merchant[ _-]?key|unauthori[sz]ed|forbidden|authenticat|인증\s*(실패|오류|불가)|키\s*(가|이)?\s*(올바르지|잘못|불일치|일치하지|없)|가맹점\s*(정보|아이디|ID|MID)?\s*(가|이)?\s*(없|오류|불일치|일치하지|확인|등록되지|사용할 수 없)|(mid|merchant).{0,20}(invalid|not found|없|오류))/i;
+  async function runTest(p) {
+    const steps = [], add = (name, ok, msg) => steps.push({ name, ok, msg });
+    const mid = p.mid, key = dec(p.merchantKey);
+    const fmt = /^[A-Za-z0-9_-]{4,40}$/.test(mid || '') && String(key || '').length >= 8;
+    add('입력값 확인', fmt, fmt ? `MID ${mid} · MerchantKey ${String(key).length}자` : (!mid ? 'MID를 넣어 주세요.' : !key ? 'MerchantKey를 넣어 주세요.' : 'MID(영문·숫자 4자 이상) 또는 MerchantKey(8자 이상) 형식이 맞지 않습니다.'));
+    if (!fmt) return steps;
+    try {
+      const r = await fetch(SDK_URL, { method: 'GET', signal: AbortSignal.timeout(10000) });
+      add('결제창 서버 접속 (pg.innopay.co.kr)', r.ok, r.ok ? '접속됨' : `응답 ${r.status}`);
+    } catch (e) { add('결제창 서버 접속 (pg.innopay.co.kr)', false, '접속하지 못했습니다: ' + e.message); }
+    const t = 'CONNTEST' + Date.now();
+    try {
+      const resp = await fetch(API_URL(), {
+        method: 'POST',
+        headers: { 'Payment-Token': 'CONNTEST', 'Merchant-Key': key, 'Content-Type': 'application/json; charset=UTF-8' },
+        body: JSON.stringify({ tid: t, mid, moid: t, amt: 0, taxFreeAmt: 0 }),
+        signal: AbortSignal.timeout(15000),
+      });
+      const j = await resp.json().catch(() => null);
+      const code = j ? (j.code || j.resultCode || (j.error && j.error.code) || '') : '';
+      const msg = j ? String(j.message || j.resultMsg || (j.error && j.error.message) || '') : '';
+      const said = `이노페이 응답 ${resp.status}${code ? ' · 코드 ' + code : ''}${msg ? ' · ' + msg.slice(0, 160) : ''}`;
+      if (!j) add('MID·MerchantKey 확인 (api.innopay.co.kr)', false, `알 수 없는 응답입니다 (${resp.status}).`);
+      else if (resp.status === 401 || resp.status === 403 || REJECT.test(msg + ' ' + code)) add('MID·MerchantKey 확인 (api.innopay.co.kr)', false, '이노페이가 MID 또는 MerchantKey를 거부했습니다. ' + said);
+      else if (j.success === true) add('MID·MerchantKey 확인 (api.innopay.co.kr)', false, '테스트 요청이 승인으로 답했습니다. 승인 주소를 확인해 주세요. ' + said);
+      else add('MID·MerchantKey 확인 (api.innopay.co.kr)', true, '키·가맹점 거부 없이 응답했습니다 (테스트용 가짜 거래라 "거래 없음"이 정상). ' + said);
+    } catch (e) { add('MID·MerchantKey 확인 (api.innopay.co.kr)', false, '승인 서버에 접속하지 못했습니다: ' + e.message); }
+    return steps;
+  }
+  const lastTest = { at: 0 };
+  app.get('/api/admin/pg', auth, (req, res) => res.json(pgView()));
+  app.put('/api/admin/pg', auth, (req, res) => { applyPg(req.body || {}); save(); res.json(pgView()); });
+  app.post('/api/admin/pg/test', auth, async (req, res) => {
+    if (Date.now() - lastTest.at < 3000) return res.status(429).json({ error: '잠시 후 다시 눌러 주세요.' });
+    lastTest.at = Date.now();
+    const b = req.body || {};
+    applyPg(b);
+    const p = M().pg;
+    const steps = await runTest(p);
+    const ok = steps.length >= 3 && steps.every((s) => s.ok);
+    p.verified = { ok, at: now(), mid: p.mid, mode: p.mode, keyFp: keyFp(dec(p.merchantKey)), steps, summary: ok ? '연결 확인됨' : (steps.find((s) => !s.ok) || {}).msg || '연결 실패' };
+    if (ok && b.activate) p.enabled = true;
+    if (!ok) p.enabled = false;
+    save();
+    res.json({ ok, ...pgView() });
+  });
+  app.post('/api/admin/pg/enable', auth, (req, res) => {
+    const p = M().pg, on = !!(req.body || {}).enabled;
+    if (on && !verifiedNow(p)) return res.status(400).json({ error: '연결 테스트를 통과한 뒤에 켤 수 있습니다. (MID·키·구분을 바꾸면 다시 테스트해야 합니다)' });
+    p.enabled = on; save();
+    res.json(pgView());
+  });
 };

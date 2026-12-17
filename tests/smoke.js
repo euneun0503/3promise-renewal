@@ -47,6 +47,6 @@ const srv = app.listen(0, async () => {
   } catch (e) { console.error('❌ 실패:', e.message); process.exitCode = 1; }
   finally {
     srv.close();
-    setTimeout(() => { fs.rmSync(dbFile, { force: true }); if (had) fs.copyFileSync(path.join(tmp, 'db.json'), dbFile); process.exit(); }, 200);
+    setTimeout(() => { fs.rmSync(dbFile, { force: true }); if (had) fs.copyFileSync(path.join(tmp, 'db.json'), dbFile); process.exit(); }, 1200);
   }
 });

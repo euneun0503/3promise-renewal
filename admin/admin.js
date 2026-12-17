@@ -330,7 +330,12 @@ function buildForm(fields, data = {}, ctx = {}) {
         const ed = new RichEditor(inner, { value: v, upload: uploadFile, onLoadPrev: f.copy ? (e) => copyPicker(e, ctx) : null });
         getters[f.key] = () => ed.getHTML(); ctx.editor = ed; break;
       }
-      case 'readonly': inner = h(`<div class="inp" style="background:#faf9f6;display:flex;align-items:center">${esc(f.render ? f.render(data) : v)}</div>`); break;
+      case 'readonly': inner = h(`<div class="inp" style="background:#faf9f6;display:flex;align-items:center;flex-wrap:wrap;gap:6px;height:auto;min-height:42px">${f.html ? f.render(data) : esc(f.render ? f.render(data) : v)}</div>`); break;
+      case 'checks': {
+        const cur = new Set(Array.isArray(v) ? v : []);
+        inner = h(`<div class="row" style="flex-wrap:wrap;gap:14px">${f.options.map(([k, t]) => `<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" value="${esc(k)}" ${cur.has(k) ? 'checked' : ''}> ${esc(t)}</label>`).join('')}</div>`);
+        getters[f.key] = () => $$('input:checked', inner).map((x) => x.value); break;
+      }
       default:
         inner = h(`<input class="inp" type="${f.inputType || 'text'}" placeholder="${esc(f.placeholder || '')}" ${f.maxlength ? `maxlength="${f.maxlength}"` : ''}>`); inner.value = v; getters[f.key] = () => inner.value.trim();
     }
@@ -777,7 +782,7 @@ const NAV = [
   ['배너·팝업', [['banners', '배너 관리', 'banner'], ['popups', '팝업 관리', 'pop']]],
   ['상품', [['products', '상품 관리', 'box'], ['extras', '추가품목 정찰가', 'tag']]],
   ['게시판', [['boards', '게시판 관리', 'board'], ['posts', '게시글 관리', 'doc'], ['reviews', '이용후기', 'star'], ['faqs', '자주 묻는 질문', 'faq']]],
-  ['헬스플러스', [['members', '헬스플러스 회원', 'user'], ['membership', '가입·결제 설정', 'set']]],
+  ['헬스플러스', [['members', '헬스플러스 회원', 'user'], ['membership', '가입·결제 설정', 'set'], ['pg', '결제 모듈 (마스터)', 'key']]],
   ['SNS', [['sns-studio', 'SNS 배포', 'share'], ['sns-history', '배포 이력', 'hist'], ['sns-accounts', 'SNS 계정', 'key']]],
   ['설정', [['admins', '관리자·권한', 'lock'], ['activity', '활동 기록·접속', 'hist'], ['password', '비밀번호 변경', 'key']]],
 ];
@@ -1526,6 +1531,52 @@ SCREENS.typography = async (root) => {
 };
 
 
+/* 결제 모듈 (마스터 전용): 이노페이 MID·MerchantKey 입력 → 연결 테스트 → 사용 켜기 */
+SCREENS.pg = async (root) => {
+  const p = await api('/api/admin/pg');
+  const dt = (s) => s ? new Date(s).toLocaleString('ko-KR') : '';
+  const state = p.payReady ? ['ok', '● 결제 사용 중', '가입 화면에서 카드 결제창이 열립니다.']
+    : p.verifiedNow ? ['warn', '● 연결 확인됨 · 꺼짐', '"사용 켜기"를 누르면 결제를 시작합니다.']
+    : p.verified && !p.verified.ok ? ['bad', '● 연결 실패', '아래 결과를 보고 값을 고친 뒤 다시 테스트하세요.']
+    : p.verified ? ['warn', '● 다시 테스트 필요', 'MID·키·구분이 바뀌어 지난 테스트가 무효가 되었습니다.']
+    : ['warn', '● 미연결', 'MID와 MerchantKey를 넣고 "연결 테스트 후 사용 켜기"를 누르세요.'];
+  const form = buildForm([
+    { type: 'section', label: '이노페이 (㈜인피니소프트) 가맹점 정보' },
+    { key: 'mode', label: '구분', type: 'select', options: [['test', '테스트 (이노페이 테스트 가맹점)'], ['live', '실제 결제']] },
+    { key: 'mid', label: '가맹점 MID', type: 'text', placeholder: '예: testpay01m', hint: '이노페이 계약 후 받은 가맹점 아이디' },
+    { key: 'merchantKey', label: 'MerchantKey (보안키)', type: 'text', inputType: 'password', full: true, hint: '암호화해서 저장하고 다시 보여주지 않습니다. 바꿀 때만 새로 입력하세요. 채팅·메일로 주고받지 마세요.' },
+    { key: 'payMethods', label: '결제 수단', type: 'checks', options: [['CARD', '신용카드'], ['BANK', '계좌이체'], ['VBANK', '가상계좌'], ['EPAY', '간편결제']] },
+    { key: 'apiUrl', label: '승인 API 주소', type: 'text', full: true, hint: '보통 바꾸지 않습니다. *.innopay.co.kr 주소만 저장됩니다.' },
+  ], { ...p, payMethods: p.payMethods || ['CARD'] });
+  const steps = (p.verified && p.verified.steps || []).map((s) => `<li style="margin:6px 0"><b style="color:var(--${s.ok ? 'ok' : 'bad'})">${s.ok ? '✓' : '✕'}</b> <b>${esc(s.name)}</b><br><span class="hint" style="word-break:break-all">${esc(s.msg)}</span></li>`).join('');
+  const card = h(`<div class="card"><div class="card-b">
+    <div class="pg-state" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 16px;border:1px solid var(--line2);border-radius:10px;margin-bottom:18px">
+      <b style="color:var(--${state[0]});font-size:16px">${state[1]}</b><span class="hint" style="margin:0">${state[2]}</span>
+    </div></div>
+    <div class="card-h pg-acts" style="border-top:1px solid var(--line2);border-bottom:0;justify-content:flex-end;gap:8px;flex-wrap:wrap"></div></div>`);
+  $('.card-b', card).appendChild(form.el);
+  const res = h(`<div class="card" style="margin-top:16px"><div class="card-h"><b>최근 연결 테스트</b>${p.verified ? `<span class="hint" style="margin:0">${esc(dt(p.verified.at))} · MID ${esc(p.verified.mid || '')} · ${p.verified.mode === 'live' ? '실제 결제' : '테스트'}</span>` : ''}</div><div class="card-b">${steps ? `<ul style="list-style:none;padding:0;margin:0">${steps}</ul>` : '<p class="hint">아직 테스트하지 않았습니다.</p>'}
+    <p class="hint" style="margin-top:14px">연결 테스트는 ① 입력값 형식 ② 결제창 서버(pg.innopay.co.kr) 접속 ③ 승인 서버(api.innopay.co.kr)에 이 MID·키로 가짜 거래를 보내 키가 거부되는지 확인합니다. 가짜 거래라 돈이 나가거나 승인되는 일은 없습니다.<br>최종 확인은 "테스트" 구분으로 가입 화면에서 카드 결제 1건을 해 보는 것이 가장 확실합니다.</p>
+    <p class="hint">이노페이 가맹점 관리자에 등록할 결과 주소(returnUrl): <code>${esc(location.origin)}/api/membership/pay/return</code></p></div></div>`);
+  const body = () => { const v = form.get(); return { mode: v.mode, mid: v.mid, merchantKey: v.merchantKey, payMethods: v.payMethods, apiUrl: v.apiUrl }; };
+  const run = (activate) => async (e) => {
+    const b = e.currentTarget; b.disabled = true; const t = b.textContent; b.textContent = '확인 중…';
+    try {
+      const r = await api('/api/admin/pg/test', { method: 'POST', body: { ...body(), activate } });
+      toast(r.ok ? (activate ? '연결 확인 · 결제를 켰습니다' : '연결 확인됐습니다') : '연결 실패 — 결과를 확인하세요', !r.ok);
+      SCREENS.pg(root);
+    } catch (er) { toast(er.message, 1); b.disabled = false; b.textContent = t; }
+  };
+  const acts = $('.pg-acts', card);
+  acts.append(btn('저장만', '', async () => { try { await api('/api/admin/pg', { method: 'PUT', body: body() }); toast('저장했습니다'); SCREENS.pg(root); } catch (er) { toast(er.message, 1); } }));
+  acts.append(btn('연결 테스트', '', run(false)));
+  if (p.enabled) acts.append(btn('사용 끄기', '', async () => { if (!confirm('결제를 끄면 가입 화면은 "가입 신청(결제 전)"으로 바뀝니다. 끌까요?')) return; try { await api('/api/admin/pg/enable', { method: 'POST', body: { enabled: false } }); toast('결제를 껐습니다'); SCREENS.pg(root); } catch (er) { toast(er.message, 1); } }));
+  else if (p.verifiedNow) acts.append(btn('사용 켜기', 'btn-p', async () => { try { await api('/api/admin/pg/enable', { method: 'POST', body: { enabled: true } }); toast('결제를 켰습니다'); SCREENS.pg(root); } catch (er) { toast(er.message, 1); } }));
+  if (!p.enabled) acts.append(btn('연결 테스트 후 사용 켜기', 'btn-p', run(true)));
+  root.innerHTML = '<p class="desc">헬스플러스 가입 결제에 쓰는 이노페이 결제 모듈입니다. <b>마스터만</b> 보고 바꿀 수 있고, 연결 테스트를 통과해야 결제를 켤 수 있습니다. MID·키·구분을 바꾸면 결제가 자동으로 꺼지고 다시 테스트해야 합니다.</p>';
+  root.append(card, res);
+};
+
 /* 헬스플러스 가입·결제 설정 */
 SCREENS.membership = async (root) => {
   const m = await api('/api/admin/membership');
@@ -1538,24 +1589,19 @@ SCREENS.membership = async (root) => {
       { key: 'title', label: '제목', type: 'text' }, { key: 'key', label: '영문 이름 (바꾸지 마세요)', type: 'text' },
       { key: 'required', label: '필수 여부', type: 'switch', text: '필수 동의' }, { key: 'text', label: '내용', type: 'textarea', rows: 12 },
     ] },
-    { type: 'section', label: '결제 (이노페이 · ㈜인피니소프트)' },
-    { key: 'pgEnabled', label: '온라인 결제 사용', type: 'switch', text: 'MID·MerchantKey를 넣고 켜면 가입 화면에서 카드 결제를 합니다' },
-    { key: 'pgMode', label: '구분', type: 'select', options: [['test', '테스트 (이노페이 테스트 MID)'], ['live', '실제 결제']] },
-    { key: 'pgMid', label: '가맹점 MID', type: 'text', placeholder: 'testpay01m', hint: '이노페이 계약 후 받은 가맹점 아이디' },
-    { key: 'pgKey', label: 'MerchantKey', type: 'text', inputType: 'password', hint: '암호화해서 저장하고 다시 보여주지 않습니다. 바꿀 때만 새로 입력하세요.' },
-    { key: 'pgStatus', label: '상태', type: 'readonly', full: true, render: () => m.payReady ? '<b style="color:var(--ok)">● 결제 연결됨</b> — 가입 화면에서 카드 결제창이 열립니다.' : '<b style="color:var(--warn)">● 결제 미연결</b> — 지금은 결제 없이 "가입 신청(결제 전)"으로 받습니다.' },
-    { key: 'pgHelp', label: '이노페이 가맹점 관리자에 등록할 주소', type: 'readonly', full: true, render: () => `결과 받는 주소(returnUrl): <code>${esc(location.origin)}/api/membership/pay/return</code> — 실제 도메인으로 옮긴 뒤 그 주소로 바뀝니다.` },
-  ], { ...m, pgEnabled: m.pg.enabled, pgMode: m.pg.mode, pgMid: m.pg.mid, pgKey: m.pg.merchantKey });
+    { type: 'section', label: '결제' },
+    { key: 'pgStatus', label: '결제 연결 상태', type: 'readonly', html: true, full: true, render: () => (m.payReady ? '<b style="color:var(--ok)">● 결제 사용 중</b> — 가입 화면에서 카드 결제창이 열립니다.' : '<b style="color:var(--warn)">● 결제 꺼짐</b> — 지금은 결제 없이 "가입 신청(결제 전)"으로 받습니다.') + (ACCESS.isMaster(ME) ? ' <a href="#/pg" style="color:var(--accent)">결제 모듈 설정 →</a>' : ' (결제 모듈 설정은 마스터만 바꿀 수 있습니다)') },
+  ], m);
   const card = h('<div class="card"><div class="card-b"></div><div class="card-h" style="border-top:1px solid var(--line2);border-bottom:0;justify-content:flex-end"></div></div>');
   $('.card-b', card).appendChild(form.el);
   $('.card-h', card).append(btn('저장', 'btn-p', async () => {
     const v = form.get();
     try {
-      await api('/api/admin/membership', { method: 'PUT', body: { fee: v.fee, goodsName: v.goodsName, joinTitle: v.joinTitle, joinIntro: v.joinIntro, doneMessage: v.doneMessage, agreements: v.agreements, pg: { enabled: v.pgEnabled, mode: v.pgMode, mid: v.pgMid, merchantKey: v.pgKey } } });
+      await api('/api/admin/membership', { method: 'PUT', body: { fee: v.fee, goodsName: v.goodsName, joinTitle: v.joinTitle, joinIntro: v.joinIntro, doneMessage: v.doneMessage, agreements: v.agreements } });
       toast('저장했습니다'); SCREENS.membership(root);
     } catch (e) { toast(e.message, 1); }
   }));
-  root.innerHTML = '<p class="desc">헬스플러스 회원가입 화면(join.html)의 가입비·약관과 이노페이 결제 연결을 설정합니다. 멤버십 소개 페이지 내용은 <a href="#/pages" style="color:var(--accent)">페이지 관리 &gt; 헬스플러스 멤버십</a>에서 고칩니다.</p>';
+  root.innerHTML = '<p class="desc">헬스플러스 회원가입 화면(join.html)의 가입비·약관을 설정합니다. 멤버십 소개 페이지 내용은 <a href="#/pages" style="color:var(--accent)">페이지 관리 &gt; 헬스플러스 멤버십</a>에서 고칩니다.</p>';
   root.appendChild(card);
   const L = await api('/api/admin/member-orders').catch(() => []);
   const lc = h(`<div class="card" style="margin-top:16px"><div class="card-h"><h3>최근 가입·결제 시도</h3></div><div class="tw"><table class="t"><thead><tr><th>일시</th><th>주문번호</th><th>신청인</th><th class="num">금액</th><th>상태</th><th>메모</th></tr></thead><tbody>${L.slice(0, 50).map((o) => `<tr><td style="white-space:nowrap">${dt(o.createdAt)}</td><td>${esc(o.moid)}</td><td>${esc(o.applicant && o.applicant.name)}</td><td class="num">${won(o.amount)}</td><td>${pill(o.status, { 결제완료: 'ok', 결제실패: 'bad', 결제대기: 'warn', '신청(결제 전)': 'info' })}</td><td class="sub">${esc(o.failMsg || '')}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">아직 기록이 없습니다.</td></tr>'}</tbody></table></div></div>`);

@@ -142,10 +142,30 @@
       return json({ todayInquiries: inq.filter((i) => kst(i.createdAt) === d).length, newInquiries: inq.filter((i) => i.status === '신규').length, ongoingFunerals: fun.filter((f) => ['진행중', '접수'].includes(f.status)).length, monthFunerals: mf.length, monthRevenue: mf.reduce((s, f) => s + (+f.totalAmount || 0), 0), unpaid: fun.filter((f) => f.payStatus !== '완납' && f.status !== '취소').reduce((s, f) => s + Math.max(0, (+f.totalAmount || 0) - (+f.paidAmount || 0)), 0), customers: db.customers.length, byStatus, trend, recentInquiries: inq.slice(0, 6), activeFunerals: fun.filter((f) => ['진행중', '접수'].includes(f.status)).slice(0, 6) });
     }
     if (path === '/api/admin/geo') { if (!window.GEOCore) return err('GEO 관리 모듈을 불러오지 못했습니다.'); if (method === 'PUT') { db.geoConfig = window.GEOCore.clean(body); save(); } return json(window.GEOCore.report(db)); }
+    const demoPgOk = () => { const pg = (db.membership || {}).pg || {}, v = pg.verified; return !!(v && v.ok && v.mid === pg.mid && v.mode === pg.mode && v.keyLen === pg.keyLen && pg.merchantKey); };
     if (path === '/api/admin/membership') {
       const mm = db.membership;
-      if (method === 'PUT') { ['fee', 'goodsName', 'joinTitle', 'joinIntro', 'doneMessage', 'agreements'].forEach((k) => { if (k in body) mm[k] = k === 'fee' ? Number(body.fee) || 0 : body[k]; }); if (body.pg) { const { merchantKey, ...rest } = body.pg; Object.assign(mm.pg, rest); if (merchantKey && merchantKey !== '●●●●●●●●') mm.pg.merchantKey = 'demo-set'; } save(); }
-      return json({ ...mm, pg: { ...mm.pg, merchantKey: mm.pg.merchantKey ? '●●●●●●●●' : '' }, payReady: false });
+      if (method === 'PUT') { ['fee', 'goodsName', 'joinTitle', 'joinIntro', 'doneMessage', 'agreements'].forEach((k) => { if (k in body) mm[k] = k === 'fee' ? Number(body.fee) || 0 : body[k]; }); save(); }
+      return json({ ...mm, pg: { enabled: !!mm.pg.enabled, mode: mm.pg.mode, configured: !!(mm.pg.mid && mm.pg.merchantKey) }, payReady: !!(mm.pg.enabled && demoPgOk()) });
+    }
+    /* 결제 모듈 (마스터 전용) — 데모는 이노페이 서버에 접속할 수 없어 형식만 보고 모의로 확인합니다. 키는 저장하지 않습니다. */
+    if (path.startsWith('/api/admin/pg')) {
+      const pg = db.membership.pg;
+      const apply = (b) => { const before = [pg.mid, pg.mode, pg.keyLen].join('|'); if ('mode' in b) pg.mode = b.mode === 'live' ? 'live' : 'test'; if ('mid' in b) pg.mid = String(b.mid || '').replace(/\s/g, '').slice(0, 40); if ('merchantKey' in b && b.merchantKey !== '●●●●●●●●') { pg.merchantKey = b.merchantKey ? 'demo-set' : ''; pg.keyLen = String(b.merchantKey || '').trim().length; } if (Array.isArray(b.payMethods)) pg.payMethods = b.payMethods.length ? b.payMethods : ['CARD']; if ([pg.mid, pg.mode, pg.keyLen].join('|') !== before) pg.enabled = false; };
+      const view = () => ({ provider: 'innopay', mode: pg.mode, mid: pg.mid, merchantKey: pg.merchantKey ? '●●●●●●●●' : '', payMethods: pg.payMethods || ['CARD'], enabled: !!pg.enabled, payReady: !!(pg.enabled && demoPgOk()), verifiedNow: demoPgOk(), verified: pg.verified || null, apiUrl: 'https://api.innopay.co.kr/v1/transactions/pay', demo: true });
+      if (path === '/api/admin/pg' && method === 'PUT') { apply(body); save(); return json(view()); }
+      if (path === '/api/admin/pg/test') {
+        apply(body);
+        const fmt = /^[A-Za-z0-9_-]{4,40}$/.test(pg.mid || '') && (pg.keyLen || 0) >= 8;
+        const steps = [{ name: '입력값 확인', ok: fmt, msg: fmt ? `MID ${pg.mid} · MerchantKey ${pg.keyLen}자` : !pg.mid ? 'MID를 넣어 주세요.' : !pg.keyLen ? 'MerchantKey를 넣어 주세요.' : 'MID(영문·숫자 4자 이상) 또는 MerchantKey(8자 이상) 형식이 맞지 않습니다.' }];
+        if (fmt) steps.push({ name: '결제창 서버 접속 (pg.innopay.co.kr)', ok: true, msg: '(데모 모의) 실제 서버에서는 이노페이에 직접 접속해 확인합니다.' }, { name: 'MID·MerchantKey 확인 (api.innopay.co.kr)', ok: true, msg: '(데모 모의) 실제 서버에서는 이 MID·키로 이노페이에 가짜 거래를 보내 거부되는지 확인합니다.' });
+        const ok = steps.length === 3;
+        pg.verified = { ok, at: now(), mid: pg.mid, mode: pg.mode, keyLen: pg.keyLen, steps, summary: ok ? '연결 확인됨 (데모 모의)' : steps[0].msg };
+        pg.enabled = ok && body.activate ? true : ok ? !!pg.enabled : false; save();
+        return json({ ok, ...view() });
+      }
+      if (path === '/api/admin/pg/enable') { if (body.enabled && !demoPgOk()) return err('연결 테스트를 통과한 뒤에 켤 수 있습니다. (MID·키·구분을 바꾸면 다시 테스트해야 합니다)'); pg.enabled = !!body.enabled; save(); return json(view()); }
+      return json(view());
     }
     if (path === '/api/admin/member-orders') return json((db.memberOrders || []).slice(0, 500));
     if (path === '/api/admin/typography' && method === 'PUT') { const T = window.TYPO; db.settings = { ...db.settings, ...(T ? T.clean(body) : body) }; save(); return json(T ? T.clean(db.settings) : db.settings); }
