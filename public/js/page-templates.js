@@ -64,30 +64,30 @@
           <a class="mem-btn" href="${join}">${esc(p.heroButton || '회원가입 바로가기')}</a>
         </div>
       </section>
-      <section class="mem-sec">
+      ${p.showPillars === false ? '' : `<section class="mem-sec">
         ${p.pillarEyebrow ? `<p class="mem-eye">${esc(p.pillarEyebrow)}</p>` : ''}
         <h2 class="mem-title">${br(p.pillarTitle)}</h2>
         ${p.pillarText ? `<p class="mem-lead">${br(p.pillarText)}</p>` : ''}
         <div class="mem-pillars">${(p.pillars || []).map((x) => `<div><h3>${esc(x.title)}</h3><p>${br(x.text)}</p></div>`).join('')}</div>
-      </section>
-      <section class="mem-sec mem-benefit">
+      </section>`}
+      ${p.showBenefits === false ? '' : `<section class="mem-sec mem-benefit">
         ${p.benefitEyebrow ? `<p class="mem-eye">${esc(p.benefitEyebrow)}</p>` : ''}
         <h2 class="mem-title">${br(p.benefitTitle)}</h2>
-        <div class="mem-benefit-row">
+        <div class="mem-benefit-row${p.benefitImage ? '' : ' no-img'}">
           ${p.benefitImage ? `<div class="mem-benefit-img">${img(p.benefitImage, '헬스플러스 혜택')}</div>` : ''}
           <div class="mem-benefits">${(p.benefits || []).map((x) => `<div class="mem-b">${img(x.image, x.title)}<h3>${esc(x.title)}</h3><p>${br(x.text)}</p></div>`).join('')}</div>
         </div>
         ${p.benefitNote ? `<p class="mem-note">${br(p.benefitNote)}</p>` : ''}
-      </section>
-      <section class="mem-sec">
+      </section>`}
+      ${p.showGuides === false ? '' : `<section class="mem-sec">
         ${p.guideEyebrow ? `<p class="mem-eye">${esc(p.guideEyebrow)}</p>` : ''}
         <h2 class="mem-title">${br(p.guideTitle)}</h2>
         <div class="mem-guide">${(p.guides || []).map((x) => `<article>${img(x.image, x.title)}<div><h3>${esc(x.title)}</h3><ul>${lines(x.text).map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div></article>`).join('')}</div>
-      </section>
-      <section class="mem-cta">
+      </section>`}
+      ${p.showCta === false ? '' : `<section class="mem-cta">
         <h2>${br(p.ctaTitle)}</h2>${p.ctaText ? `<p>${br(p.ctaText)}</p>` : ''}
-        <a class="mem-btn" href="${join}">${esc(p.ctaButton || '회원가입 바로가기 →')}</a>
-      </section>
+        <a class="mem-btn" href="${join}">${esc(p.ctaButton || '회원가입 바로가기')}</a>
+      </section>`}
     </div>`;
   }
 

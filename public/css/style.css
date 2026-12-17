@@ -735,6 +735,7 @@ a, button { -webkit-tap-highlight-color: transparent; }
 
 /* ── 구조형 페이지 공통 ── */
 .tpl-area { padding-top: 56px; }
+.tpl-area:first-child, .tpl-area.no-hero { padding-top: 32px; }
 
 /* 회사소개 */
 .tpl-about .ab-intro { text-align: center; background: #fff; border: 1px solid #e8e2d8; border-radius: 10px; padding: 56px 28px 48px; }
@@ -802,6 +803,7 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .mem-pillars > div { background: #fff; border: 1px solid #e6e2f3; border-radius: 12px; padding: 28px 20px; }
 .mem-pillars h3 { color: var(--mem); font-size: calc(20px * var(--fs)); margin-bottom: 10px; }
 .mem-pillars p { color: #555; line-height: 1.7; }
+.mem-benefit-row.no-img { grid-template-columns: 1fr; }
 .mem-benefit-row { display: grid; grid-template-columns: minmax(0, 320px) 1fr; gap: 28px; align-items: center; margin-top: 34px; text-align: left; }
 .mem-benefit-img img { width: 100%; height: auto; display: block; }
 .mem-benefits { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
@@ -822,12 +824,22 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .mem-cta p { margin-top: 8px; color: #333; }
 .mem-cta .mem-btn { background: var(--mem); color: #fff; }
 @media (max-width: 860px) {
-  .mem-hero { min-height: 0; background-size: auto 62%; background-position: right bottom; align-items: flex-start; padding-bottom: 46%; }
+  .mem-hero { min-height: 0; background-size: 100% auto; background-position: center bottom; align-items: flex-start; padding-bottom: calc(36.7% + 4px); }
   .mem-hero-in { padding: 34px 24px 0; }
   .mem-pillars, .mem-benefits { grid-template-columns: 1fr; }
   .mem-benefit-row { grid-template-columns: 1fr; }
   .mem-benefit-img { max-width: 260px; margin: 0 auto; }
   .mem-guide { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .mem-pillars { gap: 10px; margin-top: 24px; }
+  .mem-pillars > div { padding: 18px 16px; }
+  .mem-pillars h3 { margin-bottom: 4px; }
+  .mem-benefits { gap: 10px; }
+  .mem-b { display: grid; grid-template-columns: 72px 1fr; column-gap: 14px; align-items: center; text-align: left; padding: 16px; }
+  .mem-b img { grid-row: 1 / span 2; height: 64px; margin: 0; }
+  .mem-b p { margin-top: 2px; }
+  .mem-guide { gap: 14px; }
 }
 @media (max-width: 640px) { .mem-sec { padding-top: 52px; } .mem-hero { border-radius: 12px; } .mem-cta { margin-top: 52px; padding: 36px 18px; } }
 

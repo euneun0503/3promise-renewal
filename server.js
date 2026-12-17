@@ -85,6 +85,21 @@ db.admins.forEach((a) => { if (Array.isArray(a.perms) && a.perms.includes('setti
 if (!Array.isArray(db.mainSections)) db.mainSections = buildSeed(hashPassword).mainSections;
 // 첫 화면 제목을 가리던 기본 팝업 위치 조정 (관리자가 바꾸지 않은 경우만)
 { const pp = db.popups.find((x) => x.id === 'pop_1' && Number(x.positionX) === 80 && Number(x.positionY) === 120); if (pp) { pp.positionX = 40; pp.positionY = 420; save(); } }
+// 헬스플러스 페이지 정리 (한 번만, 관리자가 바꾸지 않은 값만): 겹치는 머리·영문 소제목·혜택과 맞지 않는 할인 그림 빼기
+if (!db.membershipTrim) {
+  const mp = db.pages.find((x) => x.slug === 'membership' && x.template === 'membership');
+  if (mp) {
+    if (mp.hideHero == null) mp.hideHero = true;
+    if (mp.pillarEyebrow === 'PREMIUM MEMBERSHIP HEALTHCHOSUN PLUS') mp.pillarEyebrow = '';
+    if (mp.benefitEyebrow === 'PREMIUM MEMBERSHIP BENEFIT') mp.benefitEyebrow = '';
+    if (mp.guideEyebrow === 'PREMIUM MEMBERSHIP GUIDE') mp.guideEyebrow = '';
+    if (mp.benefitImage === '/img/membership/benefit_banner.png') mp.benefitImage = '';
+    if (mp.ctaButton === '회원가입 바로가기→') mp.ctaButton = '회원가입 바로가기';
+    ['showPillars', 'showBenefits', 'showGuides', 'showCta'].forEach((k) => { if (mp[k] == null) mp[k] = true; });
+  }
+  db.membershipTrim = new Date().toISOString();
+  save();
+}
 // 기존 3promise.com 내용 이전 (한 번만): 회사소개 · 헬스플러스 페이지, 장례 상품 4종, 메뉴
 if (!db.migrated3promise) {
   if (!db.pages.some((p) => p.slug === 'about')) db.pages.unshift(ABOUT_PAGE());

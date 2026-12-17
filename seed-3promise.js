@@ -100,30 +100,31 @@ function ABOUT_PAGE() {
 function MEMBERSHIP_PAGE() {
   const t = new Date().toISOString();
   return {
-    id: 'pg_membership', slug: 'membership', title: '헬스플러스 멤버십', template: 'membership', subtitle: '단 1회, 10만 원 납부로 다양한 멤버십 혜택 받으세요!', heroStyle: 'black', heroImage: '', hideCta: true, visible: true, createdAt: t, updatedAt: t,
+    id: 'pg_membership', slug: 'membership', title: '헬스플러스 멤버십', template: 'membership', subtitle: '단 1회, 10만 원 납부로 다양한 멤버십 혜택 받으세요!', heroStyle: 'black', heroImage: '', hideHero: true, hideCta: true, visible: true, createdAt: t, updatedAt: t,
+    showPillars: true, showBenefits: true, showGuides: true, showCta: true,
     heroTitle: '내 삶에 더 플러스가 되는\n헬스플러스 멤버십', heroText: '단 1회, 10만 원 납부로 다양한 멤버십 혜택 받으세요!', heroButton: '회원가입 바로가기', joinUrl: 'join.html', bannerImage: '/img/membership/hero.png',
-    pillarEyebrow: 'PREMIUM MEMBERSHIP HEALTHCHOSUN PLUS', pillarTitle: '건강한 삶을 위한 동행 · 헬스조선 플러스',
+    pillarEyebrow: '', pillarTitle: '건강한 삶을 위한 동행 · 헬스조선 플러스',
     pillarText: '헬스플러스 멤버십 하나로, 그동안의 경험과 신뢰를 바탕으로, 더 나은 삶을 위한 동반자가 되어드리겠습니다.',
     pillars: [
       { title: '따뜻한 쉼(休)', text: '국내외 여행 알뜰하게\n갑작스러운 경조사 시 전문 상담 서비스' },
       { title: '건강한 삶(生)', text: '헬스조선의 다양한 헬스케어\n경험을 바탕으로' },
       { title: '아름다운 이별(終)', text: '언젠가 다가올 이별의 순간, 장례지도사의\n전문적이고 체계적인 고품격 상조서비스 제공' },
     ],
-    benefitEyebrow: 'PREMIUM MEMBERSHIP BENEFIT', benefitTitle: '당신에게만 드리는 주요 혜택', benefitImage: '/img/membership/benefit_banner.png',
+    benefitEyebrow: '', benefitTitle: '당신에게만 드리는 주요 혜택', benefitImage: '',
     benefits: [
       { image: '/img/membership/benefit_funeral.png', title: '상조/장지', text: '회원 1인당\n4회 할인 혜택' },
       { image: '/img/membership/benefit_travel.png', title: '여행 할인', text: '헬스조선 비타투어' },
       { image: '/img/membership/benefit_lecture.png', title: '건강강좌 초대', text: '헬스조선 건강강좌 참여 시\n소정의 사은품 증정' },
     ],
     benefitNote: '멤버십 서비스 혜택: 가족, 지인 상관 없이 4명까지 선택 상품별 장례 할인 / 협약 장례 시설(장례식장, 봉안당, 수목장 등) 할인 / 헬스플러스 멤버십 회원만을 위한 각종 라이프 서비스',
-    guideEyebrow: 'PREMIUM MEMBERSHIP GUIDE', guideTitle: '헬스플러스 멤버십 사용 설명서',
+    guideEyebrow: '', guideTitle: '헬스플러스 멤버십 사용 설명서',
     guides: [
       { image: '/img/membership/guide_funeral.jpg', title: '장례 서비스', text: '장례 사전 상담 진행\n장례 진행 시 진행 상품별 10~30만원 할인가 적용' },
       { image: '/img/membership/guide_travel.jpg', title: '여행 서비스', text: '헬스조선 비타투어 상품 3~5% 즉시 할인 (최대 50만원)\n수시로 멤버만 참여하는 반짝 세일 개최' },
       { image: '/img/membership/guide_cleanup.jpg', title: '고인 유품정리 및 철거', text: '정리 비용 견적가에서 20% 할인 진행' },
       { image: '/img/membership/guide_lecture.jpg', title: '건강강좌 참여 서비스', text: '헬스조선 오프라인 건강 강좌 ‘건강똑똑’ 초대\n참여시 VIP좌석 제공 및 소정의 사은품 증정' },
     ],
-    ctaTitle: '헬스플러스 멤버십 하나로 모든 혜택 다 가져가세요.', ctaText: '다양한 혜택을 한 번에 이용할 수 있는 헬스플러스 멤버십 놓치지마세요.', ctaButton: '회원가입 바로가기→',
+    ctaTitle: '헬스플러스 멤버십 하나로 모든 혜택 다 가져가세요.', ctaText: '다양한 혜택을 한 번에 이용할 수 있는 헬스플러스 멤버십 놓치지마세요.', ctaButton: '회원가입 바로가기',
   };
 }
 
