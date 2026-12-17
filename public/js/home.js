@@ -11,7 +11,7 @@
   const R = {
     promise: () => `<section class="sec" id="promise"><div class="wrap">
       <div class="promise-head reveal"><div><p class="eyebrow">${esc(c.promise.eyebrow)}</p><h2 class="sec-title">${esc(c.promise.title)}</h2></div></div>
-      <div class="promise-grid">${(c.promise.items || []).map((it, i) => `<div class="item reveal"><span class="n">0${i + 1}</span><div class="ic">${icon(it.icon)}</div><h3>${esc(it.title)}</h3><p>${esc(it.desc)}</p></div>`).join('')}</div>
+      <div class="promise-grid">${(c.promise.items || []).map((it, i) => `<div class="item reveal"><div class="ic">${icon(it.icon)}</div><h3>${esc(it.title)}</h3><p>${esc(it.desc)}</p></div>`).join('')}</div>
     </div></section>`,
 
     intro: () => `<section class="sec bg-white" id="intro"><div class="wrap intro">
@@ -51,8 +51,8 @@
       </tbody></table></div>
       <p class="prod-note">${esc(pc.note)}</p>
       ${site.extras.length ? `<div class="extras" id="extras"><h3 class="reveal">${esc(pc.extrasTitle)}</h3><div class="table-wrap"><table class="tbl"><thead><tr><th>구분</th><th>품목</th><th>단위</th><th style="text-align:right">정찰가</th></tr></thead><tbody>
-        ${site.extras.map((x) => `<tr><td class="cat">${esc(x.category)}</td><td>${esc(x.name)}</td><td>${esc(x.unit)}</td><td class="price">${won(x.price)}원</td></tr>`).join('')}
-      </tbody></table></div></div>` : ''}
+        ${site.extras.map((x, xi) => `<tr${xi >= 5 ? ' class="more-row"' : ''}><td class="cat">${esc(x.category)}</td><td>${esc(x.name)}</td><td>${esc(x.unit)}</td><td class="price">${won(x.price)}원</td></tr>`).join('')}
+      </tbody></table></div>${site.extras.length > 5 ? `<button type="button" class="btn btn-line btn-sm extras-more" onclick="this.closest('.extras').classList.add('open');this.remove()">추가 품목 ${site.extras.length - 5}개 더 보기</button>` : ''}</div>` : ''}
     </div></section>`;
     },
 
@@ -186,7 +186,7 @@ function renderHero(site) {
   if (!slides.length) { hero.remove(); return; }
   const mobile = innerWidth < 768;
   hero.innerHTML = slides.map((b, i) => `<div class="slide ${i === 0 ? 'on' : ''} ${b.theme === 'light' ? 'light' : ''} ${b.textAlign === 'center' ? 'center' : ''}" style="background-image:url('${esc(asset(mobile && b.mobileImage ? b.mobileImage : b.image))}')">
-    <div class="wrap"><p class="hero-eyebrow">${esc(b.eyebrow || s.logoSub + ' ' + s.logoText)}</p><h1>${esc(b.title)}</h1>${b.subtitle ? `<p>${esc(b.subtitle)}</p>` : ''}
+    <div class="wrap">${b.eyebrow ? `<p class="hero-eyebrow">${esc(b.eyebrow)}</p>` : ''}<h1>${esc(b.title)}</h1>${b.subtitle ? `<p>${esc(b.subtitle)}</p>` : ''}
       <div class="btns">${b.buttonText ? `<a class="btn btn-accent" href="${esc(b.buttonLink || '#')}">${esc(b.buttonText)}</a>` : ''}${b.button2Text ? `<a class="btn btn-ghost" href="${esc(b.button2Link || '#')}">${esc(b.button2Text)}</a>` : ''}</div></div></div>`).join('') +
     (slides.length > 1 ? `<div class="hero-ctrl"><div class="wrap"><span class="num"><b>01</b> / ${String(slides.length).padStart(2, '0')}</span><div class="bars">${slides.map((_, i) => `<button class="${i === 0 ? 'on' : ''}" aria-label="${i + 1}번 배너"></button>`).join('')}</div></div></div>` : '') +
     `<form class="quick" id="quickForm"><h3>빠른 상담 신청</h3><p class="s">남겨주시면 상담사가 바로 연락드립니다.</p>

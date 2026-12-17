@@ -171,16 +171,25 @@ function renderPopups(site) {
     try { return localStorage.getItem('pop_hide_' + p.id) !== new Date().toDateString(); } catch { return true; }
   });
   if (!list.length) return;
+  // 첫 화면(메인 사진·제목)을 가리지 않도록, 첫 화면을 지나 내려가면 팝업을 띄움
+  const hero = document.getElementById('hero');
+  if (hero && !renderPopups.ready) {
+    const show = () => { if (scrollY > hero.offsetHeight * 0.55) { removeEventListener('scroll', show); renderPopups.ready = true; renderPopups(site); } };
+    addEventListener('scroll', show, { passive: true });
+    return;
+  }
   const wrap = document.createElement('div');
   wrap.className = 'popups';
   wrap.innerHTML = list.map((p, i) => {
-    const pos = mobile ? `left:16px;right:16px;top:${80 + i * 24}px;` : `left:${Number(p.positionX) || 80 + i * 30}px;top:${Number(p.positionY) || 120 + i * 30}px;width:${Number(p.width) || 400}px;`;
+    const pos = mobile ? `left:12px;right:12px;bottom:${70 + i * 16}px;` : `left:${Number(p.positionX) || 80 + i * 30}px;top:${Number(p.positionY) || 120 + i * 30}px;width:${Number(p.width) || 400}px;`;
     const img = p.image ? (p.link ? `<a href="${esc(btnHref(p.link))}"><img src="${esc(asset(p.image))}" alt="${esc(p.title)}"></a>` : `<img src="${esc(asset(p.image))}" alt="${esc(p.title)}">`) : '';
     const txt = p.content || (!p.image && p.title) ? `<div class="ptxt">${p.title ? `<h3>${esc(p.title)}</h3>` : ''}${p.content ? `<p>${esc(p.content)}</p>` : ''}${p.link && p.linkText ? `<a class="btn btn-accent btn-sm" href="${esc(btnHref(p.link))}">${esc(p.linkText)}</a>` : ''}</div>` : '';
     return `<div class="popup" data-id="${p.id}" style="${pos}z-index:${100 - i}"><div class="pc">${img}${txt}</div>
       <div class="pf"><button data-act="today">오늘 하루 보지 않기</button><button data-act="close">닫기 ✕</button></div></div>`;
   }).join('');
   document.body.appendChild(wrap);
+  // 화면 아래로 넘치면 화면 안으로 올림
+  if (!mobile) $$('.popup', wrap).forEach((el) => { const r = el.getBoundingClientRect(); if (r.bottom > innerHeight - 16) el.style.top = Math.max(16, innerHeight - r.height - 16) + 'px'; });
   wrap.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-act]');
     if (!b) return;

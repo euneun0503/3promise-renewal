@@ -83,6 +83,8 @@ db.admins.forEach((a) => { if (a.role !== 'super' && !Array.isArray(a.perms)) a.
 // 새 메뉴 "글씨체·글자 크기": 기본정보 권한이 있던 관리자에게 함께 줌
 db.admins.forEach((a) => { if (Array.isArray(a.perms) && a.perms.includes('settings') && !a.perms.includes('typography')) a.perms.push('typography'); });
 if (!Array.isArray(db.mainSections)) db.mainSections = buildSeed(hashPassword).mainSections;
+// 첫 화면 제목을 가리던 기본 팝업 위치 조정 (관리자가 바꾸지 않은 경우만)
+{ const pp = db.popups.find((x) => x.id === 'pop_1' && Number(x.positionX) === 80 && Number(x.positionY) === 120); if (pp) { pp.positionX = 40; pp.positionY = 420; save(); } }
 // 기존 3promise.com 내용 이전 (한 번만): 회사소개 · 헬스플러스 페이지, 장례 상품 4종, 메뉴
 if (!db.migrated3promise) {
   if (!db.pages.some((p) => p.slug === 'about')) db.pages.unshift(ABOUT_PAGE());

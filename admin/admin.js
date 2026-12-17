@@ -515,7 +515,7 @@ const R = {
       { label: '기기', render: (r) => ({ all: 'PC+모바일', pc: 'PC', mobile: '모바일' }[r.device] || '') },
       { label: '위치/크기', render: (r) => `${r.positionX}, ${r.positionY} · ${r.width}px` }, { label: '기간', render: dateIn }, { label: '노출', key: 'active', toggle: true },
     ],
-    defaults: { active: true, device: 'all', width: 400, positionX: 80, positionY: 120, order: 1 },
+    defaults: { active: true, device: 'all', width: 400, positionX: 40, positionY: 420, order: 1 },
     fields: [
       { key: 'title', label: '팝업 제목', type: 'text', required: true }, { key: 'device', label: '노출 기기', type: 'select', options: [['all', 'PC + 모바일'], ['pc', 'PC만'], ['mobile', '모바일만']] },
       { key: 'image', label: '팝업 이미지', type: 'image', size: '800×1000', note: '가로는 팝업 가로 크기의 2배 · 세로는 자유', free: true, hint: '이미지만 넣으면 이미지 팝업, 비우면 텍스트 팝업이 됩니다.' },

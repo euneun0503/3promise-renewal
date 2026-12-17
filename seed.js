@@ -375,7 +375,7 @@ function buildSeed(hash, initPw = 'admin1234') {
     ],
 
     popups: [
-      { id: 'pop_1', title: '홈페이지 리뉴얼 안내', content: '3일의약속 홈페이지가 새롭게 바뀌었습니다.\n정찰 가격표와 상품 구성을 한눈에 확인하세요.', image: '', link: '#products', linkText: '상품 보러가기', width: 400, positionX: 80, positionY: 120, device: 'all', active: true, startDate: '', endDate: '', order: 1 },
+      { id: 'pop_1', title: '홈페이지 리뉴얼 안내', content: '3일의약속 홈페이지가 새롭게 바뀌었습니다.\n정찰 가격표와 상품 구성을 한눈에 확인하세요.', image: '', link: '#products', linkText: '상품 보러가기', width: 400, positionX: 40, positionY: 420, device: 'all', active: true, startDate: '', endDate: '', order: 1 },
     ],
 
     products: REAL_PRODUCTS(),
