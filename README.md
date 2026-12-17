@@ -70,3 +70,7 @@ Nginx 예시는 `deploy/nginx.conf`. HTTPS는 `certbot --nginx`로 발급하세�
 - 관리자 `상담 알림(메일·문자)`에서 받는 메일·법인폰 번호와 SMTP / 문자 업체(솔라피·알리고) 정보를 넣으면, 홈페이지 상담·문의·체크리스트 신청 때마다 바로 발송합니다.
 - 비밀번호·API 키는 `data/secret.key`(또는 `SNS_SECRET`)로 암호화해 보관합니다.
 - 문자 업체에 **발신번호 등록**이 필요하고, 알리고는 **서버 IP 등록**도 필요합니다. 서버 방화벽에서 SMTP(465/587)와 HTTPS 외부 접속을 허용하세요.
+
+## AI 검색 최적화 (GEO)
+- 관리자 `AI 검색 최적화(GEO)`(마스터 전용)에서 AI용 소개문·핵심 사실·AI 봇 허용·사이트 인증 코드를 관리합니다.
+- 서버는 홈·페이지·게시판 HTML에 메타태그, JSON-LD(업체·상품 가격·FAQ·게시글), 자바스크립트 없이 읽히는 본문을 넣어 보내고, `/robots.txt`, `/sitemap.xml`, `/llms.txt`, `/llms-full.txt`를 실제 데이터로 만듭니다 (`admin/geo-core.js`, `geo.js`).

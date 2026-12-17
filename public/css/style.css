@@ -667,3 +667,6 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .light-page .prose tr.thead-row th { background: #b8925a; color: #fff; font-weight: 700; font-size: 14px; border-bottom: 0; border-right: 1px solid rgba(255,255,255,.22); }
 .light-page .prose tr.thead-row th:last-child { border-right: 0; }
 .light-page .prose tr:not(.thead-row) td:first-child { font-weight: 700; color: var(--ink); background: #faf6ef; }
+
+/* AI 검색용 본문: 자바스크립트가 화면을 그리기 전까지만 있고 보이지 않음 */
+.geo-ssr { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }

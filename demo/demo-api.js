@@ -95,6 +95,12 @@
     if (AC && !AC.allowed(A, method, path)) { act(A, { action: '권한 없음 시도', menu: '', target: method + ' ' + path }); return err('이 메뉴를 쓸 권한이 없습니다. 마스터에게 요청하세요.', 403); }
     if (AC) { const mm = path.match(/^\/api\/admin\/(\w+)\/([^/]+)/); const before = mm && Array.isArray(db[mm[1]]) ? db[mm[1]].find((x) => x.id === mm[2]) : null; const info = AC.describe(method, path, body, before); if (info) { const k = A.id + info.target; if (method !== 'GET' || !seenRead[k] || Date.now() - seenRead[k] > 600e3) { seenRead[k] = Date.now(); act(A, info); } } }
     if (path === '/api/admin/activity') { const f = Object.fromEntries(qs); const L = (db.activity || []).filter((x) => (!f.admin || x.adminId === f.admin) && (!f.action || x.action.includes(f.action)) && (!f.from || kst(x.at) >= f.from) && (!f.to || kst(x.at) <= f.to) && (!f.q || `${x.name} ${x.username} ${x.menu} ${x.target}`.includes(f.q))); return json({ total: L.length, items: L.slice(0, 3000) }); }
+    if (path === '/api/admin/geo' && window.GEO) {
+      const G = window.GEO;
+      if (method === 'PUT') { const n = G.cfgOf(db); for (const k of Object.keys(G.DEFAULTS)) if (k in body) n[k] = k === 'facts' ? (Array.isArray(body.facts) ? body.facts : String(body.facts || '').split('\n')).map((x) => x.trim()).filter(Boolean) : k === 'bots' ? { ...n.bots, ...body.bots } : body[k]; db.geo = n; save(); return json({ ok: true }); }
+      const o = location.origin + (window.BASE || ''); const d = { ...db, settings: { ...db.settings, siteUrl: o } };
+      return json({ config: G.cfgOf(db), bots: G.BOTS, audit: G.audit(db), origin: o, preview: { robots: G.robots(d, o), sitemap: G.sitemap(d, o), llms: G.llms(d, o), jsonld: G.jsonLd(d, o, { kind: 'home' }) } });
+    }
     if (path === '/api/admin/notify') {
       db.notify = db.notify || { enabled: false, types: [], emailOn: true, emails: 'yth@chosun.com', smtpHost: '', smtpPort: 465, smtpSecure: true, smtpUser: '', smtpPass: '', smtpFrom: '', smsOn: true, smsProvider: 'solapi', smsApiKey: '', smsApiSecret: '', smsUserId: '', smsSender: '', smsTo: '' };
       const M = '●●●●●●●●', SEC = ['smtpPass', 'smsApiKey', 'smsApiSecret'];

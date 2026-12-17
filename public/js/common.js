@@ -69,9 +69,10 @@ async function bootSite() {
   const s = site.settings;
   document.documentElement.style.setProperty('--accent', s.accentColor || '#a8834f');
   if (s.favicon) { const l = document.createElement('link'); l.rel = 'icon'; l.href = asset(s.favicon); document.head.appendChild(l); }
-  if (s.ogImage) { const og = document.createElement('meta'); og.setAttribute('property', 'og:image'); og.content = (s.siteUrl || location.origin) + s.ogImage; document.head.appendChild(og); }
+  document.getElementById('geo-ssr')?.remove(); // 서버가 AI용으로 넣은 본문은 화면을 그리면 치움
+  if (s.ogImage && !document.querySelector('meta[property="og:image"]')) { const og = document.createElement('meta'); og.setAttribute('property', 'og:image'); og.content = (s.siteUrl || location.origin) + s.ogImage; document.head.appendChild(og); }
   const md = document.querySelector('meta[name=description]');
-  if (md) md.content = s.seoDescription || '';
+  if (md && !md.content) md.content = s.seoDescription || '';
 
   renderTopbar(site);
   renderHeader(site);

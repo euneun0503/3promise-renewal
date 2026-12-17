@@ -139,6 +139,7 @@ const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '15mb' }));
 app.use('/admin', express.static(path.join(__dirname, 'admin')));
+require('./geo')({ app, auth, db, save, PUBLIC_DIR: path.join(__dirname, 'public') }); // AI 검색 최적화 (정적 파일보다 먼저)
 app.use(express.static(path.join(__dirname, 'public')));
 
 /* ===== 공개 API ===== */

@@ -30,6 +30,18 @@ const inject = (file, src) => {
   html = html.replace('<head>', `<head>\n<script src="${src}?v=${V}"></script>`);
   fs.writeFileSync(file, html);
 };
+// AI 검색 최적화(GEO): 테스트 사이트에도 메타태그·JSON-LD·본문·llms.txt·robots.txt·sitemap.xml
+const GEO = require('../admin/geo-core.js');
+const DEMO_ORIGIN = 'https://euneun0503.github.io/3promise-renewal';
+const geoDb = { ...seed, settings: { ...seed.settings, siteUrl: DEMO_ORIGIN } };
+for (const f of ['index', 'board', 'page']) {
+  const file = path.join(dist, f + '.html');
+  fs.writeFileSync(file, GEO.inject(fs.readFileSync(file, 'utf8'), geoDb, DEMO_ORIGIN, f === 'index' ? { kind: 'home' } : { kind: 'none' }, '/3promise-renewal'));
+}
+fs.writeFileSync(path.join(dist, 'robots.txt'), GEO.robots(geoDb, DEMO_ORIGIN));
+fs.writeFileSync(path.join(dist, 'sitemap.xml'), GEO.sitemap(geoDb, DEMO_ORIGIN));
+fs.writeFileSync(path.join(dist, 'llms.txt'), GEO.llms(geoDb, DEMO_ORIGIN));
+fs.writeFileSync(path.join(dist, 'llms-full.txt'), GEO.llms(geoDb, DEMO_ORIGIN, true));
 for (const f of ['index.html', 'board.html', 'page.html']) inject(path.join(dist, f), 'js/demo-api.js');
 inject(path.join(dist, 'admin', 'index.html'), '../js/demo-api.js');
 fs.writeFileSync(path.join(dist, '.nojekyll'), '');

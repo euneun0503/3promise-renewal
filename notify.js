@@ -53,7 +53,7 @@ module.exports = function notifyModule({ app, auth, db, save, DATA_DIR }) {
   const kst = (iso) => { const d = new Date(new Date(iso || Date.now()).getTime() + 9 * 3600e3); return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
   const site = () => (db.settings && db.settings.siteUrl ? String(db.settings.siteUrl).replace(/\/$/, '') : '');
   function smsText(i) {
-    const rows = [`[3일의약속] 새 ${i.type === '긴급접수' ? '긴급 접수' : '상담신청'}`, `유형: ${i.type}`, i.name && i.name !== '체크리스트 신청' ? `성함: ${i.name}` : '', `연락처: ${i.phone}`, i.product ? `상품: ${i.product}` : '', i.region ? `지역: ${i.region}` : '', `접수: ${kst(i.createdAt)} (${i.no})`];
+    const rows = [`[3일의약속] 새 ${i.type === '긴급접수' ? '긴급 접수' : '상담신청'}`, `유형: ${i.type}`, i.name && i.name !== '체크리스트 신청' ? `성함: ${i.name}` : '', `연락처: ${i.phone}`, i.product ? `상품: ${i.product}` : '', i.region ? `지역: ${i.region}` : '', i.message && i.type !== '체크리스트' ? `내용: ${String(i.message).replace(/\s+/g, ' ').slice(0, 60)}` : '', i.source ? `경로: ${String(i.source).replace(/^홈페이지\((.+)\)$/, '$1')}` : '', `접수: ${kst(i.createdAt)} (${i.no})`];
     return rows.filter(Boolean).join('\n');
   }
   function mailBody(i) {

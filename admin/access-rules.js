@@ -19,7 +19,7 @@
   ];
   const MENU_LABEL = Object.fromEntries(MENU_GROUPS.flatMap(([, it]) => it));
   const ALL_PERMS = Object.keys(MENU_LABEL);
-  const MASTER_ONLY = ['admins', 'activity'];
+  const MASTER_ONLY = ['admins', 'activity', 'geo'];
   const ALWAYS = ['dashboard', 'password'];
 
   const isMaster = (a) => !!a && a.role === 'super';
@@ -41,7 +41,7 @@
     const read = method === 'GET';
     const [a, b, c] = seg;
     if (['session', 'me', 'password', 'logout', 'login', 'dashboard', 'upload', 'upload-file', 'track'].includes(a)) return null;
-    if (a === 'activity' || a === 'online' || a === 'admins') return 'master';
+    if (a === 'activity' || a === 'online' || a === 'admins' || a === 'geo') return 'master';
     if (a === 'settings') return read ? null : ['settings'];
     if (a === 'content') return ['content'];
     if (a === 'main-sections') return ['sections'];
@@ -86,6 +86,7 @@
     if (a === 'content') return { action: '수정', menu: '화면 콘텐츠', target: b || '' };
     if (a === 'main-sections') return { action: '수정', menu: '메인 섹션 노출', target: '섹션 순서·노출' };
     if (a === 'brochure') return { action: '수정', menu: '소개서(PPT)', target: '소개서 내용' };
+    if (a === 'geo') return { action: '수정', menu: 'AI 검색 최적화', target: 'GEO 설정' };
     if (a === 'notify') return { action: b === 'test' ? (body && body.kind === 'sms' ? '테스트 문자 발송' : '테스트 메일 발송') : '수정', menu: '상담 알림', target: b === 'test' ? '' : '알림 설정' };
     if (a === 'retention') return { action: b === 'purge' ? '고객정보 파기' : '고객정보 내보내기(암호화)', menu: '보관기간·파기', target: `${(body && body.keys || []).length}명` };
     if (a === 'sns') {

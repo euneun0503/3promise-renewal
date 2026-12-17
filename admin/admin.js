@@ -145,6 +145,7 @@ async function uploadFile(file) {
 }
 
 const IC = {
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   dash: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
   set: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>',
@@ -704,7 +705,7 @@ const NAV = [
   ['상품', [['products', '상품 관리', 'box'], ['extras', '추가품목 정찰가', 'tag']]],
   ['게시판', [['boards', '게시판 관리', 'board'], ['posts', '게시글 관리', 'doc'], ['reviews', '이용후기', 'star'], ['faqs', '자주 묻는 질문', 'faq']]],
   ['SNS', [['sns-studio', 'SNS 배포', 'share'], ['sns-history', '배포 이력', 'hist'], ['sns-accounts', 'SNS 계정', 'key']]],
-  ['설정', [['admins', '관리자·권한', 'lock'], ['activity', '활동 기록·접속', 'hist'], ['password', '비밀번호 변경', 'key']]],
+  ['설정', [['admins', '관리자·권한', 'lock'], ['activity', '활동 기록·접속', 'hist'], ['geo', 'AI 검색 최적화(GEO)', 'globe'], ['password', '비밀번호 변경', 'key']]],
 ];
 const TITLES = Object.fromEntries(NAV.flatMap(([, items]) => items.map(([k, t]) => [k, t])));
 const SCREENS = {};
@@ -1366,4 +1367,57 @@ SCREENS.notify = async (root) => {
   const drawLog = (L) => { $('tbody', lc).innerHTML = L.map((x) => `<tr><td style="white-space:nowrap">${dt(x.at)}</td><td>${esc(x.kind)}</td><td>${esc(x.target)}</td><td>${res(x.email)}</td><td>${res(x.sms)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">아직 발송 기록이 없습니다.</td></tr>'; };
   SCREENS.notifyLog = async () => drawLog((await api('/api/admin/notify')).log);
   drawLog(log);
+};
+
+/* AI 검색 최적화 (GEO) — 마스터 전용 */
+SCREENS.geo = async (root) => {
+  if (ME.role !== 'super') { root.innerHTML = '<div class="empty">마스터만 설정할 수 있습니다.</div>'; return; }
+  const r = await api('/api/admin/geo');
+  const c = r.config, ok = r.audit.filter((a) => a.ok).length;
+  root.innerHTML = `<p class="desc">ChatGPT·Perplexity·Claude·네이버 AI 브리핑 같은 <b>AI 검색이 3일의약속을 정확히 이해하고 답변에 인용</b>하도록 사이트를 맞춥니다. 여기 입력한 내용과 상품·FAQ·페이지·게시글 데이터로 <b>구조화 데이터(JSON-LD), AI가 바로 읽는 본문, llms.txt, robots.txt, sitemap.xml</b>을 자동으로 만듭니다.</p>
+    <div class="card geo-score"><div class="card-h"><h3>AI 검색 준비도</h3><span class="sp"></span><b class="geo-num">${ok} / ${r.audit.length}</b></div>
+      <ul class="geo-chk">${r.audit.map((a) => `<li class="${a.ok ? 'ok' : 'no'}"><span>${a.ok ? '✓' : '!'}</span><div><b>${esc(a.label)}</b>${a.ok ? '' : `<small>${esc(a.tip)}</small>`}</div></li>`).join('')}</ul></div>`;
+  const form = buildForm([
+    { type: 'section', label: 'AI가 읽을 소개' },
+    { key: 'tagline', label: '한 줄 소개', type: 'text', full: true, hint: 'AI가 "3일의약속은 ○○○입니다"라고 소개할 때 쓰는 문장' },
+    { key: 'summary', label: 'AI용 소개문 (150~600자)', type: 'textarea', full: true, rows: 6, hint: '누가 운영하고, 무엇을, 어떻게, 얼마에 하는지 사실 위주로. 홍보 문구보다 정확한 사실이 인용됩니다.' },
+    { key: 'facts', label: '핵심 사실 (한 줄에 하나)', type: 'textarea', full: true, rows: 6, hint: '"항목: 내용" 형태로 숫자·고유명사를 넣으세요. 상품 가격대는 상품 관리에서 자동으로 붙습니다.' },
+    { key: 'keywords', label: '대표 키워드 (쉼표로)', type: 'text', full: true },
+    { key: 'areaServed', label: '서비스 지역', type: 'text' },
+    { key: 'foundingYear', label: '서비스 시작 연도', type: 'text', placeholder: '예) 2019' },
+    { key: 'parentOrg', label: '운영사', type: 'text' },
+    { key: 'parentUrl', label: '운영사 홈페이지', type: 'text' },
+    { key: 'sameAs', label: '공식 채널 주소 (한 줄에 하나)', type: 'textarea', full: true, rows: 3, hint: '네이버 블로그, 유튜브, 카카오 채널, 언론 소개 기사 등. 같은 업체임을 AI가 확인하는 데 씁니다.' },
+    { type: 'section', label: '자동 생성 항목' },
+    { key: 'ssr', label: 'AI가 읽는 본문', type: 'switch', text: '페이지에 상품·가격·FAQ·연락처 본문 포함 (권장)' },
+    { key: 'schemaOrg', label: '업체 정보 구조화', type: 'switch', text: '업체·연락처·운영시간 (JSON-LD)' },
+    { key: 'schemaProducts', label: '상품·가격 구조화', type: 'switch', text: '상품별 정찰가' },
+    { key: 'schemaFaq', label: 'FAQ 구조화', type: 'switch', text: '자주 묻는 질문' },
+    { key: 'schemaArticle', label: '게시글 구조화', type: 'switch', text: '장례 정보 글 (Article)' },
+    { key: 'llms', label: 'llms.txt', type: 'switch', text: 'AI용 사이트 요약 파일 제공' },
+    { key: 'llmsFull', label: 'llms-full.txt', type: 'switch', text: '상품 구성·페이지·글 전체 본문 파일 제공' },
+    { type: 'section', label: 'AI 봇 허용 (robots.txt)' },
+    { key: 'bots', label: '', type: 'readonly', full: true, render: () => '' },
+    { type: 'section', label: '검색 사이트 인증' },
+    { key: 'verifyNaver', label: '네이버 서치어드바이저 인증 코드', type: 'text', hint: 'searchadvisor.naver.com → 사이트 등록 → HTML 태그의 content 값만' },
+    { key: 'verifyGoogle', label: '구글 서치콘솔 인증 코드', type: 'text', hint: 'search.google.com/search-console → HTML 태그의 content 값만' },
+    { key: 'verifyBing', label: 'Bing 웹마스터 인증 코드', type: 'text', hint: 'ChatGPT 검색이 Bing 색인도 참고합니다' },
+  ], { ...c, facts: (c.facts || []).join('\n') });
+  const kinds = { search: 'AI 검색 노출 (켜 두기 권장)', user: '사용자가 AI에서 링크를 열 때', train: 'AI 학습용 수집 (선택)' };
+  const botBox = h(`<div class="geo-bots">${Object.entries(kinds).map(([k, t]) => `<div><b>${t}</b>${r.bots.filter((b) => b[3] === k).map(([n, lbl, d]) => `<label><input type="checkbox" value="${esc(n)}" ${c.bots[n] ? 'checked' : ''}><span><em>${esc(lbl)}</em> <code>${esc(n)}</code><small>${esc(d)}</small></span></label>`).join('')}</div>`).join('')}</div>`);
+  const bf = $('[data-key=bots]', form.el); if (bf) bf.replaceWith(botBox);
+  const card = h('<div class="card" style="margin-top:16px"><div class="card-b"></div><div class="card-h" style="border-top:1px solid var(--line2);border-bottom:0;justify-content:flex-end"></div></div>');
+  $('.card-b', card).appendChild(form.el);
+  $('.card-h', card).append(btn('저장', 'btn-p', async () => {
+    const v = form.get(); v.facts = String(v.facts || '').split('\n'); v.bots = Object.fromEntries($$('input', botBox).map((x) => [x.value, x.checked])); delete v[''];
+    try { await api('/api/admin/geo', { method: 'PUT', body: v }); toast('저장했습니다. 홈페이지와 llms.txt·robots.txt에 바로 반영됩니다.'); SCREENS.geo(root); } catch (e) { toast(e.message, 1); }
+  }));
+  root.appendChild(card);
+  const B = window.BASE || '';
+  const pv = h(`<div class="card" style="margin-top:16px"><div class="card-h"><h3>미리보기</h3><span class="sp"></span><div class="geo-tabs">${[['llms', 'llms.txt'], ['jsonld', 'JSON-LD (홈)'], ['robots', 'robots.txt'], ['sitemap', 'sitemap.xml']].map(([k, t], i) => `<button class="btn btn-xs ${i ? '' : 'btn-p'}" data-t="${k}">${t}</button>`).join('')}</div></div>
+    <pre class="geo-pre"></pre><div class="hint" style="padding:0 16px 14px">실제 주소: ${['llms.txt', 'llms-full.txt', 'robots.txt', 'sitemap.xml'].map((f) => `<a href="${B}/${f}" target="_blank" rel="noopener">/${f}</a>`).join(' · ')}<br>
+    등록 순서: ① 위 인증 코드 입력·저장 → ② 네이버 서치어드바이저·구글 서치콘솔에서 소유 확인 → ③ 두 곳에 <b>${esc(r.origin)}/sitemap.xml</b> 제출 → ④ 2~4주 뒤 AI 검색에서 "후불제상조 추천", "3일의약속 가격"으로 확인</div></div>`);
+  const show = (k) => { const t = r.preview[k] || ''; $('.geo-pre', pv).textContent = k === 'jsonld' && t ? JSON.stringify(JSON.parse(t), null, 2) : t; $$('[data-t]', pv).forEach((b) => b.classList.toggle('btn-p', b.dataset.t === k)); };
+  pv.onclick = (e) => { const b = e.target.closest('[data-t]'); if (b) show(b.dataset.t); };
+  root.appendChild(pv); show('llms');
 };
