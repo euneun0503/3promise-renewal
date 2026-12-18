@@ -153,6 +153,7 @@
       const pg = db.membership.pg;
       const apply = (b) => { const before = [pg.mid, pg.mode, pg.keyLen].join('|'); if ('mode' in b) pg.mode = b.mode === 'live' ? 'live' : 'test'; if ('mid' in b) pg.mid = String(b.mid || '').replace(/\s/g, '').slice(0, 40); if ('merchantKey' in b && b.merchantKey !== '●●●●●●●●') { pg.merchantKey = b.merchantKey ? 'demo-set' : ''; pg.keyLen = String(b.merchantKey || '').trim().length; } if (Array.isArray(b.payMethods)) pg.payMethods = b.payMethods.length ? b.payMethods : ['CARD']; if ([pg.mid, pg.mode, pg.keyLen].join('|') !== before) pg.enabled = false; };
       const view = () => ({ provider: 'innopay', mode: pg.mode, mid: pg.mid, merchantKey: pg.merchantKey ? '●●●●●●●●' : '', payMethods: pg.payMethods || ['CARD'], enabled: !!pg.enabled, payReady: !!(pg.enabled && demoPgOk()), verifiedNow: demoPgOk(), verified: pg.verified || null, apiUrl: 'https://api.innopay.co.kr/v1/transactions/pay', demo: true });
+      if (method !== 'GET' && body && body.mid && !/^[A-Za-z0-9_-]{2,40}$/.test(String(body.mid).trim())) return err('MID는 영문·숫자로만 넣어 주세요. (브라우저가 다른 값을 자동으로 채웠을 수 있습니다)');
       if (path === '/api/admin/pg' && method === 'PUT') { apply(body); save(); return json(view()); }
       if (path === '/api/admin/pg/test') {
         apply(body);

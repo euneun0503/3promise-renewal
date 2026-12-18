@@ -337,7 +337,8 @@ function buildForm(fields, data = {}, ctx = {}) {
         getters[f.key] = () => $$('input:checked', inner).map((x) => x.value); break;
       }
       default:
-        inner = h(`<input class="inp" type="${f.inputType || 'text'}" placeholder="${esc(f.placeholder || '')}" ${f.maxlength ? `maxlength="${f.maxlength}"` : ''}>`); inner.value = v; getters[f.key] = () => inner.value.trim();
+        // secret: 비밀번호 칸으로 보이지 않게 해서 브라우저(크롬·엣지)가 저장된 로그인 정보를 자동으로 채우지 못하게 함
+        inner = h(`<input class="inp" type="${f.secret ? 'text' : f.inputType || 'text'}" placeholder="${esc(f.placeholder || '')}" ${f.maxlength ? `maxlength="${f.maxlength}"` : ''} ${f.noAutofill || f.secret ? `autocomplete="off" name="x-${esc(f.key)}-${Date.now().toString(36)}" data-lpignore="true" data-1p-ignore data-form-type="other" spellcheck="false"` : ''} ${f.secret ? 'style="-webkit-text-security:disc;text-security:disc"' : ''}>`); inner.value = v; getters[f.key] = () => inner.value.trim();
     }
     const node = wrap(f, inner);
     if (f.onChange) inner.addEventListener('change', () => f.onChange(get(), api2));
@@ -1543,8 +1544,8 @@ SCREENS.pg = async (root) => {
   const form = buildForm([
     { type: 'section', label: '이노페이 (㈜인피니소프트) 가맹점 정보' },
     { key: 'mode', label: '구분', type: 'select', options: [['test', '테스트 (이노페이 테스트 가맹점)'], ['live', '실제 결제']] },
-    { key: 'mid', label: '가맹점 MID', type: 'text', placeholder: '예: testpay01m', hint: '이노페이 계약 후 받은 가맹점 아이디' },
-    { key: 'merchantKey', label: 'MerchantKey (보안키)', type: 'text', inputType: 'password', full: true, hint: '암호화해서 저장하고 다시 보여주지 않습니다. 바꿀 때만 새로 입력하세요. 채팅·메일로 주고받지 마세요.' },
+    { key: 'mid', label: '가맹점 MID', type: 'text', noAutofill: true, placeholder: '예: testpay01m', hint: '이노페이 계약 후 받은 가맹점 아이디 (영문·숫자)' },
+    { key: 'merchantKey', label: 'MerchantKey (보안키)', type: 'text', secret: true, full: true, hint: '암호화해서 저장하고 다시 보여주지 않습니다. 바꿀 때만 새로 입력하세요. 채팅·메일로 주고받지 마세요.' },
     { key: 'payMethods', label: '결제 수단', type: 'checks', options: [['CARD', '신용카드'], ['BANK', '계좌이체'], ['VBANK', '가상계좌'], ['EPAY', '간편결제']] },
     { key: 'apiUrl', label: '승인 API 주소', type: 'text', full: true, hint: '보통 바꾸지 않습니다. *.innopay.co.kr 주소만 저장됩니다.' },
   ], { ...p, payMethods: p.payMethods || ['CARD'] });

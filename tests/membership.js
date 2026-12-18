@@ -118,6 +118,7 @@ const srv = app.listen(0, async () => {
     await call('/api/admin/pg', { method: 'PUT', body: JSON.stringify({ merchantKey: '●●●●●●●●' }) });
     eq((await call('/api/membership/config')).body.payReady, true, '가린 값 그대로 저장해도 키·사용 유지');
     eq((await call('/api/admin/pg', { method: 'PUT', body: JSON.stringify({ apiUrl: 'https://evil.example.com/pay' }) })).body.apiUrl, 'https://api.innopay.co.kr/v1/transactions/pay', '승인 주소는 이노페이 도메인만');
+    eq((await call('/api/admin/pg', { method: 'PUT', body: JSON.stringify({ mid: '애드버토리얼 · 1칼럼' }) })).status, 400, '한글·공백 MID 거절 (자동완성 방지)');
     const chg = await call('/api/admin/pg', { method: 'PUT', body: JSON.stringify({ merchantKey: 'ANOTHER_KEY_77777' }) });
     eq(chg.body.enabled, false, '키를 바꾸면 결제 자동으로 꺼짐'); eq(chg.body.verifiedNow, false, '다시 테스트 필요');
     eq((await call('/api/admin/pg/enable', { method: 'POST', body: JSON.stringify({ enabled: true }) })).status, 400, '바뀐 키로는 바로 못 켬');

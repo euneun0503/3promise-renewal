@@ -199,6 +199,8 @@ module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, noti
     };
   };
   /* 값 저장. MID·키·구분이 바뀌면 지난 테스트가 무효라서 결제를 끕니다. */
+  const badMid = (b) => 'mid' in b && b.mid && !/^[A-Za-z0-9_-]{2,40}$/.test(String(b.mid).trim());
+  const MID_ERR = 'MID는 영문·숫자로만 넣어 주세요. (브라우저가 다른 값을 자동으로 채웠을 수 있습니다)';
   const applyPg = (b) => {
     const p = M().pg;
     const before = [p.mid, p.mode, dec(p.merchantKey)].join('|');
@@ -246,11 +248,12 @@ module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, noti
   }
   const lastTest = { at: 0 };
   app.get('/api/admin/pg', auth, (req, res) => res.json(pgView()));
-  app.put('/api/admin/pg', auth, (req, res) => { applyPg(req.body || {}); save(); res.json(pgView()); });
+  app.put('/api/admin/pg', auth, (req, res) => { if (badMid(req.body || {})) return res.status(400).json({ error: MID_ERR }); applyPg(req.body || {}); save(); res.json(pgView()); });
   app.post('/api/admin/pg/test', auth, async (req, res) => {
     if (Date.now() - lastTest.at < 3000) return res.status(429).json({ error: '잠시 후 다시 눌러 주세요.' });
     lastTest.at = Date.now();
     const b = req.body || {};
+    if (badMid(b)) return res.status(400).json({ error: MID_ERR });
     applyPg(b);
     const p = M().pg;
     const steps = await runTest(p);
