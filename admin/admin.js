@@ -862,15 +862,23 @@ const R = {
 };
 
 /* ---------------- 화면 ---------------- */
+/** 왼쪽 메뉴 묶음 하나 (접기·펼치기·고정) */
+const grpHtml = (g, items) => `<div class="grp ${g ? 'fold' : ''}" ${g ? `data-g="${g}"` : ''}>${g ? `<div class="grp-h" role="button" tabindex="0" aria-expanded="false"><span>${g}</span><button type="button" class="pin" title="고정 열림 (항상 펼쳐 두기)" aria-label="${g} 고정 열림"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3z"/><path d="M12 14v6"/></svg></button><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></div>` : ''}<div class="grp-b">${items.map(([k, t, i]) => `<a href="#/${k}" data-k="${k}">${icon(i)} ${t}${k === 'inquiries' ? '<b class="cnt" hidden></b>' : ''}</a>`).join('')}</div></div>`;
+/* 왼쪽 메뉴: 큰 구분(섹션) → 묶음(접기·펼치기) → 메뉴 */
+const NAV_SECTIONS = [
+  ['고객 관리', ['상담·고객', '헬스플러스']],
+  ['콘텐츠 관리', ['상품', '배너·팝업', '게시판']],
+  ['운영·설정', ['SNS', '사이트 관리', '설정']],
+];
 const NAV = [
   ['', [['dashboard', '대시보드', 'dash']]],
-  ['고객관리', [['inquiries', '상담신청', 'inq'], ['customers', '고객 DB', 'users'], ['funerals', '장례 진행', 'flower'], ['settlement', '정산·매출', 'won'], ['staff', '의전팀장', 'staff'], ['retention', '보관기간·파기', 'lock']]],
-  ['사이트 관리', [['settings', '기본정보·SEO', 'set'], ['typography', '글씨체·글자 크기', 'text'], ['geo', 'AI 검색·GEO 최적화', 'text'], ['menus', '메뉴 관리', 'menu'], ['sections', '메인 섹션 노출', 'layout'], ['content', '화면 콘텐츠', 'text'], ['pages', '페이지 관리', 'page'], ['brochure', '소개서(PPT) 관리', 'doc'], ['notify', '상담 알림(메일·문자)', 'bell']]],
-  ['배너·팝업', [['banners', '배너 관리', 'banner'], ['popups', '팝업 관리', 'pop']]],
-  ['상품', [['products', '상품 관리', 'box'], ['extras', '추가품목 정찰가', 'tag']]],
-  ['게시판', [['boards', '게시판 관리', 'board'], ['posts', '게시글 관리', 'doc'], ['reviews', '이용후기', 'star'], ['faqs', '자주 묻는 질문', 'faq']]],
+  ['상담·고객', [['inquiries', '상담신청', 'inq'], ['customers', '고객 DB', 'users'], ['funerals', '장례 진행', 'flower'], ['settlement', '정산·매출', 'won'], ['staff', '의전팀장', 'staff'], ['retention', '보관기간·파기', 'lock']]],
   ['헬스플러스', [['members', '헬스플러스 회원', 'user'], ['membership', '가입·결제 설정', 'set']]],
+  ['상품', [['products', '상품 관리', 'box'], ['extras', '추가품목 정찰가', 'tag']]],
+  ['배너·팝업', [['banners', '배너 관리', 'banner'], ['popups', '팝업 관리', 'pop']]],
+  ['게시판', [['boards', '게시판 관리', 'board'], ['posts', '게시글 관리', 'doc'], ['reviews', '이용후기', 'star'], ['faqs', '자주 묻는 질문', 'faq']]],
   ['SNS', [['sns-studio', 'SNS 배포', 'share'], ['sns-history', '배포 이력', 'hist'], ['sns-accounts', 'SNS 계정', 'key']]],
+  ['사이트 관리', [['settings', '기본정보·SEO', 'set'], ['typography', '글씨체·글자 크기', 'text'], ['geo', 'AI 검색·GEO 최적화', 'text'], ['menus', '메뉴 관리', 'menu'], ['sections', '메인 섹션 노출', 'layout'], ['content', '화면 콘텐츠', 'text'], ['pages', '페이지 관리', 'page'], ['brochure', '소개서(PPT) 관리', 'doc'], ['notify', '상담 알림(메일·문자)', 'bell']]],
   ['설정', [['admins', '관리자·권한', 'lock'], ['vault', '회원정보 금고 (암호화)', 'key'], ['pg', '결제 모듈 (이노페이)', 'won'], ['activity', '활동 기록·접속', 'hist'], ['password', '비밀번호 변경', 'key']]],
 ];
 const TITLES = Object.fromEntries(NAV.flatMap(([, items]) => items.map(([k, t]) => [k, t])));
@@ -891,10 +899,12 @@ function showLogin() {
 
 async function boot() {
   try { const ss = await api('/api/admin/session'); if (!ss.loggedIn) { showLogin(); return; } ME = ss.admin; } catch { showLogin(); return; }
-  document.body.innerHTML = `<div class="app"><aside class="side"><div class="brand"><b>3일의약속</b><small>ADMIN</small></div>
-    ${NAV.map(([g, all]) => [g, all.filter(([k]) => ACCESS.can(ME, k))]).filter(([, items]) => items.length).map(([g, items]) => `<div class="grp ${g ? 'fold' : ''}" ${g ? `data-g="${g}"` : ''}>${g ? `<div class="grp-h" role="button" tabindex="0" aria-expanded="false"><span>${g}</span><button type="button" class="pin" title="고정 열림 (항상 펼쳐 두기)" aria-label="${g} 고정 열림"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3z"/><path d="M12 14v6"/></svg></button><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></div>` : ''}<div class="grp-b">${items.map(([k, t, i]) => `<a href="#/${k}" data-k="${k}">${icon(i)} ${t}${k === 'inquiries' ? '<b class="cnt" hidden></b>' : ''}</a>`).join('')}</div></div>`).join('')}
-    <div class="grp"><a href="${(window.BASE || '') + '/index.html'}" target="_blank">${icon('ext')} 홈페이지 보기</a><a href="#" id="logout">${icon('out')} 로그아웃</a></div></aside>
-    <div class="main"><div class="topbar"><button class="mbtn">${icon('bars')}</button><h2 id="ttl"></h2><span class="sp"></span><span class="who">${esc(ME.name || ME.username)} (${ME.role === 'super' ? '마스터' : '관리자'})</span></div><div class="content" id="content"></div></div></div>`;
+  const secOf = (g) => (NAV_SECTIONS.find(([, gs]) => gs.includes(g)) || [''])[0];
+  let lastSec = '';
+  document.body.innerHTML = `<div class="app"><aside class="side"><div class="brand"><b>3일의약속</b><small>ADMIN</small><a class="site-link" href="${(window.BASE || '') + '/index.html'}" target="_blank" rel="noopener">${icon('ext')} 홈페이지 보기</a></div>
+    ${NAV.map(([g, all]) => [g, all.filter(([k]) => ACCESS.can(ME, k))]).filter(([, items]) => items.length).map(([g, items]) => { const sec = secOf(g); const head = sec && sec !== lastSec ? `<div class="nav-sec">${sec}</div>` : ''; lastSec = sec || lastSec; return head + grpHtml(g, items); }).join('')}
+    <div class="grp grp-end"><a href="#" id="logout">${icon('out')} 로그아웃</a></div></aside>`
+    + `<div class="main"><div class="topbar"><button class="mbtn">${icon('bars')}</button><h2 id="ttl"></h2><span class="sp"></span><span class="who">${esc(ME.name || ME.username)} (${ME.role === 'super' ? '마스터' : '관리자'})</span></div><div class="content" id="content"></div></div></div>`;
   initNavFold();
   $('#logout').onclick = async (e) => { e.preventDefault(); await api('/api/admin/logout', { method: 'POST' }); showLogin(); };
   $('.mbtn').onclick = () => $('.side').classList.toggle('on');
@@ -904,7 +914,7 @@ async function boot() {
 }
 /* 왼쪽 메뉴 접기·펼치기 + 고정 열림 (이 브라우저에 기억) */
 const navFold = {
-  st() { try { const r = localStorage.getItem('adm_nav'); return r ? JSON.parse(r) : { pin: { 고객관리: true } }; } catch { return {}; } }, // 처음엔 고객관리만 고정
+  st() { try { const r = localStorage.getItem('adm_nav'); const v = r ? JSON.parse(r) : { pin: { '상담·고객': true } }; if (v.pin && v.pin.고객관리) { v.pin['상담·고객'] = true; delete v.pin.고객관리; } return v; } catch { return {}; } }, // 처음엔 상담·고객만 고정
   save(v) { try { localStorage.setItem('adm_nav', JSON.stringify(v)); } catch {} },
   apply() {
     const v = this.st(); const open = v.open || {}, pin = v.pin || {};
