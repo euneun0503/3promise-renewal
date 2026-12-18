@@ -577,26 +577,55 @@ async function listScreen(root, cfg) {
   (cfg.tools || []).forEach((t) => tb.appendChild(btn(t.label, t.cls, () => t.fn(reload))));
   if (cfg.fields && cfg.create !== false) tb.appendChild(btn('＋ 새로 등록', 'btn-p', () => openForm(cfg, null, reload)));
   root.appendChild(tb);
+  // 탭 (예: 게시판별) — 항목이 새로 생기면 탭도 자동으로 생김
+  let tab = '';
+  const tabBar = cfg.tabs ? h('<div class="list-tabs" role="tablist"></div>') : null;
+  if (tabBar) root.appendChild(tabBar);
+  const tabOpts = () => (cfg.tabs ? cfg.tabs.options() : []);
+  const paintTabs = () => {
+    if (!tabBar) return;
+    const opts = tabOpts();
+    if (!opts.some(([v]) => v === tab)) tab = (cfg.filterPreset && opts.some(([v]) => v === cfg.filterPreset[cfg.tabs.key]) ? cfg.filterPreset[cfg.tabs.key] : opts[0]?.[0]) || '';
+    cfg.tabs.onChange?.(tab);
+    tabBar.innerHTML = opts.map(([v, l]) => `<button type="button" role="tab" aria-selected="${v === tab}" class="${v === tab ? 'on' : ''}" data-tab="${esc(v)}">${esc(l)} <em>${rows.filter((r) => String(r[cfg.tabs.key]) === v).length}</em></button>`).join('') || '<span class="hint">먼저 항목을 만들어 주세요.</span>';
+  };
+  if (tabBar) tabBar.onclick = (e) => { const b = e.target.closest('[data-tab]'); if (!b) return; tab = b.dataset.tab; page = 1; sel.clear(); paintTabs(); draw(); };
+  const sel = new Set();
+  const bulkBtn = cfg.bulkDelete ? btn('선택 삭제', 'btn-d', async () => {
+    const ids = [...sel].filter((id) => rows.some((r) => r.id === id));
+    if (!ids.length) return toast('삭제할 글을 체크해 주세요', 1);
+    if (!(await confirmBox(`체크한 ${ids.length}건을 삭제할까요?\n삭제 후에는 되돌릴 수 없습니다.`))) return;
+    let ok = 0; for (const id of ids) { try { await api(`/api/admin/${cfg.col}/${id}`, { method: 'DELETE' }); ok++; } catch {} }
+    sel.clear(); toast(`${ok}건을 삭제했습니다`); reload();
+  }) : null;
+  if (bulkBtn) { bulkBtn.disabled = true; tb.insertBefore(bulkBtn, $('.sp', tb).nextSibling); }
   const card = h('<div class="card"><div class="tw"><table class="t"><thead></thead><tbody></tbody></table></div><div class="toolbar" style="padding:12px 16px;margin:0"><span class="cnt hint" style="margin:0"></span><span class="sp"></span><span class="pg"></span></div></div>');
   root.appendChild(card);
   if (cfg.filterPreset) Object.entries(cfg.filterPreset).forEach(([k, v]) => { const s = $(`[data-f="${k}"]`, tb); if (s) s.value = v; });
 
   const cols = cfg.columns;
-  $('thead', card).innerHTML = `<tr>${cols.map((c) => `<th class="${c.num ? 'num' : ''}">${esc(c.label)}</th>`).join('')}<th></th></tr>`;
+  const ck = !!cfg.bulkDelete;
+  $('thead', card).innerHTML = `<tr>${ck ? '<th class="ck"><input type="checkbox" data-ckall aria-label="이 쪽 전체 선택"></th>' : ''}${cols.map((c) => `<th class="${c.num ? 'num' : ''}">${esc(c.label)}</th>`).join('')}<th></th></tr>`;
+  const syncSel = () => { if (!ck) return; const boxes = $$('[data-ck]', card); const all = $('[data-ckall]', card); all.checked = boxes.length > 0 && boxes.every((b) => b.checked); all.indeterminate = !all.checked && boxes.some((b) => b.checked); bulkBtn.disabled = !sel.size; bulkBtn.textContent = sel.size ? `선택 삭제 (${sel.size})` : '선택 삭제'; };
   const draw = () => {
     const q = $('.search', tb).value.trim();
     const fs = $$('[data-f]', tb).filter((s) => s.value);
-    let list = rows.filter((r) => (!q || (cfg.search || ['name', 'title']).some((k) => String(r[k] ?? '').includes(q))) && fs.every((s) => String(r[s.dataset.f]) === s.value));
+    let list = rows.filter((r) => (!tabBar || String(r[cfg.tabs.key]) === tab) && (!q || (cfg.search || ['name', 'title']).some((k) => String(r[k] ?? '').includes(q))) && fs.every((s) => String(r[s.dataset.f]) === s.value));
     if (cfg.sort) list.sort(cfg.sort);
     lastList = list;
     const pages = Math.max(1, Math.ceil(list.length / per)); page = Math.min(page, pages);
     const view = list.slice((page - 1) * per, page * per);
-    $('tbody', card).innerHTML = view.length ? view.map((r) => `<tr data-id="${r.id}" class="${cfg.fields || cfg.onRow ? 'click' : ''}">${cols.map((c) => `<td class="${c.num ? 'num' : ''}">${c.toggle ? `<label class="sw" data-tg="${c.key}"><input type="checkbox" ${r[c.key] ? 'checked' : ''}><span></span></label>` : c.render ? c.render(r) : esc(r[c.key] ?? '')}</td>`).join('')}
-      <td class="acts">${(cfg.rowActions || []).map((a) => `<button class="btn btn-xs" data-ra="${a.key}">${a.label}</button>`).join('')}${cfg.copy ? '<button class="btn btn-xs" data-act="copy">복제</button>' : ''}${cfg.del !== false ? '<button class="btn btn-xs btn-d" data-act="del">삭제</button>' : ''}</td></tr>`).join('') : `<tr><td colspan="${cols.length + 1}" class="empty">${q || fs.length ? '검색 결과가 없습니다.' : '등록된 항목이 없습니다.'}</td></tr>`;
+    $('tbody', card).innerHTML = view.length ? view.map((r) => `<tr data-id="${r.id}" class="${cfg.fields || cfg.onRow ? 'click' : ''}">${ck ? `<td class="ck"><input type="checkbox" data-ck ${sel.has(r.id) ? 'checked' : ''} aria-label="선택"></td>` : ''}${cols.map((c) => `<td class="${c.num ? 'num' : ''}">${c.toggle ? `<label class="sw" data-tg="${c.key}"><input type="checkbox" ${r[c.key] ? 'checked' : ''}><span></span></label>` : c.render ? c.render(r) : esc(r[c.key] ?? '')}</td>`).join('')}
+      <td class="acts">${(cfg.rowActions || []).map((a) => `<button class="btn btn-xs" data-ra="${a.key}">${a.label}</button>`).join('')}${cfg.copy ? '<button class="btn btn-xs" data-act="copy">복제</button>' : ''}${cfg.del !== false ? '<button class="btn btn-xs btn-d" data-act="del">삭제</button>' : ''}</td></tr>`).join('') : `<tr><td colspan="${cols.length + 1 + (ck ? 1 : 0)}" class="empty">${q || fs.length ? '검색 결과가 없습니다.' : '등록된 항목이 없습니다.'}</td></tr>`;
     $('.cnt', card).textContent = `총 ${list.length}건`;
     $('.pg', card).innerHTML = pages > 1 ? Array.from({ length: pages }, (_, i) => `<button class="btn btn-xs ${i + 1 === page ? 'btn-p' : ''}" data-pg="${i + 1}">${i + 1}</button>`).join(' ') : '';
+    syncSel();
   };
-  const reload = async () => { rows = await api('/api/admin/' + cfg.col); if (cfg.transform) rows = cfg.transform(rows); draw(); cfg.onLoad?.(rows); };
+  const reload = async () => { rows = await api('/api/admin/' + cfg.col); if (cfg.transform) rows = cfg.transform(rows); paintTabs(); draw(); cfg.onLoad?.(rows); };
+  if (ck) card.addEventListener('change', (e) => {
+    if (e.target.matches('[data-ckall]')) { $$('[data-ck]', card).forEach((b) => { b.checked = e.target.checked; const id = b.closest('tr').dataset.id; e.target.checked ? sel.add(id) : sel.delete(id); }); return syncSel(); }
+    if (e.target.matches('[data-ck]')) { const id = e.target.closest('tr').dataset.id; e.target.checked ? sel.add(id) : sel.delete(id); syncSel(); }
+  });
   $('.search', tb).oninput = () => { page = 1; draw(); };
   $$('[data-f]', tb).forEach((s) => (s.onchange = () => { page = 1; draw(); }));
   card.addEventListener('click', async (e) => {
@@ -609,7 +638,7 @@ async function listScreen(root, cfg) {
     if (act === 'del') { if (await confirmBox(`'${r.title || r.name || r.question || r.label || r.no}' 항목을 삭제할까요?\n삭제 후에는 되돌릴 수 없습니다.`)) { await api(`/api/admin/${cfg.col}/${r.id}`, { method: 'DELETE' }); toast('삭제했습니다'); reload(); } return; }
     if (act === 'copy') { const { id, createdAt, updatedAt, ...rest } = r; const c = cfg.copyTransform ? cfg.copyTransform(rest) : { ...rest, title: rest.title ? rest.title + ' (복사본)' : rest.title, name: rest.name && !rest.title ? rest.name + ' (복사본)' : rest.name, visible: false, active: false }; await api('/api/admin/' + cfg.col, { method: 'POST', body: c }); toast('복제했습니다. 숨김 상태로 만들어졌습니다.'); return reload(); }
     const ra = e.target.closest('[data-ra]'); if (ra) return cfg.rowActions.find((a) => a.key === ra.dataset.ra).fn(r, reload);
-    if (e.target.closest('a,button,input,label')) return;
+    if (e.target.closest('a,button,input,label,td.ck')) return;
     if (cfg.onRow) return cfg.onRow(r, reload);
     if (cfg.fields) openForm(cfg, r, reload);
   });
@@ -771,14 +800,14 @@ const R = {
   posts: {
     col: 'posts', title: '게시글', copy: true, wide: true, search: ['title', 'author'],
     desc: '게시글을 작성합니다. 에디터 오른쪽 위 <b>"이전 문서 불러오기"</b>로 예전 글·페이지 내용을 복사해 올 수 있고, 목록의 <b>복제</b>로 글을 통째로 복사할 수 있습니다.',
-    filters: [{ key: 'boardId', label: '게시판', options: () => (CACHE.boards || []).map((b) => [b.id, b.name]) }],
+    tabs: { key: 'boardId', options: () => (CACHE.boards || []).slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).map((b) => [b.id, b.name]), onChange: (v) => { CACHE.postTab = v; } },
+    bulkDelete: true,
     sort: (a, b) => (b.isNotice ? 1 : 0) - (a.isNotice ? 1 : 0) || (b.createdAt || '').localeCompare(a.createdAt || ''),
     columns: [
-      { label: '게시판', render: (r) => esc((CACHE.boards || []).find((b) => b.id === r.boardId)?.name || '-') },
       { label: '제목', render: (r) => `${r.isNotice ? '<span class="pill bad">공지</span> ' : ''}<span class="strong">${esc(r.title)}</span>` },
       { label: '작성자', key: 'author' }, { label: '작성일', render: (r) => day(r.createdAt) }, { label: '조회', num: true, render: (r) => won(r.views) }, { label: '노출', key: 'visible', toggle: true },
     ],
-    defaults: () => ({ visible: true, author: ME?.name || '관리자', boardId: new URLSearchParams(location.hash.split('?')[1]).get('board') || CACHE.boards?.[0]?.id }),
+    defaults: () => ({ visible: true, author: ME?.name || '관리자', boardId: CACHE.postTab || new URLSearchParams(location.hash.split('?')[1]).get('board') || CACHE.boards?.[0]?.id }),
     fields: [
       { key: 'boardId', label: '게시판', type: 'select', options: () => (CACHE.boards || []).map((b) => [b.id, b.name]), required: true },
       { key: 'author', label: '작성자', type: 'text' },

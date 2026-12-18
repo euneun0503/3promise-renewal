@@ -402,3 +402,13 @@ textarea.inp.code:focus { border-color: var(--accent); }
 .pv-card .pv-h .pv-size { margin-left: auto; max-width: 62%; font-size: 12px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink2); }
 .pv-card .pv-adj output { font-size: 11.5px; color: var(--muted); min-width: 36px; text-align: right; }
 .pv-card .pv-adj [data-zstep] { min-width: 30px; font-size: 15px; line-height: 1; }
+
+/* 목록 탭 (게시판별 등) */
+.list-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
+.list-tabs button { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 8px 16px; font: inherit; font-size: 14px; cursor: pointer; color: var(--ink, #222); min-height: 40px; }
+.list-tabs button em { font-style: normal; color: var(--muted); font-size: 12px; margin-left: 2px; }
+.list-tabs button.on { background: var(--ink, #1c2224); color: #fff; border-color: var(--ink, #1c2224); }
+.list-tabs button.on em { color: #d9bf91; }
+.list-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.t th.ck, .t td.ck { width: 40px; text-align: center; padding-left: 12px; padding-right: 4px; }
+.t td.ck input, .t th.ck input { width: 18px; height: 18px; cursor: pointer; }
