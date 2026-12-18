@@ -804,7 +804,7 @@ a, button { -webkit-tap-highlight-color: transparent; }
 }
 
 /* 헬스플러스 멤버십 */
-.tpl-mem { --mem: #4300c3; }
+.tpl-mem { --mem: #4402c4; }
 .mem-hero { border-radius: 16px; background: var(--mem) var(--mem-hero, none) right center / auto 100% no-repeat; color: #fff; min-height: 380px; display: flex; align-items: center; overflow: hidden; }
 .mem-hero-in { padding: 48px 52px; max-width: 560px; }
 .mem-hero h2 { font-size: calc(clamp(26px, 3.2vw, 40px) * var(--fs) * var(--fs-h)); font-weight: 800; line-height: 1.4; }
@@ -1081,3 +1081,5 @@ body:has(.consult-modal) .mbar, body:has(.consult-modal) .float { display: none;
 .contact .cs-side .calls { margin-top: 0; }
 @media (max-width: 980px) { .contact .cs-side { margin-top: 8px; } }
 .contact .cs-side .ck-card { margin-top: 0; }
+/* 헬스플러스 배너: 태블릿 너비에서 글과 그림이 겹치지 않게 */
+@media (min-width: 761px) and (max-width: 1100px) { .mem-hero { background-size: auto 78%; background-position: right 12px center; } .mem-hero-in { max-width: 54%; } }
