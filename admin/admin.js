@@ -421,6 +421,69 @@ async function copyPicker(editor, ctx) {
   list.onchange = (e) => { const doc = docs.find((x) => x.id === e.target.value); pv.hidden = false; pv.innerHTML = doc.content || '(내용 없음)'; };
 }
 
+/* ===== 의전팀장 엑셀 내려받기 · 올리기 ===== */
+const STAFF_XL = [['name', '이름 (필수)', 12], ['role', '직책', 12], ['phone', '연락처', 16], ['region', '담당 지역', 18], ['license', '자격', 16], ['status', '상태', 10], ['memo', '메모', 40], ['id', '관리번호 (바꾸지 마세요 · 새 사람은 비워두기)', 26]];
+const STAFF_ROLES = ['의전팀장', '부팀장', '입관보조', '접객도우미', '상담사'], STAFF_ST = ['대기', '출동중', '휴무'];
+async function staffXlsxDown() {
+  const rows = await api('/api/admin/staff');
+  await xlSave(`3일의약속_의전팀장_${new Date().toISOString().slice(0, 10)}`, (wb) => {
+    const ws = xlSheet(wb, '의전팀장', STAFF_XL.map(([key, label, width]) => ({ key, label, width })), rows);
+    // 직책·상태는 목록에서 고르게 (엑셀에서 칸을 누르면 화살표가 나옴)
+    for (let r = 2; r <= Math.max(rows.length + 200, 300); r++) {
+      ws.getCell(r, 2).dataValidation = { type: 'list', allowBlank: true, formulae: ['"' + STAFF_ROLES.join(',') + '"'] };
+      ws.getCell(r, 6).dataValidation = { type: 'list', allowBlank: true, formulae: ['"' + STAFF_ST.join(',') + '"'] };
+    }
+    ws.getColumn(8).font = { color: { argb: 'FF9A9A9A' } };
+    const g = wb.addWorksheet('작성 안내');
+    g.columns = [{ width: 90 }];
+    ['① 새 사람은 맨 아래 줄에 이름부터 적고, "관리번호" 칸은 비워 두세요.', '② 있는 사람을 고칠 때는 그 줄의 내용만 바꾸고 "관리번호"는 그대로 두세요.', '③ 직책·상태 칸을 누르면 고를 수 있는 목록이 나옵니다.', '④ 다 고쳤으면 저장한 뒤 관리자 > 의전팀장 > "엑셀 업로드"로 올리세요.', '※ 엑셀에서 줄을 지워도 관리자에서는 삭제되지 않습니다. 삭제는 관리자 화면에서 하세요.']
+      .forEach((t) => g.addRow([t]));
+  }, rows.length);
+}
+async function staffXlsxUp(reload) {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.xlsx';
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    try {
+      const ExcelJS = await loadExcel();
+      const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await f.arrayBuffer());
+      const ws = wb.worksheets.find((w) => w.name === '의전팀장') || wb.worksheets[0];
+      if (!ws) throw new Error('엑셀에 시트가 없습니다.');
+      // 첫 줄 제목으로 칸 찾기 (순서가 바뀌어도 됨)
+      const head = {}; ws.getRow(1).eachCell((cell, i) => { const t = String(cell.text || '').replace(/\s+/g, ''); const hit = STAFF_XL.find(([, label]) => t && (t === label.replace(/\s+/g, '') || t.startsWith(label.split(' ')[0].replace(/\s+/g, '')))); if (hit) head[hit[0]] = i; });
+      if (!head.name) throw new Error('첫 줄에 "이름" 칸이 없습니다. "엑셀 다운로드"로 받은 파일 양식을 써 주세요.');
+      const cur = await api('/api/admin/staff');
+      const byId = Object.fromEntries(cur.map((x) => [x.id, x]));
+      const digits = (s) => String(s || '').replace(/\D/g, '');
+      const fmtPhone = (s) => { const d = digits(s); return /^0\d{8,10}$/.test(d) ? d.replace(/^(02|0\d{2})(\d{3,4})(\d{4})$/, '$1-$2-$3') : String(s || '').trim(); };
+      const adds = [], upds = [], warns = []; let same = 0;
+      ws.eachRow((row, n) => {
+        if (n === 1) return;
+        const get = (k) => (head[k] ? String(row.getCell(head[k]).text || '').trim() : undefined);
+        const name = get('name'); if (!name) return;
+        const o = { name };
+        ['role', 'phone', 'region', 'license', 'status', 'memo'].forEach((k) => { const v = get(k); if (v !== undefined) o[k] = k === 'phone' ? fmtPhone(v) : v; });
+        if (o.role && !STAFF_ROLES.includes(o.role)) { warns.push(`${n}번째 줄 ${name}: 직책 "${o.role}" → 목록에 없어 그대로 둡니다`); delete o.role; }
+        if (o.status && !STAFF_ST.includes(o.status)) { warns.push(`${n}번째 줄 ${name}: 상태 "${o.status}" → 목록에 없어 그대로 둡니다`); delete o.status; }
+        const id = get('id');
+        // 관리번호가 없으면 이름+연락처가 같은 사람을 찾아 중복 등록을 막음
+        const ex = (id && byId[id]) || (!id && o.phone ? cur.find((x) => x.name === name && digits(x.phone) === digits(o.phone)) : null);
+        if (ex) { const diff = Object.keys(o).some((k) => String(ex[k] || '') !== String(o[k] || '')); if (diff) upds.push([ex, o]); else same++; }
+        else { if (id) warns.push(`${n}번째 줄 ${name}: 관리번호가 없는 번호라 새 사람으로 추가합니다`); adds.push({ role: '의전팀장', status: '대기', ...o }); }
+      });
+      if (!adds.length && !upds.length) return toast(`바뀐 내용이 없습니다 (그대로 ${same}명)`);
+      const msg = `엑셀 내용을 반영할까요?\n\n· 새로 추가: ${adds.length}명${adds.length ? ' (' + adds.slice(0, 5).map((x) => x.name).join(', ') + (adds.length > 5 ? ' …' : '') + ')' : ''}\n· 수정: ${upds.length}명${upds.length ? ' (' + upds.slice(0, 5).map(([x]) => x.name).join(', ') + (upds.length > 5 ? ' …' : '') + ')' : ''}\n· 그대로: ${same}명${warns.length ? '\n\n확인할 점:\n' + warns.slice(0, 6).join('\n') : ''}`;
+      if (!(await confirmBox(msg))) return;
+      let ok = 0, fail = 0;
+      for (const a of adds) { try { await api('/api/admin/staff', { method: 'POST', body: a }); ok++; } catch { fail++; } }
+      for (const [ex, o] of upds) { try { await api('/api/admin/staff/' + ex.id, { method: 'PUT', body: o }); ok++; } catch { fail++; } }
+      toast(`반영했습니다: 추가 ${adds.length} · 수정 ${upds.length}${fail ? ` · 실패 ${fail}` : ''}`, !!fail);
+      reload();
+    } catch (e) { toast(e.message || '엑셀을 읽지 못했습니다', 1); }
+  };
+  inp.click();
+}
+
 /* ---------------- 목록 엔진 ---------------- */
 const maskP = (p = '') => String(p).replace(/(\d{2,3})-?(\d{3,4})-?(\d{4})/, '$1-****-$3');
 const pill = (v, map = {}) => `<span class="pill ${map[v] || ''}">${esc(v || '-')}</span>`;
@@ -848,6 +911,8 @@ const R = {
   },
   staff: {
     col: 'staff', title: '의전팀장', search: ['name', 'phone', 'region'],
+    desc: '의전팀장·도우미 명단입니다. <b>엑셀 다운로드</b>로 받은 파일에 사람을 추가하거나 고친 뒤 <b>엑셀 업로드</b>로 올리면 한 번에 반영됩니다. (관리번호가 있는 줄은 수정, 없는 줄은 새로 추가 · 엑셀에서 지운 사람은 삭제되지 않습니다)',
+    tools: [{ label: '엑셀 다운로드', fn: () => staffXlsxDown() }, { label: '엑셀 업로드', fn: (reload) => staffXlsxUp(reload) }],
     columns: [{ label: '이름', render: (r) => `<span class="strong">${esc(r.name)}</span>` }, { label: '직책', key: 'role' }, { label: '연락처', key: 'phone' }, { label: '담당 지역', key: 'region' }, { label: '자격', key: 'license' }, { label: '상태', render: (r) => pill(r.status, { 대기: 'ok', 출동중: 'acc', 휴무: '' }) }, { label: '진행 건', num: true, render: (r) => (CACHE.funerals || []).filter((f) => f.staffId === r.id && ['접수', '진행중'].includes(f.status)).length }],
     defaults: { role: '의전팀장', status: '대기' },
     fields: [{ key: 'name', label: '이름', type: 'text', required: true }, { key: 'role', label: '직책', type: 'select', options: ['의전팀장', '부팀장', '입관보조', '접객도우미', '상담사'] }, { key: 'phone', label: '연락처', type: 'text' }, { key: 'region', label: '담당 지역', type: 'text' }, { key: 'license', label: '자격', type: 'text' }, { key: 'status', label: '상태', type: 'select', options: ['대기', '출동중', '휴무'] }, { key: 'memo', label: '메모', type: 'textarea' }],

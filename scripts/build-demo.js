@@ -18,6 +18,7 @@ seed._schema = CONTENT_SCHEMA;
 seed._version = String(Date.now()); // 새 배포 시 데모 데이터 갱신
 seed.snsAccounts = [];
 seed.snsPosts = [];
+seed._snsChannels = require('../sns').CHANNELS; // 데모도 서버와 같은 채널·썸네일 크기 목록을 씀
 // 데모용 일반 관리자 (권한 체험용)
 seed.admins.push({ id: 'adm_demo_mgr', username: 'manager', password: '', name: '상담팀 김매니저', role: 'staff', perms: ['inquiries', 'customers', 'funerals', 'posts'], active: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
 seed.activity = [];

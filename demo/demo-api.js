@@ -223,7 +223,7 @@
     if (path === '/api/admin/retention') return json({ days: db.settings.retentionDays || 90, targets: [], total: db.customers.length, purgeLog: [] });
     if (path.startsWith('/api/admin/retention/')) return err('암호화 엑셀 내보내기·파기는 실서버에서 동작합니다. (데모에서는 지원하지 않음)');
     /* SNS */
-    if (path === '/api/admin/sns/channels') return json(CHANNELS);
+    if (path === '/api/admin/sns/channels') return json(db._snsChannels || CHANNELS);
     if (path === '/api/admin/sns/accounts') { if (method === 'POST') { const a = { id: uid('sns_'), ...body, createdAt: now() }; db.snsAccounts.push(a); save(); return json(maskAcc(a)); } return json(db.snsAccounts.map(maskAcc)); }
     if ((m = path.match(/^\/api\/admin\/sns\/accounts\/([^/]+)(\/(reveal|test))?$/))) {
       const a = db.snsAccounts.find((x) => x.id === m[1]); if (!a) return err('없음', 404);
