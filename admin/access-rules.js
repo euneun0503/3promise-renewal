@@ -20,7 +20,7 @@
   ];
   const MENU_LABEL = Object.fromEntries(MENU_GROUPS.flatMap(([, it]) => it));
   const ALL_PERMS = Object.keys(MENU_LABEL);
-  const MASTER_ONLY = ['admins', 'activity', 'pg'];
+  const MASTER_ONLY = ['admins', 'activity', 'pg', 'vault'];
   const ALWAYS = ['dashboard', 'password'];
 
   const isMaster = (a) => !!a && a.role === 'super';
@@ -43,6 +43,7 @@
     const [a, b, c] = seg;
     if (['session', 'me', 'password', 'logout', 'login', 'dashboard', 'upload', 'upload-file', 'track'].includes(a)) return null;
     if (a === 'activity' || a === 'online' || a === 'admins' || a === 'pg') return 'master';
+    if (a === 'vault') return ['setup', 'unlock', 'lock', 'rotate'].includes(b) ? 'master' : ['members'];
     if (a === 'settings') return read ? null : ['settings'];
     if (a === 'typography') return ['typography', 'settings'];
     if (a === 'membership') return read ? ['membership', 'members'] : ['membership'];
@@ -84,6 +85,7 @@
     const path = String(p || '').replace(/^\/api\/admin\/?/, '').split('?')[0];
     const [a, b, c] = path.split('/');
     const lbl = itemLabel(item || body);
+    if (a === 'vault' || (a === 'members' && (b === 'export' || c === 'pii'))) return null; // 금고 모듈이 직접 기록
     if (method === 'GET') return SENSITIVE_READ[a] && !b ? { action: '조회', menu: COL_LABEL[a], target: SENSITIVE_READ[a] } : null;
     if (a === 'upload' || a === 'upload-file') return { action: '파일 올리기', menu: '파일', target: '' };
     if (a === 'password') return { action: '비밀번호 변경', menu: '계정', target: '본인' };

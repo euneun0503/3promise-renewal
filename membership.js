@@ -17,7 +17,7 @@ const fs = require('fs');
 const path = require('path');
 const express = require('express');
 
-module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, notifier, defaults }) {
+module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, notifier, defaults, vault }) {
   /* ---------- 암호화 (notify.js 와 같은 열쇠 파일 사용) ---------- */
   const keyFile = path.join(DATA_DIR, 'secret.key');
   let KEY;
@@ -96,6 +96,8 @@ module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, noti
       applicant: { name, phone: fmtPhone, birth: birth.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3'), gender: b.gender, email, zip: clean(b.zip, 10), address: clean(b.address), addressDetail: clean(b.addressDetail) },
       agrees: Object.fromEntries((m.agreements || []).map((a) => [a.key, !!agrees[a.key]])), agreedAt: now(),
     };
+    // 개인정보 암호화(금고 설정 후): 신청서 원문은 지우고 가린 값만 남김
+    if (vault && vault.isSetup()) { Object.assign(order, vault.masks(order.applicant), { enc: vault.seal(order.applicant) }); delete order.applicant; }
     db.memberOrders.unshift(order);
     if (db.memberOrders.length > 3000) db.memberOrders.length = 3000;
     if (!pgReady()) {
@@ -115,18 +117,19 @@ module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, noti
   });
 
   function addMember(order, status) {
-    const a = order.applicant;
+    const a = order.enc ? { nameMask: order.nameMask, phoneMask: order.phoneMask, enc: order.enc } : order.applicant;
     const mem = {
       id: 'mem_' + crypto.randomBytes(6).toString('hex'), no: 'HP' + String(db.members.length + 1).padStart(5, '0'),
       ...a, status, fee: order.amount, moid: order.moid, paidAt: order.paidAt || '', payMethod: order.payMethod || '', tid: order.tid || '', authNum: order.authNum || '', cardName: order.cardName || '', receiptUrl: order.receiptUrl || '',
       marketing: !!(order.agrees && order.agrees.marketing), usedCount: 0, memo: '', createdAt: now(), updatedAt: now(),
     };
+    if (vault && !mem.enc) vault.sealRecord(mem);
     db.members.unshift(mem);
     return mem;
   }
   function notify(mem, kind) {
     if (!notifier || !notifier.onInquiry) return;
-    notifier.onInquiry({ no: mem.no, type: '헬스플러스', name: mem.name, phone: mem.phone, message: `${kind} · ${Number(mem.fee || 0).toLocaleString('ko-KR')}원`, source: '헬스플러스 회원가입', createdAt: now() }).catch((e) => console.error('[알림]', e.message));
+    notifier.onInquiry({ no: mem.no, type: '헬스플러스', name: mem.nameMask || mem.name, phone: mem.phoneMask || mem.phone, message: `${kind} · ${Number(mem.fee || 0).toLocaleString('ko-KR')}원`, source: '헬스플러스 회원가입', createdAt: now() }).catch((e) => console.error('[알림]', e.message));
   }
 
   /* ---------- 공개: 이노페이 인증 결과 → 승인 ---------- */
@@ -171,8 +174,8 @@ module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, noti
   app.get('/api/membership/orders/:moid', (req, res) => {
     const o = db.memberOrders.find((x) => x.moid === req.params.moid);
     if (!o) return res.status(404).json({ error: '주문 정보를 찾을 수 없습니다.' });
-    const n = o.applicant.name;
-    res.json({ moid: o.moid, status: o.status, amount: o.amount, goodsName: o.goodsName, name: n.slice(0, 1) + '○'.repeat(Math.max(1, n.length - 2)) + (n.length > 2 ? n.slice(-1) : ''), paidAt: o.paidAt || '', receiptUrl: o.receiptUrl || '', failMsg: o.failMsg || '', doneMessage: M().doneMessage });
+    const n = o.applicant ? o.applicant.name : '';
+    res.json({ moid: o.moid, status: o.status, amount: o.amount, goodsName: o.goodsName, name: o.nameMask || (n ? n.slice(0, 1) + '○'.repeat(Math.max(1, n.length - 2)) + (n.length > 2 ? n.slice(-1) : '') : ''), paidAt: o.paidAt || '', receiptUrl: o.receiptUrl || '', failMsg: o.failMsg || '', doneMessage: M().doneMessage });
   });
 
   /* ---------- 관리자: 가입·결제 설정 ---------- */
@@ -186,7 +189,7 @@ module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, noti
     save();
     res.json(view());
   });
-  app.get('/api/admin/member-orders', auth, (req, res) => res.json(db.memberOrders.slice(0, 500)));
+  app.get('/api/admin/member-orders', auth, (req, res) => res.json(db.memberOrders.slice(0, 500).map(({ enc, applicant, ...o }) => ({ ...o, ...(applicant && !o.nameMask && vault ? vault.masks(applicant) : {}) }))));
 
   /* ---------- 마스터 전용: 결제 모듈(이노페이) 설정 · 연결 테스트 · 사용 켜기 ---------- */
   const pgView = () => {

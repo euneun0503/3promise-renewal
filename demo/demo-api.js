@@ -168,6 +168,38 @@
       if (path === '/api/admin/pg/enable') { if (body.enabled && !demoPgOk()) return err('연결 테스트를 통과한 뒤에 켤 수 있습니다. (MID·키·구분을 바꾸면 다시 테스트해야 합니다)'); pg.enabled = !!body.enabled; save(); return json(view()); }
       return json(view());
     }
+    /* 헬스플러스 회원 · 회원정보 금고 (데모: 브라우저에만 저장, 인증번호는 화면에 표시) */
+    const PIIK = ['name', 'phone', 'birth', 'gender', 'email', 'zip', 'address', 'addressDetail'];
+    const mName = (n) => { n = String(n || ''); return n ? n.slice(0, 1) + '○'.repeat(Math.max(1, n.length - 2)) + (n.length > 2 ? n.slice(-1) : '') : ''; };
+    const mPhone = (p) => String(p || '').replace(/(\d{2,3})-?(\d{3,4})-?(\d{4})/, '$1-****-$3');
+    const V = db.vaultDemo || null, unlocked = () => !!(V && window.__vaultOpen), viewing = () => unlocked() && (window.__vaultUntil || 0) > Date.now();
+    const memView = (x) => { const o = { ...x, nameMask: mName(x.name), phoneMask: mPhone(x.phone), encrypted: !!V }; if (V) PIIK.forEach((k) => delete o[k]); return o; };
+    const needView = () => (!V ? err('회원정보 암호화가 아직 설정되지 않았습니다.') : !unlocked() ? err('금고가 잠겨 있습니다.', 423) : !viewing() ? json({ error: '휴대폰 인증 후 볼 수 있습니다.', needOtp: true }, 403) : null);
+    db.members = db.members || [];
+    if (path.startsWith('/api/admin/vault/')) {
+      const a = path.slice(17), me = admin();
+      const mk = (p) => p + '-' + Array.from({ length: 5 }, () => Math.random().toString(36).slice(2, 6).toUpperCase().padEnd(4, 'X')).join('-');
+      const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (a === 'status') return json({ setup: !!V, unlocked: unlocked(), createdAt: V ? V.createdAt : '', fingerprint: V ? 'demo' : '', viewUntil: viewing() ? window.__vaultUntil : 0, myPhone: me.phone ? mPhone(me.phone) : '', plain: V ? 0 : db.members.length, master: me.role === 'super', phonesMissing: db.admins.filter((x) => x.active !== false && !x.phone).map((x) => x.name || x.username), demo: true });
+      if (a === 'setup') { if (V) return err('이미 설정되어 있습니다.'); const s = mk('HP'), r = mk('RC'); db.vaultDemo = { s: norm(s), r: norm(r), createdAt: now() }; window.__vaultOpen = true; save(); return json({ ok: true, secretKey: s, recoveryKey: r, sealed: db.members.length }); }
+      if (a === 'unlock') { if (!V) return err('아직 설정되지 않았습니다.'); if (![V.s, V.r].includes(norm(body.key))) return err('시크릿키(또는 복구키)가 맞지 않습니다.'); window.__vaultOpen = true; return json({ ok: true }); }
+      if (a === 'lock') { window.__vaultOpen = false; return json({ ok: true }); }
+      if (a === 'rotate') { if (!unlocked()) return err('먼저 잠금 해제하세요.', 423); const k = mk(body.which === 'recovery' ? 'RC' : 'HP'); V[body.which === 'recovery' ? 'r' : 's'] = norm(k); V.rotatedAt = now(); save(); return json({ ok: true, which: body.which, key: k }); }
+      if (a === 'otp') { if (!unlocked()) return err('금고가 잠겨 있습니다.', 423); if (!me.phone) return err('내 계정에 휴대폰 번호가 없습니다. 마스터에게 관리자·권한에서 번호 등록을 요청하세요.'); window.__otp = String(Math.floor(Math.random() * 1e6)).padStart(6, '0'); return json({ ok: true, to: mPhone(me.phone), testCode: window.__otp, demo: true }); }
+      if (a === 'verify') { if (String(body.code) !== window.__otp) return err('인증번호가 맞지 않습니다.'); window.__vaultUntil = Date.now() + 30 * 60e3; return json({ ok: true, viewUntil: window.__vaultUntil }); }
+      if (a === 'end') { window.__vaultUntil = 0; return json({ ok: true }); }
+    }
+    if (path === '/api/admin/members' && method === 'GET') return json(db.members.map(memView));
+    if (path === '/api/admin/members' && method === 'POST') { const it = { id: uid('mem_'), status: '정상', usedCount: 0, ...body, no: body.no || 'HP' + String(db.members.length + 1).padStart(5, '0'), createdAt: now(), updatedAt: now() }; db.members.unshift(it); save(); return json(memView(it)); }
+    if (path === '/api/admin/members/export') { const e = needView(); if (e) return e; const ids = new Set(body.ids || []); return json(db.members.filter((x) => ids.has(x.id)).map((x) => ({ id: x.id, ...Object.fromEntries(PIIK.map((k) => [k, x[k] || ''])) }))); }
+    if ((m = path.match(/^\/api\/admin\/members\/([\w-]+)\/pii$/))) { const e = needView(); if (e) return e; const x = db.members.find((y) => y.id === m[1]); if (!x) return err('없음', 404); return json(Object.fromEntries(PIIK.map((k) => [k, x[k] || '']))); }
+    if ((m = path.match(/^\/api\/admin\/members\/([\w-]+)$/))) {
+      const i = db.members.findIndex((y) => y.id === m[1]); if (i < 0) return err('없음', 404);
+      if (method === 'DELETE') { db.members.splice(i, 1); save(); return json({ ok: true }); }
+      const b = { ...body }; ['id', 'enc', 'nameMask', 'phoneMask', 'encrypted'].forEach((k) => delete b[k]);
+      if (V && PIIK.some((k) => k in b)) { const e = needView(); if (e) return e; }
+      db.members[i] = { ...db.members[i], ...b, updatedAt: now() }; save(); return json(memView(db.members[i]));
+    }
     if (path === '/api/admin/member-orders') return json((db.memberOrders || []).slice(0, 500));
     if (path === '/api/admin/typography' && method === 'PUT') { const T = window.TYPO; db.settings = { ...db.settings, ...(T ? T.clean(body) : body) }; save(); return json(T ? T.clean(db.settings) : db.settings); }
     if (path === '/api/admin/settings') { if (method === 'PUT') { db.settings = { ...db.settings, ...body }; save(); } return json(db.settings); }

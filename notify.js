@@ -139,7 +139,7 @@ module.exports = function notifyModule({ app, auth, db, save, DATA_DIR }) {
   });
   app.post('/api/admin/notify/test', auth, async (req, res) => {
     const kind = (req.body || {}).kind;
-    const sample = { id: '', no: 'TEST-0001', type: '사전상담', name: '테스트', phone: '010-0000-0000', product: '약속 400', region: '서울 중구', message: '알림 테스트입니다.', source: '관리자 테스트', createdAt: new Date().toISOString() };
+    const sample = { id: '', no: 'TEST-0001', type: '사전상담', name: '테스트', phone: '010-0000-0000', product: '존엄한 380', region: '서울 중구', message: '알림 테스트입니다.', source: '관리자 테스트', createdAt: new Date().toISOString() };
     try {
       if (kind === 'sms') { const to = list(cfg().smsTo).map(digits).filter(Boolean); if (!to.length) throw new Error('받는 번호가 비어 있습니다.'); await sendSms(to, smsText(sample)); }
       else { const to = list(cfg().emails); if (!to.length) throw new Error('받는 메일이 비어 있습니다.'); await sendMail(to, mailBody(sample)); }
@@ -151,5 +151,5 @@ module.exports = function notifyModule({ app, auth, db, save, DATA_DIR }) {
     }
   });
 
-  return { onInquiry };
+  return { onInquiry, sendSms };
 };

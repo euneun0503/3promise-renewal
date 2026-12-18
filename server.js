@@ -491,7 +491,8 @@ require('./sns')({ app, auth, db, save, uid, now, DATA_DIR, UPLOAD_DIR });
 require('./retention')({ app, auth, db, save, now });
 require('./kakao')({ app, db });
 notifier = require('./notify')({ app, auth, db, save, DATA_DIR });
-require('./membership')({ app, auth, db, save, DATA_DIR, notifier, defaults: MEMBERSHIP_CONFIG });
+const vault = require('./vault')({ app, auth, db, save, sendSms: (to, text) => notifier.sendSms(to, text), logActivity, isMaster: ACCESS.isMaster });
+require('./membership')({ app, auth, db, save, DATA_DIR, notifier, defaults: MEMBERSHIP_CONFIG, vault });
 
 /* ===== 마스터: 활동 기록 · 접속 현황 ===== */
 app.get('/api/admin/activity', auth, (req, res) => {

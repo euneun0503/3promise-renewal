@@ -103,7 +103,8 @@ function downloadFuneralXlsx(f) {
     xlSheet(wb, '의전팀 지급 항목', XL_LINE_T, xlLines([f], 'teamItems'));
   }, 1);
 }
-function downloadXlsx(cfg, rows, title) {
+async function downloadXlsx(cfg, rows, title) {
+  if (cfg.xlRows) { try { rows = await cfg.xlRows(rows); } catch (e) { return toast(e.message, 1); } }
   const name = title || cfg.title || ({ inquiries: '상담신청', customers: '고객', funerals: '장례' }[cfg.col]) || cfg.col;
   return xlSave(`3일의약속_${fnSafe(name)}_${new Date().toISOString().slice(0, 10)}`, (wb) => {
     xlSheet(wb, name, xlColumns(cfg, rows), rows);
@@ -432,6 +433,7 @@ async function listScreen(root, cfg) {
   const per = cfg.per || 20;
   root.innerHTML = '';
   if (cfg.desc) root.appendChild(h(`<p class="desc">${cfg.desc}</p>`));
+  if (cfg.top) { const slot = h('<div class="list-top"></div>'); root.appendChild(slot); setTimeout(() => cfg.top(slot, () => reload())); }
   const tb = h(`<div class="toolbar"><input class="inp search" placeholder="검색 (${esc((cfg.searchLabel || '이름, 제목'))})">${(cfg.filters || []).map((f) => `<select class="sel" data-f="${f.key}"><option value="">${esc(f.label)} 전체</option>${(typeof f.options === 'function' ? f.options() : f.options).map((o) => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}">${esc(l)}</option>`; }).join('')}</select>`).join('')}<span class="sp"></span></div>`);
   if (cfg.csv) tb.appendChild(btn('엑셀 다운로드', '', () => downloadXlsx(cfg, lastList)));
   (cfg.tools || []).forEach((t) => tb.appendChild(btn(t.label, t.cls, () => t.fn(reload))));
@@ -477,7 +479,8 @@ async function listScreen(root, cfg) {
   return { reload };
 }
 
-function openForm(cfg, item, after) {
+async function openForm(cfg, item, after) {
+  if (item && cfg.loadItem) { try { item = await cfg.loadItem(item); } catch (e) { toast(e.message, 1); } }
   const isNew = !item;
   const data = isNew ? { ...(typeof cfg.defaults === 'function' ? cfg.defaults() : cfg.defaults || {}) } : { ...item };
   const ctx = { currentId: item?.id };
@@ -768,17 +771,32 @@ const R = {
     fields: [{ key: 'category', label: '분류', type: 'text' }, { key: 'order', label: '순서', type: 'number' }, { key: 'question', label: '질문', type: 'text', required: true, full: true }, { key: 'answer', label: '답변', type: 'textarea', rows: 6, required: true }, { key: 'visible', label: '노출', type: 'switch' }],
   },
   members: {
-    col: 'members', title: '헬스플러스 회원', csv: true, wide: true, search: ['name', 'phone', 'no', 'email', 'memo'], searchLabel: '이름, 휴대폰, 회원번호, 이메일, 메모',
+    col: 'members', title: '헬스플러스 회원', csv: true, wide: true, search: ['nameMask', 'phoneMask', 'no', 'memo'], searchLabel: '회원번호, 가린 이름(김○○), 휴대폰 뒷자리, 메모',
     desc: '홈페이지 회원가입(가입비 결제)으로 들어온 헬스플러스 멤버십 회원입니다. 결제 설정 전 신청은 "결제 전"으로 들어오니 결제 안내 후 상태를 "정상"으로 바꿔 주세요. 회원 정보는 해지 후 5년 보관(약관 기준)이며, 90일 자동 파기 대상이 아닙니다.',
     filters: [{ key: 'status', label: '상태', options: ['정상', '결제 전', '해지', '환불'] }],
-    columns: [{ label: '상태', render: (r) => pill(r.status, { 정상: 'ok', '결제 전': 'warn', 해지: 'bad', 환불: 'bad' }) }, { label: '회원번호', key: 'no' }, { label: '이름', render: (r) => `<span class="strong">${esc(r.name)}</span>` }, { label: '휴대폰', render: (r) => esc(maskP(r.phone)) }, { label: '가입비', num: true, render: (r) => won(r.fee) + '원' }, { label: '결제', render: (r) => r.paidAt ? `${esc(r.cardName || r.payMethod || '')}<div class="sub">${dt(r.paidAt)}</div>` : '<span class="sub">-</span>' }, { label: '사용 구좌', render: (r) => `${Number(r.usedCount) || 0} / 4` }, { label: '가입일', render: (r) => day(r.createdAt) }],
+    columns: [{ label: '상태', render: (r) => pill(r.status, { 정상: 'ok', '결제 전': 'warn', 해지: 'bad', 환불: 'bad' }) }, { label: '회원번호', key: 'no' }, { label: '이름', render: (r) => `<span class="strong">${esc(r.nameMask || '')}</span>${r.encrypted ? ' <span title="암호화 보관" style="opacity:.6">🔒</span>' : ''}` }, { label: '휴대폰', render: (r) => esc(r.phoneMask || '') }, { label: '가입비', num: true, render: (r) => won(r.fee) + '원' }, { label: '결제', render: (r) => r.paidAt ? `${esc(r.cardName || r.payMethod || '')}<div class="sub">${dt(r.paidAt)}</div>` : '<span class="sub">-</span>' }, { label: '사용 구좌', render: (r) => `${Number(r.usedCount) || 0} / 4` }, { label: '가입일', render: (r) => day(r.createdAt) }],
     defaults: () => ({ status: '정상', fee: 100000, usedCount: 0 }),
-    fields: [
+    top: (slot, reload) => vaultBar(slot, reload),
+    loadItem: async (r) => {
+      if (!r.encrypted || !(VAULT.viewUntil > Date.now())) return { ...r, _pii: !r.encrypted };
+      return { ...r, ...(await api(`/api/admin/members/${r.id}/pii`)), _pii: true };
+    },
+    xlRows: async (rows) => {
+      if (VAULT.viewUntil > Date.now()) { const full = await api('/api/admin/members/export', { method: 'POST', body: { ids: rows.map((r) => r.id) } }); const by = Object.fromEntries(full.map((x) => [x.id, x])); return rows.map((r) => ({ ...r, ...(by[r.id] || {}) })); }
+      toast('휴대폰 인증 전이라 이름·연락처는 가려서 받습니다');
+      return rows.map((r) => ({ ...r, name: r.nameMask, phone: r.phoneMask }));
+    },
+    beforeSave: (b, old) => { const o = { ...b }; delete o._pii; if (old && old.encrypted && !old._pii) PII_KEYS.forEach((k) => delete o[k]); return o; },
+    fields: (d) => [
       { type: 'section', label: '회원 정보' },
       { key: 'no', label: '회원번호', type: 'text' }, { key: 'status', label: '상태', type: 'select', options: ['정상', '결제 전', '해지', '환불'] },
-      { key: 'name', label: '이름', type: 'text', required: true }, { key: 'phone', label: '휴대폰', type: 'text', required: true },
-      { key: 'birth', label: '생년월일', type: 'text', placeholder: '1960-01-01' }, { key: 'gender', label: '성별', type: 'select', options: ['', '남', '여'] },
-      { key: 'email', label: '이메일', type: 'text', full: true }, { key: 'zip', label: '우편번호', type: 'text' }, { key: 'address', label: '주소', type: 'text' }, { key: 'addressDetail', label: '상세주소', type: 'text', full: true },
+      ...(d._pii || !d.id ? [
+        { key: 'name', label: '이름', type: 'text', required: true }, { key: 'phone', label: '휴대폰', type: 'text', required: true },
+        { key: 'birth', label: '생년월일', type: 'text', placeholder: '1960-01-01' }, { key: 'gender', label: '성별', type: 'select', options: ['', '남', '여'] },
+        { key: 'email', label: '이메일', type: 'text', full: true }, { key: 'zip', label: '우편번호', type: 'text' }, { key: 'address', label: '주소', type: 'text' }, { key: 'addressDetail', label: '상세주소', type: 'text', full: true },
+      ] : [
+        { key: 'piiLocked', label: '개인정보 (암호화 보관)', type: 'readonly', html: true, full: true, render: () => `🔒 <b>${esc(d.nameMask || '')}</b> · ${esc(d.phoneMask || '')} — 이름·연락처·생년월일·주소·이메일은 목록 위 <b>"휴대폰 인증하고 보기"</b>를 한 뒤 다시 열면 보이고 고칠 수 있습니다.` },
+      ]),
       { key: 'marketing', label: '마케팅 활용 동의', type: 'switch', text: '동의' },
       { type: 'section', label: '멤버십 이용 (1인 4구좌)' },
       { key: 'usedCount', label: '사용한 구좌 수', type: 'number', hint: '4구좌 모두 쓰면 회원 자격이 종료됩니다 (약관 제5조).' },
@@ -815,7 +833,7 @@ const R = {
     desc: '관리자 계정을 만들고 <b>계정마다 쓸 수 있는 메뉴</b>를 정합니다. 마스터는 모든 메뉴와 관리자·권한, 활동 기록을 볼 수 있고, 일반 관리자는 체크한 메뉴만 보이며 서버에서도 막힙니다.',
     columns: [{ label: '아이디', render: (r) => `<span class="strong">${esc(r.username)}</span>` }, { label: '이름', key: 'name' }, { label: '권한', render: (r) => pill(r.role === 'super' ? '마스터' : '일반 관리자', { 마스터: 'acc' }) }, { label: '쓸 수 있는 메뉴', render: (r) => r.role === 'super' ? '<span class="hint" style="margin:0">전체</span>' : `<span title="${esc((r.perms || []).map((k) => ACCESS.MENU_LABEL[k]).join(', '))}">${(r.perms || []).length}개</span>` }, { label: '최근 로그인', render: (r) => dt(r.lastLogin) }, { label: '사용', key: 'active', toggle: true }],
     defaults: { role: 'staff', active: true, perms: ['inquiries', 'customers', 'funerals'] },
-    fields: (d) => [{ key: 'username', label: '아이디', type: 'text', required: !d.id }, { key: 'name', label: '이름', type: 'text' }, { key: 'password', label: d.id ? '새 비밀번호 (변경 시에만)' : '비밀번호', type: 'text', inputType: 'password', required: !d.id }, { key: 'role', label: '권한', type: 'select', options: [['staff', '일반 관리자 (아래 체크한 메뉴만)'], ['super', '마스터 (모든 메뉴·권한 관리)']] }, { key: 'active', label: '사용', type: 'switch' }, { key: 'perms', label: '쓸 수 있는 메뉴 (일반 관리자)', type: 'perms', full: true, hint: '마스터로 지정하면 이 설정과 상관없이 모든 메뉴를 씁니다. 대시보드·비밀번호 변경은 누구나 씁니다.' }],
+    fields: (d) => [{ key: 'username', label: '아이디', type: 'text', required: !d.id }, { key: 'name', label: '이름', type: 'text' }, { key: 'phone', label: '휴대폰 (회원정보 열람 문자 인증용)', type: 'text', placeholder: '010-0000-0000', noAutofill: true, hint: '헬스플러스 회원정보를 볼 때 이 번호로 인증번호가 갑니다. 본인 번호만 넣으세요.' }, { key: 'password', label: d.id ? '새 비밀번호 (변경 시에만)' : '비밀번호', type: 'text', inputType: 'password', required: !d.id }, { key: 'role', label: '권한', type: 'select', options: [['staff', '일반 관리자 (아래 체크한 메뉴만)'], ['super', '마스터 (모든 메뉴·권한 관리)']] }, { key: 'active', label: '사용', type: 'switch' }, { key: 'perms', label: '쓸 수 있는 메뉴 (일반 관리자)', type: 'perms', full: true, hint: '마스터로 지정하면 이 설정과 상관없이 모든 메뉴를 씁니다. 대시보드·비밀번호 변경은 누구나 씁니다.' }],
   },
 };
 
@@ -829,7 +847,7 @@ const NAV = [
   ['게시판', [['boards', '게시판 관리', 'board'], ['posts', '게시글 관리', 'doc'], ['reviews', '이용후기', 'star'], ['faqs', '자주 묻는 질문', 'faq']]],
   ['헬스플러스', [['members', '헬스플러스 회원', 'user'], ['membership', '가입·결제 설정', 'set']]],
   ['SNS', [['sns-studio', 'SNS 배포', 'share'], ['sns-history', '배포 이력', 'hist'], ['sns-accounts', 'SNS 계정', 'key']]],
-  ['설정', [['admins', '관리자·권한', 'lock'], ['pg', '결제 모듈 (이노페이)', 'won'], ['activity', '활동 기록·접속', 'hist'], ['password', '비밀번호 변경', 'key']]],
+  ['설정', [['admins', '관리자·권한', 'lock'], ['vault', '회원정보 금고 (암호화)', 'key'], ['pg', '결제 모듈 (이노페이)', 'won'], ['activity', '활동 기록·접속', 'hist'], ['password', '비밀번호 변경', 'key']]],
 ];
 const TITLES = Object.fromEntries(NAV.flatMap(([, items]) => items.map(([k, t]) => [k, t])));
 const SCREENS = {};
@@ -1576,6 +1594,118 @@ SCREENS.typography = async (root) => {
 };
 
 
+/* ===== 헬스플러스 회원정보 금고 ===== */
+let VAULT = {};
+const PII_KEYS = ['name', 'phone', 'birth', 'gender', 'email', 'zip', 'address', 'addressDetail'];
+const secretInput = (ph) => `<input class="inp" type="text" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other" name="x-${Date.now().toString(36)}" style="-webkit-text-security:disc;text-security:disc;font-family:monospace" placeholder="${esc(ph)}">`;
+const mmss = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}분 ${String(s % 60).padStart(2, '0')}초`; };
+let vaultTimer = null;
+/** 회원 목록 위: 금고 상태 · 휴대폰 인증 */
+async function vaultBar(slot, reload) {
+  clearInterval(vaultTimer);
+  try { VAULT = await api('/api/admin/vault/status'); } catch { slot.innerHTML = ''; return; }
+  const box = (tone, html) => `<div class="card vault-bar" style="margin-bottom:14px;border-left:0"><div class="card-b" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 18px"><b style="color:var(--${tone})">${html}</b></div></div>`;
+  const again = () => vaultBar(slot, reload);
+  if (!VAULT.setup) {
+    slot.innerHTML = box('warn', '⚠ 회원정보가 아직 암호화되지 않았습니다') ;
+    $('.card-b', slot).append(h(`<span class="hint" style="margin:0;flex:1">${VAULT.master ? '설정 > 회원정보 금고에서 한 번 설정하면 기존 회원정보까지 모두 암호화됩니다.' : '마스터에게 회원정보 금고 설정을 요청하세요.'}</span>`));
+    if (VAULT.master) $('.card-b', slot).append(btn('금고 설정하러 가기', 'btn-p', () => (location.hash = '#/vault')));
+    return;
+  }
+  if (!VAULT.unlocked) {
+    slot.innerHTML = box('bad', '🔒 금고가 잠겨 있습니다');
+    $('.card-b', slot).append(h(`<span class="hint" style="margin:0;flex:1">서버가 다시 켜지면 잠깁니다. ${VAULT.master ? '시크릿키로 잠금 해제하세요.' : '마스터가 시크릿키로 잠금 해제해야 회원정보를 볼 수 있습니다. (가입 접수는 계속 됩니다)'}</span>`));
+    if (VAULT.master) $('.card-b', slot).append(btn('잠금 해제하러 가기', 'btn-p', () => (location.hash = '#/vault')));
+    return;
+  }
+  if (VAULT.viewUntil > Date.now()) {
+    slot.innerHTML = box('ok', '🔓 회원정보 열람 중');
+    const left = h('<span class="hint" style="margin:0;flex:1"></span>'); $('.card-b', slot).append(left);
+    const tick = () => { const ms = VAULT.viewUntil - Date.now(); if (ms <= 0) { clearInterval(vaultTimer); again(); return; } left.textContent = `${mmss(ms)} 뒤 자동으로 다시 가려집니다 · 회원을 열면 전체 정보가 보이고, 열람할 때마다 활동 기록에 남습니다.`; };
+    tick(); vaultTimer = setInterval(() => { if (!document.body.contains(slot)) return clearInterval(vaultTimer); tick(); }, 1000);
+    $('.card-b', slot).append(btn('열람 끝내기', '', async () => { await api('/api/admin/vault/end', { method: 'POST' }); VAULT.viewUntil = 0; again(); }));
+    return;
+  }
+  slot.innerHTML = box('ink', '이름·연락처·주소는 가려져 있습니다');
+  const cb = $('.card-b', slot);
+  cb.append(h(`<span class="hint" style="margin:0;flex:1">${VAULT.myPhone ? `내 휴대폰(${esc(VAULT.myPhone)})으로 온 인증번호를 넣으면 ${30}분 동안 볼 수 있습니다.` : '내 계정에 휴대폰 번호가 없습니다. 마스터에게 관리자·권한에서 번호 등록을 요청하세요.'}</span>`));
+  if (!VAULT.myPhone) return;
+  const code = h('<input class="inp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="인증번호 6자리" style="width:150px" hidden>');
+  const ok = btn('확인', 'btn-p', async () => {
+    try { const r = await api('/api/admin/vault/verify', { method: 'POST', body: { code: code.value } }); VAULT.viewUntil = r.viewUntil; toast('인증되었습니다'); again(); } catch (e) { toast(e.message, 1); }
+  }); ok.style.display = 'none';
+  code.onkeydown = (e) => { if (e.key === 'Enter') ok.click(); };
+  const send = btn('휴대폰 인증하고 보기', 'btn-p', async () => {
+    send.disabled = true;
+    try {
+      const r = await api('/api/admin/vault/otp', { method: 'POST' });
+      toast(r.testCode ? `${r.demo ? '데모' : '테스트'} 인증번호: ${r.testCode}` : `${r.to} 로 인증번호를 보냈습니다`);
+      code.hidden = false; ok.style.display = ''; send.textContent = '다시 받기'; code.focus();
+    } catch (e) { toast(e.message, 1); }
+    setTimeout(() => (send.disabled = false), 3000);
+  });
+  cb.append(code, ok, send);
+}
+
+/* 회원정보 금고 (마스터): 처음 설정 · 잠금 해제 · 시크릿키 바꾸기 */
+function showKeys(title, keys, note) {
+  const txt = keys.map(([l, k]) => `${l}: ${k}`).join('\n');
+  const ov = h(`<div class="crp-ov" style="position:fixed;inset:0;z-index:9999;background:rgba(10,12,14,.82);display:flex;align-items:center;justify-content:center;padding:16px"><div class="card" style="max-width:560px;width:100%"><div class="card-h"><h3>${esc(title)}</h3></div><div class="card-b">
+    <p style="color:var(--bad);font-weight:700;margin-top:0">이 화면은 지금 한 번만 보입니다. 다시 볼 수 없습니다.</p>
+    ${keys.map(([l, k]) => `<div style="margin:12px 0"><div class="hint" style="margin:0 0 4px">${esc(l)}</div><div style="font:600 19px/1.4 ui-monospace,Consolas,monospace;letter-spacing:.04em;background:#f6f4ef;border:1px dashed #c9b796;border-radius:8px;padding:12px 14px;user-select:all;word-break:break-all">${esc(k)}</div></div>`).join('')}
+    <p class="hint">${note}</p>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" data-ok> 종이에 적어 두었고, 안전한 곳에 보관했습니다.</label>
+  </div><div class="card-h" style="border-top:1px solid var(--line2);border-bottom:0;justify-content:flex-end;gap:8px"></div></div></div>`);
+  const acts = $$('.card-h', ov)[1];
+  acts.append(btn('복사', '', async () => { try { await navigator.clipboard.writeText(txt); toast('복사했습니다 · 메모장 등에 오래 두지 마세요'); } catch { toast('복사하지 못했습니다. 직접 적어 주세요', 1); } }));
+  const close = btn('닫기', 'btn-p', () => { if (!$('[data-ok]', ov).checked) return toast('적어 두었다는 칸을 체크해 주세요', 1); ov.remove(); });
+  acts.append(close);
+  document.body.appendChild(ov);
+}
+SCREENS.vault = async (root) => {
+  const s = await api('/api/admin/vault/status');
+  const again = () => SCREENS.vault(root);
+  const dt2 = (x) => (x ? new Date(x).toLocaleString('ko-KR') : '');
+  root.innerHTML = `<p class="desc">헬스플러스 회원의 이름·휴대폰·생년월일·성별·이메일·주소를 암호화해 보관합니다. <b>시크릿키는 서버에 저장되지 않아</b> 서버 파일이 통째로 유출돼도 읽을 수 없습니다. 서버가 다시 켜질 때마다 마스터가 시크릿키를 한 번 넣어 잠금 해제하고, 관리자는 <b>본인 휴대폰 문자 인증</b> 후 30분 동안만 볼 수 있습니다.</p>`;
+  const card = h('<div class="card"><div class="card-b"></div></div>'); root.appendChild(card);
+  const b = $('.card-b', card);
+  const row = (l, v) => `<div style="display:flex;gap:12px;padding:8px 0;border-bottom:1px solid var(--line2)"><span class="hint" style="margin:0;width:150px">${l}</span><span>${v}</span></div>`;
+  if (!s.setup) {
+    b.innerHTML = `<h3 style="margin-top:0">아직 설정되지 않았습니다</h3><p>설정하면 <b>시크릿키</b>(평소 잠금 해제용)와 <b>비상 복구키</b>(시크릿키를 잃었을 때)가 한 번만 나옵니다. 둘 다 종이에 적어 따로 보관하세요. <b>두 키를 모두 잃으면 회원정보는 누구도 다시 볼 수 없습니다.</b></p>
+      ${s.plain ? `<p>지금 암호화되지 않은 회원·신청 기록 <b>${s.plain}건</b>도 함께 암호화됩니다.</p>` : ''}`;
+    b.append(btn('금고 만들기 (키 발급)', 'btn-p', async () => {
+      if (!confirm('지금 시크릿키와 비상 복구키를 만듭니다. 화면에 한 번만 보이니 적을 준비를 해 주세요. 진행할까요?')) return;
+      try { const r = await api('/api/admin/vault/setup', { method: 'POST' }); await again(); showKeys('회원정보 금고 키', [['시크릿키 (서버 켤 때 잠금 해제용 · 마스터들만 보관)', r.secretKey], ['비상 복구키 (시크릿키 분실 시 · 금고 등에 따로 보관)', r.recoveryKey]], `기존 기록 ${r.sealed}건을 암호화했습니다. 다른 마스터와 나눌 때는 문자·메신저·메일로 보내지 말고 직접 전해 주세요.`); } catch (e) { toast(e.message, 1); }
+    }));
+  } else {
+    b.innerHTML = row('상태', s.unlocked ? '<b style="color:var(--ok)">● 잠금 해제됨</b> — 관리자들이 휴대폰 인증으로 볼 수 있습니다' : '<b style="color:var(--bad)">● 잠김</b> — 회원정보를 볼 수 없습니다 (가입 접수는 계속 됨)')
+      + row('설정일', esc(dt2(s.createdAt)) + (s.rotatedAt ? ` · 키 변경 ${esc(dt2(s.rotatedAt))}` : '')) + row('금고 식별값', `<code>${esc(s.fingerprint)}</code>`)
+      + row('암호화 안 된 기록', s.plain ? `<b style="color:var(--warn)">${s.plain}건</b> (잠금 해제하면 자동으로 암호화)` : '없음 ✓')
+      + row('휴대폰 미등록 관리자', s.phonesMissing && s.phonesMissing.length ? `<span style="color:var(--warn)">${esc(s.phonesMissing.join(', '))}</span> — <a href="#/admins" style="color:var(--accent)">관리자·권한</a>에서 등록` : '없음 ✓');
+    if (!s.unlocked) {
+      const f = h(`<div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">${secretInput('시크릿키 또는 비상 복구키 (HP-… / RC-…)')}</div>`);
+      const inp = $('input', f); inp.style.flex = '1'; inp.style.minWidth = '240px';
+      const go = btn('잠금 해제', 'btn-p', async () => { try { await api('/api/admin/vault/unlock', { method: 'POST', body: { key: inp.value } }); toast('잠금 해제했습니다'); again(); } catch (e) { toast(e.message, 1); } });
+      inp.onkeydown = (e) => { if (e.key === 'Enter') go.click(); };
+      f.append(go); b.append(f);
+    } else {
+      const acts = h('<div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap"></div>');
+      acts.append(btn('지금 잠그기', '', async () => { if (!confirm('잠그면 다시 시크릿키를 넣기 전까지 아무도 회원정보를 볼 수 없습니다. 잠글까요?')) return; await api('/api/admin/vault/lock', { method: 'POST' }); toast('잠갔습니다'); again(); }));
+      const rot = (which, label) => btn(label, '', async () => {
+        if (!confirm(`${label}: 새 키를 발급하면 이전 ${which === 'recovery' ? '복구키' : '시크릿키'}는 더 이상 쓸 수 없습니다. 진행할까요?`)) return;
+        try { const r = await api('/api/admin/vault/rotate', { method: 'POST', body: { which } }); again(); showKeys(which === 'recovery' ? '새 비상 복구키' : '새 시크릿키', [[which === 'recovery' ? '비상 복구키' : '시크릿키', r.key]], '이전 키는 이제 쓸 수 없습니다. 담당자가 바뀌었거나 키가 새었을 수 있을 때 바꾸세요.'); } catch (e) { toast(e.message, 1); }
+      });
+      acts.append(rot('secret', '시크릿키 바꾸기'), rot('recovery', '비상 복구키 새로 발급'));
+      b.append(acts);
+    }
+  }
+  root.append(h(`<div class="card" style="margin-top:16px"><div class="card-b"><h3 style="margin-top:0">이렇게 씁니다</h3><ol style="margin:0;padding-left:20px;line-height:1.9">
+    <li>관리자·권한에서 회원정보를 볼 관리자(마스터 포함)의 <b>휴대폰 번호</b>를 등록합니다.</li>
+    <li>상담 알림(메일·문자)에서 <b>문자 발송 설정</b>을 해 둡니다. 인증번호가 이 설정으로 나갑니다.</li>
+    <li>서버가 다시 켜지면 이 화면에서 마스터가 시크릿키로 <b>잠금 해제</b>합니다.</li>
+    <li>관리자는 헬스플러스 회원 화면에서 <b>"휴대폰 인증하고 보기"</b> → 30분 동안 열람. 누가 누구를 봤는지 활동 기록에 남습니다.</li></ol></div></div>`));
+};
+
 /* 결제 모듈 (마스터 전용): 이노페이 MID·MerchantKey 입력 → 연결 테스트 → 사용 켜기 */
 SCREENS.pg = async (root) => {
   const p = await api('/api/admin/pg');
@@ -1649,6 +1779,6 @@ SCREENS.membership = async (root) => {
   root.innerHTML = '<p class="desc">헬스플러스 회원가입 화면(join.html)의 가입비·약관을 설정합니다. 멤버십 소개 페이지 내용은 <a href="#/pages" style="color:var(--accent)">페이지 관리 &gt; 헬스플러스 멤버십</a>에서 고칩니다.</p>';
   root.appendChild(card);
   const L = await api('/api/admin/member-orders').catch(() => []);
-  const lc = h(`<div class="card" style="margin-top:16px"><div class="card-h"><h3>최근 가입·결제 시도</h3></div><div class="tw"><table class="t"><thead><tr><th>일시</th><th>주문번호</th><th>신청인</th><th class="num">금액</th><th>상태</th><th>메모</th></tr></thead><tbody>${L.slice(0, 50).map((o) => `<tr><td style="white-space:nowrap">${dt(o.createdAt)}</td><td>${esc(o.moid)}</td><td>${esc(o.applicant && o.applicant.name)}</td><td class="num">${won(o.amount)}</td><td>${pill(o.status, { 결제완료: 'ok', 결제실패: 'bad', 결제대기: 'warn', '신청(결제 전)': 'info' })}</td><td class="sub">${esc(o.failMsg || '')}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">아직 기록이 없습니다.</td></tr>'}</tbody></table></div></div>`);
+  const lc = h(`<div class="card" style="margin-top:16px"><div class="card-h"><h3>최근 가입·결제 시도</h3></div><div class="tw"><table class="t"><thead><tr><th>일시</th><th>주문번호</th><th>신청인</th><th class="num">금액</th><th>상태</th><th>메모</th></tr></thead><tbody>${L.slice(0, 50).map((o) => `<tr><td style="white-space:nowrap">${dt(o.createdAt)}</td><td>${esc(o.moid)}</td><td>${esc(o.nameMask || '')}</td><td class="num">${won(o.amount)}</td><td>${pill(o.status, { 결제완료: 'ok', 결제실패: 'bad', 결제대기: 'warn', '신청(결제 전)': 'info' })}</td><td class="sub">${esc(o.failMsg || '')}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">아직 기록이 없습니다.</td></tr>'}</tbody></table></div></div>`);
   root.appendChild(lc);
 };
