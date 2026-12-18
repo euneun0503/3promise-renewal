@@ -1427,9 +1427,24 @@ SCREENS.settlement = async (root) => {
   const fun = (await api('/api/admin/funerals')).filter((f) => f.status !== '취소');
   const months = [...new Set(fun.map((f) => (f.startDate || '').slice(0, 7)).filter(Boolean))].sort().reverse();
   const cur = new Date().toISOString().slice(0, 7); if (!months.includes(cur)) months.unshift(cur);
-  root.innerHTML = `<div class="toolbar"><select class="sel" id="m">${['all', ...months].map((m) => `<option value="${m}">${m === 'all' ? '전체 기간' : m}</option>`).join('')}</select><span class="sp"></span><button class="btn" id="xlBtn">엑셀 다운로드</button></div><div id="rep"></div>`;
+  const uniq = (a) => [...new Set(a.filter(Boolean))].sort((x, y) => x.localeCompare(y, 'ko'));
+  const staffNames = uniq(fun.map((f) => f.staffName)), prodNames = uniq(fun.map((f) => f.productName));
+  root.innerHTML = `<div class="toolbar settle-f">
+      <select class="sel" id="m" title="기간">${['all', ...months].map((m) => `<option value="${m}">${m === 'all' ? '전체 기간' : m}</option>`).join('')}</select>
+      <select class="sel" id="fs" title="의전팀장"><option value="">의전팀장 전체</option>${staffNames.map((n) => `<option>${esc(n)}</option>`).join('')}</select>
+      <select class="sel" id="fp" title="상품"><option value="">상품 전체</option>${prodNames.map((n) => `<option>${esc(n)}</option>`).join('')}</select>
+      <input class="inp" id="fq" placeholder="상주·고인 이름 또는 전화 뒷자리" style="width:230px">
+      <button class="btn btn-sm" id="fr">초기화</button><span class="sp"></span><button class="btn" id="xlBtn">엑셀 다운로드</button></div>
+    <p class="hint" id="fsum" style="margin:-4px 0 12px"></p><div id="rep"></div>`;
+  const pick = () => {
+    const m = $('#m').value, s = $('#fs').value, pr = $('#fp').value, q = $('#fq').value.trim(), qd = q.replace(/\D/g, '');
+    return fun.filter((f) => (m === 'all' || (f.startDate || '').startsWith(m)) && (!s || f.staffName === s) && (!pr || f.productName === pr)
+      && (!q || [f.chiefMourner, f.deceased].some((n) => String(n || '').includes(q)) || (qd.length >= 3 && String(f.chiefPhone || '').replace(/\D/g, '').endsWith(qd))));
+  };
+  const cond = () => [$('#m').value === 'all' ? '전체 기간' : $('#m').value, $('#fs').value && `의전팀장 ${$('#fs').value}`, $('#fp').value && `상품 ${$('#fp').value}`, $('#fq').value.trim() && `검색 "${$('#fq').value.trim()}"`].filter(Boolean).join(' · ');
   const draw = () => {
-    const m = $('#m').value; const L = fun.filter((f) => m === 'all' || (f.startDate || '').startsWith(m));
+    const L = pick();
+    $('#fsum').textContent = `${cond()} — ${L.length}건`;
     const sum = (k) => L.reduce((s, f) => s + (Number(f[k]) || 0), 0);
     const byP = {}; L.forEach((f) => { const k = f.productName || '미지정'; byP[k] = byP[k] || { n: 0, amt: 0 }; byP[k].n++; byP[k].amt += Number(f.totalAmount) || 0; });
     const byPayee = {}; L.forEach((f) => (f.teamItems || []).forEach((r) => { const k = r.payee || '(미지정)'; byPayee[k] = byPayee[k] || { amt: 0, paid: 0 }; const a2 = lineAmt(r); byPayee[k].amt += a2; if (r.paid) byPayee[k].paid += a2; }));
@@ -1438,8 +1453,42 @@ SCREENS.settlement = async (root) => {
       <div><div class="card"><div class="card-h"><h3>상품별 매출</h3></div><div class="card-b stat-rows">${Object.entries(byP).map(([k, v]) => `<div><span>${esc(k)} (${v.n}건)</span><b>${won(v.amt)}원</b></div>`).join('') || '<p class="hint">없음</p>'}</div></div>
       <div class="card" style="margin-top:14px"><div class="card-h"><h3>의전팀 지급 현황 (대상별)</h3></div><div class="card-b stat-rows">${Object.entries(byPayee).map(([k, v]) => `<div><span>${esc(k)}</span><b>${won(v.amt)}원 ${v.amt > v.paid ? `<span class="pill warn">미지급 ${won(v.amt - v.paid)}</span>` : '<span class="pill ok">완료</span>'}</b></div>`).join('') || '<p class="hint">없음</p>'}</div></div></div></div>`;
   };
-  $('#m').value = cur; $('#m').onchange = draw; draw();
-  $('#xlBtn').onclick = () => { const m = $('#m').value; const L = fun.filter((f) => m === 'all' || (f.startDate || '').startsWith(m)); downloadXlsx({ col: 'funerals' }, L, `정산_${m === 'all' ? '전체' : m}`); };
+  $('#m').value = cur;
+  ['m', 'fs', 'fp'].forEach((id) => ($('#' + id).onchange = draw));
+  let qt; $('#fq').oninput = () => { clearTimeout(qt); qt = setTimeout(draw, 200); };
+  $('#fr').onclick = () => { $('#m').value = cur; $('#fs').value = ''; $('#fp').value = ''; $('#fq').value = ''; draw(); };
+  draw();
+  /* 엑셀: 요약 · 고객 정산 · 고객 정산 항목 · 의전팀 정산 · 의전팀 대상별 탭 */
+  $('#xlBtn').onclick = () => {
+    const L = pick(); if (!L.length) return toast('조건에 맞는 정산 건이 없습니다', 1);
+    const m = $('#m').value, tag = [m === 'all' ? '전체' : m, $('#fs').value, $('#fp').value].filter(Boolean).join('_');
+    const extra = (f) => (f.customerItems || []).reduce((t, r) => t + lineAmt(r), 0);
+    const team = (f) => (f.teamItems || []).reduce((t, r) => t + lineAmt(r), 0);
+    xlSave(`정산_${tag}`, (wb) => {
+      const S = (n) => L.reduce((t, f) => t + (Number(f[n]) || 0), 0);
+      const sumWs = wb.addWorksheet('요약'); sumWs.columns = [{ width: 26 }, { width: 22 }, { width: 18 }];
+      const add = (r, bold) => { const row = sumWs.addRow(r); if (bold) row.font = { bold: true }; row.getCell(2).numFmt = '#,##0'; row.getCell(3).numFmt = '#,##0'; return row; };
+      add(['3일의약속 정산', cond()], true); add([]);
+      add(['정산 건수', L.length]); add(['고객 정산 합계(원)', S('totalAmount')]); add(['입금액(원)', S('paidAmount')]); add(['미수금(원)', S('totalAmount') - S('paidAmount')]);
+      add(['의전팀 지급 합계(원)', L.reduce((t, f) => t + team(f), 0)]); add(['차익(원)', S('totalAmount') - L.reduce((t, f) => t + team(f), 0)]); add([]);
+      add(['상품별', '건수', '매출(원)'], true);
+      Object.entries(L.reduce((o, f) => { const k = f.productName || '미지정'; o[k] = o[k] || [0, 0]; o[k][0]++; o[k][1] += Number(f.totalAmount) || 0; return o; }, {})).forEach(([k, [n, a]]) => add([k, n, a]));
+      add([]); add(['의전팀장별', '건수', '매출(원)'], true);
+      Object.entries(L.reduce((o, f) => { const k = f.staffName || '미배정'; o[k] = o[k] || [0, 0]; o[k][0]++; o[k][1] += Number(f.totalAmount) || 0; return o; }, {})).forEach(([k, [n, a]]) => add([k, n, a]));
+      xlSheet(wb, '고객 정산', [
+        { key: 'no', label: '접수번호' }, { key: 'startDate', label: '발인일', width: 12 }, { key: 'deceased', label: '고인' }, { key: 'chiefMourner', label: '상주' }, { key: 'chiefPhone', label: '상주 연락처', width: 15 },
+        { key: 'productName', label: '상품', width: 14 }, { key: 'staffName', label: '의전팀장' }, { key: 'basePrice', label: '기본가', kind: 'won' }, { key: '_extra', label: '추가 항목', kind: 'won' }, { key: 'discount', label: '할인', kind: 'won' },
+        { key: 'totalAmount', label: '고객 정산', kind: 'won' }, { key: 'paidAmount', label: '입금', kind: 'won' }, { key: '_due', label: '미수금', kind: 'won' }, { key: 'payStatus', label: '결제 상태' }, { key: 'payMethod', label: '결제 수단' },
+      ], L.map((f) => ({ ...f, _extra: extra(f), _due: (Number(f.totalAmount) || 0) - (Number(f.paidAmount) || 0) })));
+      xlSheet(wb, '고객 정산 항목', [{ key: 'startDate', label: '발인일', width: 12 }, { key: 'deceased', label: '고인' }, { key: 'category', label: '구분' }, { key: 'name', label: '항목', width: 24 }, { key: 'detail', label: '내용', width: 22 }, { key: 'qty', label: '수량', kind: 'num' }, { key: 'price', label: '단가', kind: 'won' }, { key: 'amt', label: '금액', kind: 'won' }],
+        L.flatMap((f) => (f.customerItems || []).map((r) => ({ ...r, startDate: f.startDate, deceased: f.deceased, amt: lineAmt(r) }))));
+      xlSheet(wb, '의전팀 정산', [{ key: 'startDate', label: '발인일', width: 12 }, { key: 'deceased', label: '고인' }, { key: 'staffName', label: '의전팀장' }, { key: 'type', label: '구분' }, { key: 'name', label: '항목', width: 22 }, { key: 'payee', label: '지급 대상', width: 14 }, { key: 'qty', label: '수량', kind: 'num' }, { key: 'price', label: '단가', kind: 'won' }, { key: 'amt', label: '금액', kind: 'won' }, { key: 'paid', label: '지급 완료', kind: 'yn' }],
+        L.flatMap((f) => (f.teamItems || []).map((r) => ({ ...r, startDate: f.startDate, deceased: f.deceased, staffName: f.staffName, amt: lineAmt(r) }))));
+      const byPay = {}; L.forEach((f) => (f.teamItems || []).forEach((r) => { const k = r.payee || '(미지정)'; byPay[k] = byPay[k] || { payee: k, n: 0, amt: 0, paid: 0 }; byPay[k].n++; byPay[k].amt += lineAmt(r); if (r.paid) byPay[k].paid += lineAmt(r); }));
+      xlSheet(wb, '의전팀 대상별', [{ key: 'payee', label: '지급 대상', width: 16 }, { key: 'n', label: '항목 수', kind: 'num' }, { key: 'amt', label: '지급할 금액', kind: 'won' }, { key: 'paid', label: '지급 완료', kind: 'won' }, { key: 'due', label: '미지급', kind: 'won' }],
+        Object.values(byPay).map((x) => ({ ...x, due: x.amt - x.paid })));
+    }, L.length);
+  };
 };
 
 /* 소개서(PPT) 관리 */
