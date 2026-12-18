@@ -224,8 +224,16 @@ function shareData(extra = {}) {
   const s = window.SITE.settings;
   const url = new URL('index.html#products', location.href).href;
   const prices = window.SITE.products.map((p) => `${p.name} ${Math.round(p.price / 10000)}만원`).join(' · ');
-  const img = s.ogImage ? new URL(asset(s.ogImage), location.href).href : '';
-  return { url, title: `${s.siteName} 정찰제 장례비용 안내`, text: `가입비·선납금 없는 후불 정산\n${prices}`, image: img, ...extra };
+  const pick = s.kakaoShareImage || s.ogImage;
+  const img = pick ? new URL(asset(pick), location.href).href : '';
+  const tel = String(s.phoneConsult || '').replace(/[^\d]/g, '');
+  return {
+    url, title: s.kakaoShareTitle || `${s.siteName} 정찰제 장례비용 안내`,
+    text: s.kakaoShareDesc || `가입비·선납금 없는 후불 정산\n${prices}`,
+    image: img, button: s.kakaoShareBtn || '장례비용 보기',
+    call: s.kakaoCallBtn !== false && tel ? { label: `전화 상담 ${s.phoneConsult}`, url: new URL(`call.html?n=${tel}`, location.href).href } : null,
+    ...extra,
+  };
 }
 async function copyText(t) { try { await navigator.clipboard.writeText(t); return true; } catch { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); const ok = document.execCommand('copy'); a.remove(); return ok; } }
 function shareIcons(label = '') {
@@ -237,9 +245,13 @@ async function kakaoShare(d) {
   try {
     const K = await loadKakao(s.kakaoJsKey);
     const link = { mobileWebUrl: d.url, webUrl: d.url };
-    const btn = [{ title: d.button || '장례비용 보기', link }];
-    if (d.image) K.Share.sendDefault({ objectType: 'feed', content: { title: d.title, description: d.text, imageUrl: d.image, link }, buttons: btn });
-    else K.Share.sendDefault({ objectType: 'text', text: `${d.title}\n${d.text}`, link, buttonTitle: btn[0].title });
+    const buttons = [{ title: d.button || '장례비용 보기', link }];
+    if (d.call) buttons.push({ title: d.call.label.slice(0, 14), link: { mobileWebUrl: d.call.url, webUrl: d.call.url } });
+    let imageUrl = d.image;
+    // 관리자에서 올린 이미지가 주소가 아닌 경우(데모 등): 카카오 서버에 올려 주소를 받음
+    if (imageUrl && !/^https?:/.test(imageUrl)) { try { const blob = await (await fetch(imageUrl)).blob(); const r = await K.Share.uploadImage({ file: [new File([blob], 'share.jpg', { type: blob.type || 'image/jpeg' })] }); imageUrl = r.infos.original.url; } catch { imageUrl = ''; } }
+    if (imageUrl) K.Share.sendDefault({ objectType: 'feed', content: { title: d.title, description: d.text, imageUrl, imageWidth: 800, imageHeight: 400, link }, buttons });
+    else K.Share.sendDefault({ objectType: 'text', text: `${d.title}\n${d.text}`, link, buttons });
     return true;
   } catch (e) { console.warn('[카카오 공유]', e); return false; }
 }
