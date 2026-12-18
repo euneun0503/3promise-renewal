@@ -108,7 +108,7 @@ const CONTENT_SCHEMA = [
 
 const P = (category, name, detail = '', price = 0) => ({ category, name, detail, price });
 const { REAL_PRODUCTS, PRODUCT_FEATURES, ABOUT_PAGE, MEMBERSHIP_PAGE } = require('./seed-3promise');
-const { EVENT_POST, EVENT_POPUP, PROMO_BOARD, PROMO_MENU } = require('./seed-events');
+const { EVENT_POST, EVENT_POPUP, PROMO_BOARD, PROMO_MENU, applyViewFloor } = require('./seed-events');
 const { MEMBERSHIP_CONFIG } = require('./seed-terms');
 const HEALTHPLUS_MENUS = () => [
   { id: 'm7', parentId: '', label: '헬스플러스', type: 'page', target: 'membership', visible: true, order: 7 },
@@ -134,7 +134,7 @@ function buildSeed(hash, initPw = 'admin1234') {
   const d = (offset) => new Date(Date.now() + 9 * 3600e3 + offset * 86400e3).toISOString().slice(0, 10);
   const at = (offsetDays, h = 10) => new Date(Date.now() + offsetDays * 86400e3 - h * 3600e3).toISOString();
 
-  return {
+  const seedDb = {
     settings: {
       siteName: '3일의약속',
       siteUrl: 'https://www.3promise.com',
@@ -462,6 +462,8 @@ function buildSeed(hash, initPw = 'admin1234') {
       { id: 'adm_root', username: 'admin', password: hash(initPw), name: '마스터', role: 'super', active: true, mustChange: true, createdAt: t, updatedAt: t },
     ],
   };
+  applyViewFloor(seedDb); // 게시판별 시작 조회수
+  return seedDb;
 }
 
 module.exports = { CONTENT_SCHEMA, ICONS, buildSeed, REVIEW_BOARD, REVIEW_POSTS, REVIEW_HIGHLIGHTS, REAL_PRODUCTS, PRODUCT_FEATURES, ABOUT_PAGE, MEMBERSHIP_PAGE, MEMBERSHIP_CONFIG, HEALTHPLUS_MENUS };

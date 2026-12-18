@@ -175,6 +175,10 @@ if (!db.boards.some((b) => b.id === 'brd_review' || b.slug === 'review')) {
   save();
 }
 
+const { applyViewFloor, pickViews } = require('./seed-events');
+// 게시판별 시작 조회수 (공지 169~, 이용후기 682~, 나머지 230~300) — 한 번만
+if (!db.viewFloor2) { applyViewFloor(db); db.viewFloor2 = new Date().toISOString(); save(); }
+
 /* ---------------- 세션 ---------------- */
 const sessions = new Map(); // token -> {sid, adminId, exp, ip, ua, loginAt, lastSeen}
 function parseCookies(req) {
@@ -590,7 +594,7 @@ app.post('/api/admin/:col', auth, guard, (req, res) => {
   }
   if (col === 'customers' && !item.no) item.no = 'C' + String(db.customers.length + 1).padStart(5, '0');
   if (col === 'funerals' && !item.no) item.no = 'F' + today().replace(/-/g, '') + '-' + String(db.funerals.length + 1).padStart(3, '0');
-  if (col === 'posts') { const bd = db.boards.find((x) => x.id === item.boardId); const vs = Number(bd?.viewStart) || 0; if (!item.views) item.views = vs ? vs + Math.floor(Math.random() * 400) : 0; }
+  if (col === 'posts') { const bd = db.boards.find((x) => x.id === item.boardId); if (!item.views) item.views = pickViews(bd); }
   if (col === 'inquiries') { item.no = item.no || 'Q' + today().replace(/-/g, '') + '-' + String(db.inquiries.length + 1).padStart(4, '0'); item.logs = item.logs || []; item.status = item.status || '신규'; }
   db[col].unshift(item);
   save();

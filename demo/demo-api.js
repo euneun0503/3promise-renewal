@@ -253,7 +253,7 @@
         const it = { id: uid(col.slice(0, 3) + '_'), ...body, createdAt: now(), updatedAt: now() };
         if (col === 'customers' && !it.no) it.no = 'C' + String(db.customers.length + 1).padStart(5, '0');
         if (col === 'funerals' && !it.no) it.no = 'F' + today().replace(/-/g, '') + '-' + String(db.funerals.length + 1).padStart(3, '0');
-        if (col === 'posts') { const bd = db.boards.find((x) => x.id === it.boardId); const vs = Number(bd && bd.viewStart) || 0; if (!it.views) it.views = vs ? vs + Math.floor(Math.random() * 400) : 0; }
+        if (col === 'posts') { const bd = db.boards.find((x) => x.id === it.boardId); const lo = Number(bd && bd.viewStart) || 230, hi = Math.max(lo, Number(bd && bd.viewEnd) || lo + 70); if (!it.views) it.views = lo + Math.floor(Math.random() * (hi - lo + 1)); }
         if (col === 'inquiries') { it.no = it.no || 'Q' + today().replace(/-/g, '') + '-' + String(db.inquiries.length + 1).padStart(4, '0'); it.logs = it.logs || []; }
         db[col].unshift(it); save(); return json(strip2(it));
       }

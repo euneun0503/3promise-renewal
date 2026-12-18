@@ -21,4 +21,21 @@ const EVENT_POPUP = () => ({
 /* 홍보관: 블로그·인스타그램·유튜브 글을 같은 크기 썸네일로 모아 보여주고, 누르면 그 채널로 이동 */
 const PROMO_BOARD = () => ({ id: 'brd_promo', slug: 'promo', name: '홍보관', description: '블로그·인스타그램·유튜브에 올린 3일의약속 이야기를 한곳에 모았습니다.', skin: 'promo', perPage: 12, showOnMain: false, showDate: false, viewStart: 0, visible: true, order: 3, createdAt: new Date().toISOString() });
 const PROMO_MENU = () => ({ id: 'm1d', parentId: 'm1', label: '홍보관', type: 'board', target: 'promo', visible: true, order: 4 });
-module.exports = { EVENT_POST, EVENT_POPUP, EVENT_POST_ID, PROMO_BOARD, PROMO_MENU };
+/* 게시판별 시작 조회수 범위: 공지 169~, 이용후기 682~, 나머지 230~300 */
+const VIEW_RANGE = { notice: [169, 260], review: [682, 900] };
+const DEFAULT_RANGE = [230, 300];
+const rangeOf = (b) => (b && Number(b.viewStart) > 0 ? [Number(b.viewStart), Math.max(Number(b.viewStart), Number(b.viewEnd) || Number(b.viewStart) + 70)] : DEFAULT_RANGE);
+// 글마다 같은 값이 나오도록 글 id로 정함 (다시 배포해도 숫자가 바뀌지 않음)
+const hash = (s) => { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+const pickViews = (b, seed) => { const [lo, hi] = rangeOf(b); return lo + (seed == null ? Math.floor(Math.random() * (hi - lo + 1)) : hash(seed) % (hi - lo + 1)); };
+/** 게시판 범위를 정하고, 범위보다 적은 기존 글 조회수를 범위 안 값으로 올림 */
+function applyViewFloor(db) {
+  (db.boards || []).forEach((b) => { const r = VIEW_RANGE[b.slug] || DEFAULT_RANGE; b.viewStart = r[0]; b.viewEnd = r[1]; });
+  const by = Object.fromEntries((db.boards || []).map((b) => [b.id, b]));
+  (db.posts || []).forEach((p) => {
+    const b = by[p.boardId]; if (!b) return;
+    const v = Number(p.views) || 0, capped = !VIEW_RANGE[b.slug]; // 공지·후기는 '이상', 나머지는 230~300 '사이'
+    if (v < b.viewStart || (capped && v > b.viewEnd)) p.views = pickViews(b, p.id);
+  });
+}
+module.exports = { EVENT_POST, EVENT_POPUP, EVENT_POST_ID, PROMO_BOARD, PROMO_MENU, applyViewFloor, pickViews };

@@ -620,7 +620,7 @@ const R = {
       { key: 'description', label: '설명 (게시판 상단 문구)', type: 'text', full: true },
       { key: 'skin', label: '형태', type: 'select', options: [['list', '목록형 (공지·일반 게시판)'], ['gallery', '갤러리형 (썸네일 카드)'], ['promo', '홍보관형 (같은 크기 썸네일 · 누르면 블로그·인스타·유튜브로 이동)']] }, { key: 'perPage', label: '페이지당 글 수', type: 'number' },
       { key: 'order', label: '순서', type: 'number' }, { key: 'showOnMain', label: '메인 최신글', type: 'switch', text: '메인 "최신 게시글"에 표시' },
-      { key: 'showDate', label: '작성일 표시', type: 'switch', text: '목록·본문에 날짜 표시', default: true }, { key: 'viewStart', label: '새 글 시작 조회수', type: 'number', hint: '예: 689 → 새 글의 조회수가 689~1,088 사이에서 시작 (0이면 0부터)' },
+      { key: 'showDate', label: '작성일 표시', type: 'switch', text: '목록·본문에 날짜 표시', default: true }, { key: 'viewStart', label: '새 글 시작 조회수 (최소)', type: 'number', hint: '새 글의 조회수가 최소~최대 사이 아무 숫자에서 시작합니다.' }, { key: 'viewEnd', label: '새 글 시작 조회수 (최대)', type: 'number', placeholder: '최소 + 70' },
       { key: 'visible', label: '노출', type: 'switch', text: '게시판 공개' },
       ...(d.id ? [] : [{ key: 'addToMenu', label: '메뉴에 바로 추가', type: 'select', options: () => [['', '추가 안 함'], ['__top', '대메뉴로 추가'], ...(CACHE.menus || []).filter((m) => !m.parentId).map((m) => [m.id, `'${m.label}' 아래 서브메뉴로`])] }]),
     ],
