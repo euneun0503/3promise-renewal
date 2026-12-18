@@ -14,11 +14,11 @@ const fs = require('fs');
 const path = require('path');
 
 const CHANNELS = {
-  instagram: { label: '인스타그램', w: 1080, h: 1350, api: true, needs: ['accountId', 'apiToken'], idLabel: 'Instagram 비즈니스 계정 ID', writeUrl: 'https://www.instagram.com/' },
-  facebook: { label: '페이스북 페이지', w: 1200, h: 630, api: true, needs: ['accountId', 'apiToken'], idLabel: '페이지 ID', writeUrl: 'https://www.facebook.com/' },
-  threads: { label: '스레드', w: 1080, h: 1350, api: true, needs: ['accountId', 'apiToken'], idLabel: 'Threads 사용자 ID', writeUrl: 'https://www.threads.net/' },
+  instagram: { label: '인스타그램', w: 1080, h: 1350, sizes: [[1080, 1350, '세로 4:5'], [1080, 1080, '정사각 1:1']], api: true, needs: ['accountId', 'apiToken'], idLabel: 'Instagram 비즈니스 계정 ID', writeUrl: 'https://www.instagram.com/' },
+  facebook: { label: '페이스북 페이지', w: 1200, h: 750, sizes: [[1200, 750, '가로 16:10 (헬스조선 페이지와 같은 모양)'], [1200, 630, '링크 미리보기 1.91:1'], [1080, 1080, '정사각 1:1'], [1080, 1350, '세로 4:5']], api: true, needs: ['accountId', 'apiToken'], idLabel: '페이지 ID', writeUrl: 'https://www.facebook.com/' },
+  threads: { label: '스레드', w: 1080, h: 1350, sizes: [[1080, 1350, '세로 4:5'], [1080, 1080, '정사각 1:1']], api: true, needs: ['accountId', 'apiToken'], idLabel: 'Threads 사용자 ID', writeUrl: 'https://www.threads.net/' },
   x: { label: 'X (트위터)', w: 1600, h: 900, api: true, needs: ['apiToken'], idLabel: '', writeUrl: 'https://x.com/compose/post' },
-  naverblog: { label: '네이버 블로그', w: 1000, h: 1000, api: false, writeUrl: 'https://blog.naver.com/' },
+  naverblog: { label: '네이버 블로그', w: 1000, h: 1000, sizes: [[1000, 1000, '정사각 1:1'], [1200, 750, '가로 16:10']], api: false, writeUrl: 'https://blog.naver.com/' },
   kakao: { label: '카카오톡 채널', w: 800, h: 800, api: false, writeUrl: 'https://center-pf.kakao.com/' },
   youtube: { label: '유튜브 (커뮤니티/썸네일)', w: 1280, h: 720, api: false, writeUrl: 'https://studio.youtube.com/' },
 };

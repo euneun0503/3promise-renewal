@@ -75,8 +75,10 @@ function wrapText(ctx, text, maxW, maxLines) {
   if (lines.length > maxLines) { lines.length = maxLines; lines[maxLines - 1] = lines[maxLines - 1].slice(0, -1) + '…'; }
   return lines;
 }
+/** 채널 썸네일 크기: 글마다 고른 크기(st.sizes[채널] = '1200x750')가 있으면 그것 */
+const sizeOf = (ch, st) => { const m = String(((st && st.sizes) || {})[ch] || '').match(/^(\d+)x(\d+)$/); const ok = m && (CHANNELS[ch].sizes || []).some(([a, b]) => a === +m[1] && b === +m[2]); return ok ? { w: +m[1], h: +m[2] } : { w: CHANNELS[ch].w, h: CHANNELS[ch].h }; };
 async function renderThumb(canvas, ch, st) {
-  const { w, h: H } = CHANNELS[ch];
+  const { w, h: H } = sizeOf(ch, st);
   canvas.width = w; canvas.height = H;
   const c = canvas.getContext('2d');
   const accent = st.color || '#a8834f';
@@ -198,7 +200,7 @@ SCREENS['sns-studio'] = async (root, existing) => {
     clearTimeout(tmr);
     tmr = setTimeout(async () => {
       const pv = $('#pvs');
-      pv.innerHTML = st.targets.map((c) => `<div class="pv-card" data-ch="${c}"><div class="pv-h"><span class="ch-dot" style="background:${CH_COLOR[c]}"></span>${esc(chName(c))}<small>${CHANNELS[c].w}×${CHANNELS[c].h}</small></div><canvas title="사진을 끌어서 위치를 옮기세요"></canvas><div class="pv-adj"><label title="확대">🔍<input type="range" min="100" max="300" step="5" value="${Math.round((((st.frames || {})[c] || {}).z || 1) * 100)}" data-zoom></label><button class="btn btn-xs" data-center>가운데</button><button class="btn btn-xs" data-crop>✂ 자르기</button>${(st.chImage || {})[c] ? '<button class="btn btn-xs" data-uncrop title="이 채널만 자른 사진을 원래 사진으로">원본</button>' : ''}</div><div class="pv-f"><span class="hint" style="margin:0;flex:1">사진을 끌어서 위치 조절</span><button class="btn btn-xs" data-dl>이미지 다운로드</button></div><div class="res"></div></div>`).join('') || '<div class="empty">배포할 채널을 선택하세요</div>';
+      pv.innerHTML = st.targets.map((c) => `<div class="pv-card" data-ch="${c}"><div class="pv-h"><span class="ch-dot" style="background:${CH_COLOR[c]}"></span>${esc(chName(c))}${(CHANNELS[c].sizes || []).length > 1 ? `<select class="pv-size" data-size title="이 채널 썸네일 크기">${CHANNELS[c].sizes.map(([a, b, t]) => { const v = a + 'x' + b, cur = sizeOf(c, st); return `<option value="${v}" ${cur.w === a && cur.h === b ? 'selected' : ''}>${a}×${b} · ${esc(t)}</option>`; }).join('')}</select>` : `<small>${CHANNELS[c].w}×${CHANNELS[c].h}</small>`}</div><canvas title="사진을 끌어서 위치를 옮기세요"></canvas><div class="pv-adj"><label title="확대">🔍<input type="range" min="100" max="300" step="5" value="${Math.round((((st.frames || {})[c] || {}).z || 1) * 100)}" data-zoom></label><button class="btn btn-xs" data-center>가운데</button><button class="btn btn-xs" data-crop>✂ 자르기</button>${(st.chImage || {})[c] ? '<button class="btn btn-xs" data-uncrop title="이 채널만 자른 사진을 원래 사진으로">원본</button>' : ''}</div><div class="pv-f"><span class="hint" style="margin:0;flex:1">사진을 끌어서 위치 조절</span><button class="btn btn-xs" data-dl>이미지 다운로드</button></div><div class="res"></div></div>`).join('') || '<div class="empty">배포할 채널을 선택하세요</div>';
       for (const c of st.targets) await renderThumb($(`.pv-card[data-ch="${c}"] canvas`, pv), c, st);
       showResults();
     }, 250);
@@ -249,6 +251,7 @@ SCREENS['sns-studio'] = async (root, existing) => {
   });
   const endDrag = () => { if (drag) { const ch = drag.ch; drag = null; redraw1(ch); } };
   $('#pvs').addEventListener('pointerup', endDrag); $('#pvs').addEventListener('pointercancel', endDrag);
+  $('#pvs').addEventListener('change', (e) => { const s = e.target.closest('[data-size]'); if (!s) return; const ch = s.closest('.pv-card').dataset.ch; st.sizes = { ...(st.sizes || {}), [ch]: s.value }; delete st.chImage[ch]; st.frames[ch] = { fx: 0.5, fy: 0.5, z: 1 }; draw(); });
   $('#pvs').addEventListener('input', (e) => { const z = e.target.closest('[data-zoom]'); if (!z) return; const ch = z.closest('.pv-card').dataset.ch; frameOf(ch).z = Number(z.value) / 100; redraw1(ch); });
   $('#pvs').addEventListener('click', async (e) => {
     const card = e.target.closest('.pv-card'); if (!card) return; const ch = card.dataset.ch;
@@ -266,13 +269,13 @@ SCREENS['sns-studio'] = async (root, existing) => {
       } catch (er) { toast(er.message, 1); }
     }
   });
-  $('#pvs').onclick = (e) => { if (!e.target.closest('[data-dl]')) return; const card = e.target.closest('.pv-card'); const a = document.createElement('a'); a.download = `${card.dataset.ch}_${CHANNELS[card.dataset.ch].w}x${CHANNELS[card.dataset.ch].h}.jpg`; a.href = $('canvas', card).toDataURL('image/jpeg', 0.92); a.click(); };
+  $('#pvs').onclick = (e) => { if (!e.target.closest('[data-dl]')) return; const card = e.target.closest('.pv-card'); const a = document.createElement('a'); a.download = `${card.dataset.ch}_${sizeOf(card.dataset.ch, st).w}x${sizeOf(card.dataset.ch, st).h}.jpg`; a.href = $('canvas', card).toDataURL('image/jpeg', 0.92); a.click(); };
 
   const persist = async () => {
     read();
     if (!st.title && !st.headline) { toast('제목 또는 큰 문구를 입력하세요', 1); return null; }
     for (const c of st.targets) { const cv = $(`.pv-card[data-ch="${c}"] canvas`); if (cv) st.thumbnails[c] = (await api('/api/admin/sns/thumbnail', { method: 'POST', body: { dataUrl: cv.toDataURL('image/jpeg', 0.9) } })).url; }
-    const body = { url: st.url, title: st.title, description: st.description, image: st.image, caption: st.caption, captions: st.captions, hashtags: st.hashtags, targets: st.targets, thumbnails: st.thumbnails, template: st.template, headline: st.headline, subline: st.subline, scheduledAt: st.scheduledAt, design: { color: st.color, brand: st.brand, showPhone: st.showPhone, phoneText: st.phoneText, frames: st.frames, chImage: st.chImage } };
+    const body = { url: st.url, title: st.title, description: st.description, image: st.image, caption: st.caption, captions: st.captions, hashtags: st.hashtags, targets: st.targets, thumbnails: st.thumbnails, template: st.template, headline: st.headline, subline: st.subline, scheduledAt: st.scheduledAt, design: { color: st.color, brand: st.brand, showPhone: st.showPhone, phoneText: st.phoneText, frames: st.frames, chImage: st.chImage, sizes: st.sizes } };
     post = post ? await api('/api/admin/sns/posts/' + post.id, { method: 'PUT', body }) : await api('/api/admin/sns/posts', { method: 'POST', body });
     return post;
   };
