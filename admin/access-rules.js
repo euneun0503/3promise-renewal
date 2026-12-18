@@ -43,7 +43,7 @@
     const [a, b, c] = seg;
     if (['session', 'me', 'password', 'logout', 'login', 'dashboard', 'upload', 'upload-file', 'track'].includes(a)) return null;
     if (a === 'activity' || a === 'online' || a === 'admins' || a === 'pg') return 'master';
-    if (a === 'vault') return ['setup', 'unlock', 'lock', 'rotate'].includes(b) ? 'master' : ['members'];
+    if (a === 'vault') return ['setup', 'unlock', 'lock', 'rotate', 'keys'].includes(b) ? 'master' : ['members', 'customers', 'inquiries', 'funerals', 'settlement', 'retention'];
     if (a === 'settings') return read ? null : ['settings'];
     if (a === 'typography') return ['typography', 'settings'];
     if (a === 'membership') return read ? ['membership', 'members'] : ['membership'];

@@ -11,7 +11,7 @@ archiver.registerFormat('zip-encrypted', require('archiver-zip-encrypted'));
 const maskName = (n = '') => (n.length <= 1 ? n : n[0] + '*'.repeat(Math.max(1, n.length - 2)) + (n.length > 2 ? n.slice(-1) : ''));
 const maskPhone = (p = '') => p.replace(/(\d{2,3})-?(\d{3,4})-?(\d{4})/, '$1-****-$3');
 
-module.exports = function mountRetention({ app, auth, db, save, now }) {
+module.exports = function mountRetention({ app, auth, db, save, now, vault }) {
   if (!Array.isArray(db.purgeLog)) db.purgeLog = [];
   const days = () => Number(db.settings.retentionDays) || 90;
   const ts = (x) => (x ? new Date(x).getTime() || 0 : 0);
@@ -21,7 +21,7 @@ module.exports = function mountRetention({ app, auth, db, save, now }) {
     const out = [];
     const usedInq = new Set();
     for (const c of db.customers) {
-      const inq = db.inquiries.filter((i) => i.customerId === c.id || (i.phone && i.phone === c.phone));
+      const inq = db.inquiries.filter((i) => i.customerId === c.id || (vault ? vault.samePhone(i, c) : i.phone && i.phone === c.phone));
       inq.forEach((i) => usedInq.add(i.id));
       const fun = db.funerals.filter((f) => f.customerId === c.id);
       const last = Math.max(ts(c.updatedAt), ts(c.createdAt), ...inq.map((i) => Math.max(ts(i.updatedAt), ts(i.createdAt))), ...fun.map((f) => Math.max(ts(f.updatedAt), ts(f.endDate))));
@@ -82,6 +82,10 @@ module.exports = function mountRetention({ app, auth, db, save, now }) {
     const all = groups();
     const sel = all.filter((g) => keys.includes(g.key));
     if (!sel.length) return res.status(400).json({ error: '내보낼 고객을 선택하세요.' });
+    // 암호화된 고객정보는 열쇠(USB)+휴대폰 인증으로 연 접속에서만 원문으로 내보냄
+    const encd = sel.some((g) => g.customer.enc || g.inquiries.some((i) => i.enc) || g.funerals.some((f) => f.enc));
+    if (encd && !(vault && vault.isOpen(req))) return res.status(423).json({ error: '암호화된 고객정보입니다. 열쇠(USB)와 휴대폰 인증으로 연 뒤 내보내 주세요.', locked: true });
+    const plainSel = vault ? sel.map((g) => ({ ...g, customer: g.type === 'customer' ? vault.view(req, 'customers', g.customer) : vault.view(req, 'inquiries', g.inquiries[0]), inquiries: g.inquiries.map((i) => vault.view(req, 'inquiries', i)), funerals: g.funerals.map((f) => vault.view(req, 'funerals', f)) })) : sel;
     const stamp = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', `attachment; filename="3promise_customers_${stamp}.zip"; filename*=UTF-8''${encodeURIComponent(`3일의약속_고객자료_${stamp}.zip`)}`);
@@ -90,7 +94,7 @@ module.exports = function mountRetention({ app, auth, db, save, now }) {
     zip.pipe(res);
     const used = new Set();
     const safe = (v) => String(v || '').replace(/[\\/:*?"<>|\s]+/g, '');
-    for (const g of sel) {
+    for (const g of plainSel) {
       const f = [...g.funerals].sort((a, b) => (b.startDate || '').localeCompare(a.startDate || ''))[0];
       let base = ['3일의약속', safe(g.customer.name) || '고객', safe(f?.productName || g.inquiries[0]?.product) || '상품미정', safe(f?.startDate) || '장례전'].join('_');
       let name = base + '.xlsx', n = 2;

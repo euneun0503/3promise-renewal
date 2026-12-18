@@ -172,22 +172,40 @@
     const PIIK = ['name', 'phone', 'birth', 'gender', 'email', 'zip', 'address', 'addressDetail'];
     const mName = (n) => { n = String(n || ''); return n ? n.slice(0, 1) + '○'.repeat(Math.max(1, n.length - 2)) + (n.length > 2 ? n.slice(-1) : '') : ''; };
     const mPhone = (p) => String(p || '').replace(/(\d{2,3})-?(\d{3,4})-?(\d{4})/, '$1-****-$3');
-    const V = db.vaultDemo || null, unlocked = () => !!(V && window.__vaultOpen), viewing = () => unlocked() && (window.__vaultUntil || 0) > Date.now();
+    const V = db.vaultDemo || null;
+    const vOpen = () => !!(V && (window.__vaultUntil || 0) > Date.now());
+    const unlocked = vOpen, viewing = vOpen;
+    const SPEC = { inquiries: { f: ['name', 'phone', 'region', 'message', 'email'], n: ['name'], p: ['phone'] }, customers: { f: ['name', 'phone', 'phone2', 'email', 'address', 'deceasedName', 'memo'], n: ['name', 'deceasedName'], p: ['phone', 'phone2'] }, funerals: { f: ['chiefMourner', 'chiefPhone', 'deceased', 'funeralHall', 'burial', 'relation'], n: ['chiefMourner', 'deceased'], p: ['chiefPhone'] } };
+    const gView = (col, x) => { const s = SPEC[col]; if (!s || !V || vOpen()) return x; const o = { ...x, _locked: true }; s.f.forEach((k) => { if (o[k]) o[k] = s.n.includes(k) ? mName(o[k]) : s.p.includes(k) ? mPhone(o[k]) : '🔒'; }); return o; };
     const memView = (x) => { const o = { ...x, nameMask: mName(x.name), phoneMask: mPhone(x.phone), encrypted: !!V }; if (V) PIIK.forEach((k) => delete o[k]); return o; };
-    const needView = () => (!V ? err('회원정보 암호화가 아직 설정되지 않았습니다.') : !unlocked() ? err('금고가 잠겨 있습니다.', 423) : !viewing() ? json({ error: '휴대폰 인증 후 볼 수 있습니다.', needOtp: true }, 403) : null);
+    const needView = () => (!V ? err('회원정보 암호화가 아직 설정되지 않았습니다.') : !vOpen() ? json({ error: '잠겨 있습니다. 열쇠(USB)와 휴대폰 인증으로 열어 주세요.', locked: true, needOtp: true }, 423) : null);
     db.members = db.members || [];
     if (path.startsWith('/api/admin/vault/')) {
       const a = path.slice(17), me = admin();
       const mk = (p) => p + '-' + Array.from({ length: 5 }, () => Math.random().toString(36).slice(2, 6).toUpperCase().padEnd(4, 'X')).join('-');
       const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-      if (a === 'status') return json({ setup: !!V, unlocked: unlocked(), createdAt: V ? V.createdAt : '', fingerprint: V ? 'demo' : '', viewUntil: viewing() ? window.__vaultUntil : 0, myPhone: me.phone ? mPhone(me.phone) : '', plain: V ? 0 : db.members.length, master: me.role === 'super', phonesMissing: db.admins.filter((x) => x.active !== false && !x.phone).map((x) => x.name || x.username), demo: true });
-      if (a === 'setup') { if (V) return err('이미 설정되어 있습니다.'); const s = mk('HP'), r = mk('RC'); db.vaultDemo = { s: norm(s), r: norm(r), createdAt: now() }; window.__vaultOpen = true; save(); return json({ ok: true, secretKey: s, recoveryKey: r, sealed: db.members.length }); }
-      if (a === 'unlock') { if (!V) return err('아직 설정되지 않았습니다.'); if (![V.s, V.r].includes(norm(body.key))) return err('시크릿키(또는 복구키)가 맞지 않습니다.'); window.__vaultOpen = true; return json({ ok: true }); }
-      if (a === 'lock') { window.__vaultOpen = false; return json({ ok: true }); }
-      if (a === 'rotate') { if (!unlocked()) return err('먼저 잠금 해제하세요.', 423); const k = mk(body.which === 'recovery' ? 'RC' : 'HP'); V[body.which === 'recovery' ? 'r' : 's'] = norm(k); V.rotatedAt = now(); save(); return json({ ok: true, which: body.which, key: k }); }
-      if (a === 'otp') { if (!unlocked()) return err('금고가 잠겨 있습니다.', 423); if (!me.phone) return err('내 계정에 휴대폰 번호가 없습니다. 마스터에게 관리자·권한에서 번호 등록을 요청하세요.'); window.__otp = String(Math.floor(Math.random() * 1e6)).padStart(6, '0'); return json({ ok: true, to: mPhone(me.phone), testCode: window.__otp, demo: true }); }
-      if (a === 'verify') { if (String(body.code) !== window.__otp) return err('인증번호가 맞지 않습니다.'); window.__vaultUntil = Date.now() + 30 * 60e3; return json({ ok: true, viewUntil: window.__vaultUntil }); }
-      if (a === 'end') { window.__vaultUntil = 0; return json({ ok: true }); }
+      const isM = me.role === 'super';
+      if (a === 'status') return json({ setup: !!V, unlocked: vOpen(), mode: vOpen() ? window.__vaultMode : '', until: vOpen() ? window.__vaultUntil : 0, hard: vOpen() ? window.__vaultHard : 0, createdAt: V ? V.createdAt : '', rotatedAt: V ? V.rotatedAt || '' : '', fingerprint: V ? 'demo' : '', myPhone: me.phone ? mPhone(me.phone) : '', plain: V ? 0 : db.members.length, master: isM, openSessions: vOpen() ? 1 : 0, phonesMissing: db.admins.filter((x) => x.active !== false && !x.phone).map((x) => x.name || x.username), demo: true });
+      const openNow = (mode) => { const t = Date.now(); window.__vaultMode = mode; window.__vaultHard = t + 8 * 3600e3; window.__vaultUntil = t + (mode === 'usb' ? 90e3 : 30 * 60e3); };
+      if (a === 'setup') { if (V) return err('이미 설정되어 있습니다.'); const s = mk('HP'), r = mk('RC'); db.vaultDemo = { s: norm(s), r: norm(r), keys: {}, createdAt: now() }; save(); openNow('text'); return json({ ok: true, secretKey: s, recoveryKey: r, sealed: db.members.length }); }
+      if (!V) return err('아직 설정되지 않았습니다.');
+      V.keys = V.keys || {};
+      if (a === 'keys' && method === 'GET') return json(Object.entries(V.keys).map(([kid, k]) => { const ad = db.admins.find((x) => x.id === k.adminId); return { kid, adminId: k.adminId, admin: ad ? `${ad.name || ad.username} (${ad.username})` : '(삭제된 계정)', label: k.label, createdAt: k.createdAt, lastUsed: k.lastUsed || '', revokedAt: k.revokedAt || '' }; }));
+      if (a === 'keys' && method === 'POST') { if (!isM) return err('마스터만 할 수 있습니다.', 403); if (!vOpen()) return err('먼저 금고를 여세요.', 423); const ad = db.admins.find((x) => x.id === body.adminId); if (!ad) return err('관리자를 골라 주세요.'); const kid = 'k' + Math.random().toString(16).slice(2, 14), secret = btoa(String(Math.random()) + Date.now()); V.keys[kid] = { adminId: ad.id, label: body.label || 'USB', s: secret, createdAt: now() }; save(); return json({ ok: true, kid, file: { type: '3promise-key', v: 1, kid, fp: 'demo', admin: ad.username, name: ad.name || ad.username, issuedAt: now(), secret } }); }
+      if (a.startsWith('keys/') && method === 'DELETE') { const k = V.keys[a.slice(5)]; if (!k) return err('없음', 404); k.revokedAt = now(); delete k.s; save(); return json({ ok: true }); }
+      if (a === 'key') {
+        let via = '', kid = '';
+        if (body.file) { const k = V.keys[body.file.kid]; if (k && k.adminId !== me.id) return err('다른 관리자의 열쇠 파일입니다. 본인 열쇠로 여세요.', 403); if (k && k.revokedAt) return err('폐기된 열쇠 파일입니다. 마스터에게 새 열쇠를 받으세요.', 403); if (k && k.s === body.file.secret) { via = 'file'; kid = body.file.kid; k.lastUsed = now(); save(); } }
+        else if (body.key) { if (!isM) return err('시크릿키·복구키는 마스터만 쓸 수 있습니다. 내 열쇠 파일(USB)을 골라 주세요.', 403); if ([V.s, V.r].includes(norm(body.key))) via = 'secret'; }
+        if (!via) return err('열쇠가 맞지 않습니다.');
+        if (!me.phone) return err('내 계정에 휴대폰 번호가 없습니다. 마스터에게 관리자·권한에서 번호 등록을 요청하세요.');
+        window.__otp = String(Math.floor(Math.random() * 1e6)).padStart(6, '0'); window.__pendMode = via === 'file' && body.presence ? 'usb' : via === 'file' ? 'file' : 'text';
+        return json({ ok: true, to: mPhone(me.phone), testCode: window.__otp, demo: true });
+      }
+      if (a === 'verify') { if (!window.__otp || String(body.code) !== window.__otp) return err('인증번호가 맞지 않습니다.'); window.__otp = ''; openNow(window.__pendMode || 'text'); return json({ ok: true, mode: window.__vaultMode, until: window.__vaultUntil, hard: window.__vaultHard }); }
+      if (a === 'beat') { if (!vOpen()) return json({ ok: false }); if (window.__vaultMode === 'usb') window.__vaultUntil = Date.now() + 90e3; return json({ ok: true, until: window.__vaultUntil }); }
+      if (a === 'end' || a === 'lock') { window.__vaultUntil = 0; return json({ ok: true, closed: 1 }); }
+      if (a === 'rotate') { if (!vOpen()) return err('먼저 금고를 여세요.', 423); const k = mk(body.which === 'recovery' ? 'RC' : 'HP'); V[body.which === 'recovery' ? 'r' : 's'] = norm(k); V.rotatedAt = now(); save(); return json({ ok: true, which: body.which, key: k }); }
     }
     if (path === '/api/admin/members' && method === 'GET') return json(db.members.map(memView));
     if (path === '/api/admin/members' && method === 'POST') { const it = { id: uid('mem_'), status: '정상', usedCount: 0, ...body, no: body.no || 'HP' + String(db.members.length + 1).padStart(5, '0'), createdAt: now(), updatedAt: now() }; db.members.unshift(it); save(); return json(memView(it)); }
@@ -260,17 +278,17 @@
     if ((m = path.match(/^\/api\/admin\/(\w+)(\/([^/]+))?$/)) && COLS.includes(m[1])) {
       const col = m[1], id = m[3]; db[col] = db[col] || [];
       const strip2 = (x) => { if (col !== 'admins') return x; const { password, ...r } = x; return r; };
-      if (method === 'GET') return json(db[col].map(strip2));
+      if (method === 'GET') return json(db[col].map((x) => gView(col, strip2(x))));
       if (method === 'POST') {
         const it = { id: uid(col.slice(0, 3) + '_'), ...body, createdAt: now(), updatedAt: now() };
         if (col === 'customers' && !it.no) it.no = 'C' + String(db.customers.length + 1).padStart(5, '0');
         if (col === 'funerals' && !it.no) it.no = 'F' + today().replace(/-/g, '') + '-' + String(db.funerals.length + 1).padStart(3, '0');
         if (col === 'posts') { const bd = db.boards.find((x) => x.id === it.boardId); const lo = Number(bd && bd.viewStart) || 230, hi = Math.max(lo, Number(bd && bd.viewEnd) || lo + 70); if (!it.views) it.views = lo + Math.floor(Math.random() * (hi - lo + 1)); }
         if (col === 'inquiries') { it.no = it.no || 'Q' + today().replace(/-/g, '') + '-' + String(db.inquiries.length + 1).padStart(4, '0'); it.logs = it.logs || []; }
-        db[col].unshift(it); save(); return json(strip2(it));
+        db[col].unshift(it); save(); return json(gView(col, strip2(it)));
       }
       const i = db[col].findIndex((x) => x.id === id); if (i < 0) return err('없음', 404);
-      if (method === 'PUT') { const b = { ...body }; delete b.id; if (col === 'admins' && !b.password) delete b.password; if (col === 'admins') { const t = db[col][i]; const ms = db.admins.filter((a) => a.role === 'super' && a.active !== false); if (t.role === 'super' && ((b.role && b.role !== 'super') || b.active === false) && ms.length <= 1) return err('마스터는 최소 한 명 있어야 합니다.'); if (t.id === A.id && (b.active === false || (b.role && b.role !== 'super'))) return err('내 계정의 마스터 권한이나 사용 여부는 직접 바꿀 수 없습니다.'); } db[col][i] = { ...db[col][i], ...b, updatedAt: now() }; save(); return json(strip2(db[col][i])); }
+      if (method === 'PUT') { const b = { ...body }; delete b.id; if (col === 'admins' && !b.password) delete b.password; if (col === 'admins') { const t = db[col][i]; const ms = db.admins.filter((a) => a.role === 'super' && a.active !== false); if (t.role === 'super' && ((b.role && b.role !== 'super') || b.active === false) && ms.length <= 1) return err('마스터는 최소 한 명 있어야 합니다.'); if (t.id === A.id && (b.active === false || (b.role && b.role !== 'super'))) return err('내 계정의 마스터 권한이나 사용 여부는 직접 바꿀 수 없습니다.'); } delete b._locked; if (SPEC[col] && V && !vOpen()) SPEC[col].f.forEach((k) => delete b[k]); db[col][i] = { ...db[col][i], ...b, updatedAt: now() }; save(); return json(gView(col, strip2(db[col][i]))); }
       if (method === 'DELETE') { db[col].splice(i, 1); save(); return json({ ok: true }); }
     }
     return err('데모에서 지원하지 않는 기능입니다.', 404);

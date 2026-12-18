@@ -375,10 +375,12 @@ app.post('/api/inquiries', (req, res) => {
     status: '신규', manager: '', logs: [],
     createdAt: now(), updatedAt: now(),
   };
+  const plain = { ...item }; // 담당자 알림에는 이름·연락처를 그대로 (저장은 암호화)
+  vault.sealGeneric('inquiries', item);
   db.inquiries.unshift(item);
   save();
   res.json({ ok: true, no: item.no });
-  if (notifier) notifier.onInquiry(item).catch((e) => console.error('[알림]', e.message));
+  if (notifier) notifier.onInquiry(plain).catch((e) => console.error('[알림]', e.message));
 });
 
 /* ===== 관리자 인증 ===== */
@@ -518,29 +520,34 @@ app.post('/api/admin/inquiries/:id/log', auth, (req, res) => {
   i.logs.unshift({ at: now(), by: req.admin.name || req.admin.username, text });
   i.updatedAt = now();
   save();
-  res.json(i);
+  res.json(out('inquiries', i, req));
 });
 app.post('/api/admin/inquiries/:id/convert', auth, (req, res) => {
   const i = db.inquiries.find((x) => x.id === req.params.id);
   if (!i) return res.status(404).json({ error: '없음' });
-  let c = db.customers.find((x) => x.phone === i.phone);
+  // 같은 연락처의 고객이 있으면 연결 (암호화돼 있어도 연락처 색인으로 비교)
+  let c = db.customers.find((x) => vault.samePhone(x, i));
+  const ip = i.enc ? vault.view(req, 'inquiries', i) : i;
+  if (!c && ip._locked) return res.status(423).json({ error: '새 고객으로 등록하려면 열쇠(USB)와 휴대폰 인증으로 먼저 열어 주세요.', locked: true });
   if (!c) {
-    c = { id: uid('cus_'), no: 'C' + String(db.customers.length + 1).padStart(5, '0'), name: i.name, phone: i.phone, phone2: '', email: '', address: i.region, grade: '일반', source: i.source, interest: i.product, status: '상담고객', memo: i.message, tags: '', createdAt: now(), updatedAt: now() };
+    c = { id: uid('cus_'), no: 'C' + String(db.customers.length + 1).padStart(5, '0'), name: ip.name, phone: ip.phone, phone2: '', email: '', address: ip.region, grade: '일반', source: i.source, interest: i.product, status: '상담고객', memo: ip.message, tags: '', createdAt: now(), updatedAt: now() };
+    vault.sealGeneric('customers', c);
     db.customers.unshift(c);
   }
   i.customerId = c.id;
   i.status = i.status === '신규' ? '상담중' : i.status;
   i.logs = [{ at: now(), by: req.admin.name || req.admin.username, text: `고객 DB 등록 (${c.no})` }, ...(i.logs || [])];
   save();
-  res.json({ inquiry: i, customer: c });
+  res.json({ inquiry: out('inquiries', i, req), customer: out('customers', c, req) });
 });
 
 /* ===== SNS 관리 ===== */
 require('./sns')({ app, auth, db, save, uid, now, DATA_DIR, UPLOAD_DIR });
-require('./retention')({ app, auth, db, save, now });
 require('./kakao')({ app, db });
 notifier = require('./notify')({ app, auth, db, save, DATA_DIR });
-const vault = require('./vault')({ app, auth, db, save, sendSms: (to, text) => notifier.sendSms(to, text), logActivity, isMaster: ACCESS.isMaster });
+const VAULT_KEY = (() => { const kf = path.join(DATA_DIR, 'secret.key'); if (process.env.SNS_SECRET) return crypto.createHash('sha256').update(process.env.SNS_SECRET).digest(); if (!fs.existsSync(kf)) fs.writeFileSync(kf, crypto.randomBytes(32).toString('hex'), { mode: 0o600 }); return Buffer.from(fs.readFileSync(kf, 'utf8').trim(), 'hex'); })();
+const vault = require('./vault')({ app, auth, db, save, sendSms: (to, text) => notifier.sendSms(to, text), logActivity, isMaster: ACCESS.isMaster, KEY: VAULT_KEY });
+require('./retention')({ app, auth, db, save, now, vault });
 require('./membership')({ app, auth, db, save, DATA_DIR, notifier, defaults: MEMBERSHIP_CONFIG, vault });
 
 /* ===== 마스터: 활동 기록 · 접속 현황 ===== */
@@ -583,8 +590,10 @@ function guard(req, res, next) {
   if (c.super && req.admin.role !== 'super') return res.status(403).json({ error: '마스터만 가능합니다.' });
   next();
 }
-const out = (col, x) => (col === 'admins' ? publicAdmin(x) : x);
-app.get('/api/admin/:col', auth, guard, (req, res) => res.json(db[req.params.col].map((x) => out(req.params.col, x))));
+// 화면으로 보낼 때: 관리자 비밀번호 숨김 · 개인정보는 이 접속이 열쇠로 열려 있을 때만 원문
+const out = (col, x, req) => (col === 'admins' ? publicAdmin(x) : vault.SPEC[col] && req ? vault.view(req, col, x) : x);
+const looksMasked = (v) => typeof v === 'string' && /○|\*\*\*\*|🔒/.test(v);
+app.get('/api/admin/:col', auth, guard, (req, res) => res.json(db[req.params.col].map((x) => out(req.params.col, x, req))));
 app.post('/api/admin/:col', auth, guard, (req, res) => {
   const col = req.params.col;
   const body = { ...(req.body || {}) };
@@ -601,9 +610,15 @@ app.post('/api/admin/:col', auth, guard, (req, res) => {
   if (col === 'funerals' && !item.no) item.no = 'F' + today().replace(/-/g, '') + '-' + String(db.funerals.length + 1).padStart(3, '0');
   if (col === 'posts') { const bd = db.boards.find((x) => x.id === item.boardId); if (!item.views) item.views = pickViews(bd); }
   if (col === 'inquiries') { item.no = item.no || 'Q' + today().replace(/-/g, '') + '-' + String(db.inquiries.length + 1).padStart(4, '0'); item.logs = item.logs || []; item.status = item.status || '신규'; }
+  if (vault.SPEC[col]) {
+    delete item.enc; delete item.phoneIdx; delete item._locked;
+    // 잠긴 화면에서 가린 값(김○○ 등)을 그대로 새 기록에 옮기면 원문이 사라지므로 막음
+    if (!vault.isOpen(req) && vault.SPEC[col].fields.some((k) => looksMasked(item[k]))) return res.status(423).json({ error: '가려진 정보로는 등록할 수 없습니다. 열쇠(USB)와 휴대폰 인증으로 연 뒤 다시 해 주세요.', locked: true });
+    vault.sealGeneric(col, item);
+  }
   db[col].unshift(item);
   save();
-  res.json(out(col, item));
+  res.json(out(col, item, req));
 });
 app.put('/api/admin/:col/:id', auth, guard, (req, res) => {
   const col = req.params.col;
@@ -623,9 +638,10 @@ app.put('/api/admin/:col/:id', auth, guard, (req, res) => {
     if ('perms' in body) body.perms = (Array.isArray(body.perms) ? body.perms : []).filter((k) => ACCESS.ALL_PERMS.includes(k));
     if ('username' in body && db.admins.some((a, j) => j !== i && a.username === body.username)) return res.status(400).json({ error: '이미 있는 아이디' });
   }
-  db[col][i] = { ...db[col][i], ...body, updatedAt: now() };
+  if (vault.SPEC[col]) { vault.applyUpdate(req, col, db[col][i], body); db[col][i].updatedAt = now(); }
+  else db[col][i] = { ...db[col][i], ...body, updatedAt: now() };
   save();
-  res.json(out(col, db[col][i]));
+  res.json(out(col, db[col][i], req));
 });
 app.delete('/api/admin/:col/:id', auth, guard, (req, res) => {
   const col = req.params.col;

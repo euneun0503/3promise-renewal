@@ -1,4 +1,4 @@
-/* 자동 점검: 헬스플러스 회원정보 금고 (암호화 보관 · 시크릿키 잠금 해제 · 휴대폰 인증 열람 · 권한)
+/* 자동 점검: 개인정보 금고 (회원·상담·고객·장례 암호화 · USB 열쇠 파일/시크릿키 + 휴대폰 인증 · 접속별 열림 · 권한)
  * 문자 발송은 VAULT_TEST_OTP=1 로 건너뛰고 인증번호를 응답으로 받습니다(점검 전용). */
 const assert = require('assert');
 const fs = require('fs');
@@ -62,24 +62,41 @@ const srv = app.listen(0, async () => {
     const orders = (await call('/api/admin/member-orders')).body;
     ok(orders.every((o) => !o.applicant && !o.enc), '결제 시도 목록에도 원문 없음');
 
-    /* 4. 휴대폰 인증 전에는 못 봄 */
+    /* 3-1. 상담신청·고객·장례도 암호화 (알림에는 원문, 저장은 암호) */
+    const q = await post('/api/inquiries', { name: '박상담', phone: '010-2222-3333', region: '서울 강남구 비밀동', message: '어머니 상담 원함', agree: true });
+    eq(q.status, 200);
+    await flush(); f = fileText();
+    ok(!f.includes('박상담') && !f.includes('010-2222-3333') && !f.includes('비밀동'), '상담신청 평문 없이 저장');
+    // 금고를 만든 마스터 접속은 열려 있음 → 원문
+    let inqs = (await call('/api/admin/inquiries')).body;
+    let iq = inqs.find((x) => x.no === q.body.no);
+    ok(iq && iq.name === '박상담' && iq.phone === '010-2222-3333' && !iq.enc && !iq.phoneIdx, '열린 접속은 원문, 암호문은 안 보냄');
+
+    /* 4. 잠그면 못 봄 */
+    await post('/api/admin/vault/end');
+    eq((await call('/api/admin/vault/status')).body.unlocked, false, '잠금');
+    inqs = (await call('/api/admin/inquiries')).body; iq = inqs.find((x) => x.no === q.body.no);
+    ok(iq.name === '박○담' && iq.phone === '010-****-3333' && iq.region === '🔒' && iq._locked, '잠기면 가린 값');
+    eq((await put('/api/admin/inquiries/' + iq.id, { name: iq.name, phone: iq.phone, status: '상담중' })).status, 200, '잠긴 채 상태 변경');
+    eq((await post('/api/admin/inquiries/' + iq.id + '/convert')).status, 423, '잠긴 채 새 고객 등록 불가');
+    eq((await post('/api/admin/funerals', { chiefMourner: '김○○', status: '접수' })).status, 423, '가린 값으로 새 기록 불가');
     let r = await call(`/api/admin/members/${m2.id}/pii`);
-    eq(r.status, 403); eq(r.body.needOtp, true);
-    eq((await post('/api/admin/members/export', { ids: [m2.id] })).status, 403, '엑셀 원문도 인증 필요');
-    eq((await put('/api/admin/members/' + m2.id, { name: '바꿈' })).status, 403, '인증 전 개인정보 수정 차단');
+    eq(r.status, 423); eq(r.body.needOtp, true);
+    eq((await post('/api/admin/members/export', { ids: [m2.id] })).status, 423, '엑셀 원문도 열쇠 필요');
+    eq((await put('/api/admin/members/' + m2.id, { name: '바꿈' })).status, 423, '잠긴 채 개인정보 수정 차단');
     eq((await put('/api/admin/members/' + m2.id, { memo: '전화 안내함' })).status, 200, '개인정보 아닌 칸은 수정 가능');
-    eq((await post('/api/admin/vault/otp')).status, 400, '휴대폰 번호 없으면 인증 불가');
+    eq((await post('/api/admin/vault/key', { key: setup.body.secretKey })).status, 400, '휴대폰 번호 없으면 인증 불가');
     const me = (await call('/api/admin/admins')).body.find((a) => a.username === 'admin');
     await put('/api/admin/admins/' + me.id, { phone: '010-9999-8888' });
 
-    /* 5. 인증번호 */
-    let otp = await post('/api/admin/vault/otp');
+    /* 5. 시크릿키 + 인증번호 */
+    let otp = await post('/api/admin/vault/key', { key: setup.body.secretKey });
     eq(otp.status, 200); eq(otp.body.to, '010-****-8888');
-    eq((await post('/api/admin/vault/otp')).status, 429, '1분에 한 번');
+    eq((await post('/api/admin/vault/key', { key: setup.body.secretKey })).status, 429, '30초에 한 번');
     r = await post('/api/admin/vault/verify', { code: otp.body.testCode === '000000' ? '111111' : '000000' });
     eq(r.status, 400, '틀린 번호');
     r = await post('/api/admin/vault/verify', { code: otp.body.testCode });
-    eq(r.status, 200); ok(r.body.viewUntil > Date.now() + 29 * 60e3, '30분 열람');
+    eq(r.status, 200); ok(r.body.until > Date.now() + 29 * 60e3, '30분 열림');
     r = await call(`/api/admin/members/${m2.id}/pii`);
     eq(r.status, 200); eq(r.body.name, '이암호'); eq(r.body.phone, '010-3333-4444'); eq(r.body.address, '경기 수원시 장안구 정자로 77');
     r = await put('/api/admin/members/' + m2.id, { address: '서울 마포구 새주소 1' });
@@ -87,25 +104,52 @@ const srv = app.listen(0, async () => {
     eq((await call(`/api/admin/members/${m2.id}/pii`)).body.address, '서울 마포구 새주소 1', '수정 후 다시 암호화');
     await flush(); ok(!fileText().includes('새주소'), '수정한 값도 평문 저장 안 함');
     r = await post('/api/admin/members/export', { ids: [m2.id] });
-    eq(r.body[0].name, '이암호', '인증 후 엑셀 원문');
+    eq(r.body[0].name, '이암호', '열린 뒤 엑셀 원문');
+    // 상담 → 고객 등록 · 장례 접수도 암호화
+    iq = (await call('/api/admin/inquiries')).body.find((x) => x.no === q.body.no);
+    eq(iq.name, '박상담', '잠긴 채 저장해도 원문 유지'); eq(iq.status, '상담중');
+    r = await post('/api/admin/inquiries/' + iq.id + '/convert');
+    eq(r.status, 200); eq(r.body.customer.name, '박상담', '고객 DB 원문(열린 접속)');
+    const cid = r.body.customer.id;
+    eq((await post('/api/admin/inquiries/' + iq.id + '/convert')).body.customer.id, cid, '같은 번호면 같은 고객 (암호화돼도 연락처 색인으로)');
+    r = await post('/api/admin/funerals', { customerId: cid, chiefMourner: '박상주', chiefPhone: '010-4444-5555', deceased: '박고인', funeralHall: '비밀장례식장', status: '진행중', totalAmount: 1000 });
+    eq(r.status, 200); eq(r.body.chiefMourner, '박상주');
+    const fid = r.body.id;
+    r = await put('/api/admin/funerals/' + fid, { chiefMourner: '박상주2', paidAmount: 500 });
+    eq(r.body.chiefMourner, '박상주2'); eq(r.body.paidAmount, 500);
+    await flush(); f = fileText();
+    ok(!f.includes('박상주') && !f.includes('010-4444-5555') && !f.includes('박고인') && !f.includes('비밀장례식장') && !f.includes('"name":"박상담"'), '고객·장례 평문 없음');
     const act = JSON.stringify((await call('/api/admin/activity')).body);
-    ok(act.includes('회원정보 열람') && act.includes('회원정보 엑셀 내려받기') && !act.includes('이암호'), '열람 기록 · 기록에도 실명 없음');
+    ok(act.includes('회원정보 열람') && act.includes('회원정보 엑셀 내려받기') && act.includes('개인정보 열기') && !act.includes('이암호'), '열람 기록 · 기록에도 실명 없음');
 
-    /* 6. 잠그기 → 못 봄, 복구키로 해제 */
+    /* 6. 모든 접속 잠그기 → 복구키로 다시 */
     await post('/api/admin/vault/lock');
-    eq((await call(`/api/admin/members/${m2.id}/pii`)).status, 423, '잠기면 인증해도 못 봄');
-    eq((await post('/api/admin/vault/unlock', { key: 'HP-AAAA-BBBB-CCCC-DDDD-EEEE' })).status, 400, '틀린 키');
-    eq((await post('/api/admin/vault/unlock', { key: setup.body.recoveryKey.toLowerCase() })).status, 200, '복구키로 잠금 해제 (대소문자·하이픈 무관)');
-    eq((await call(`/api/admin/members/${m2.id}/pii`)).body.name, '이암호', '해제 후 다시 열람');
+    eq((await call(`/api/admin/members/${m2.id}/pii`)).status, 423, '모두 잠그면 못 봄');
+    eq((await post('/api/admin/retention/export', { keys: ['c:' + cid], password: 'abcdef12' })).status, 423, '보관기간 엑셀도 열쇠 필요');
+    eq((await post('/api/admin/vault/key', { key: 'HP-AAAA-BBBB-CCCC-DDDD-EEEE' })).status, 400, '틀린 키');
+    const unlockText = async (key) => { const o = await post('/api/admin/vault/key', { key }); if (o.status !== 200) return o.status; return (await post('/api/admin/vault/verify', { code: o.body.testCode })).status; };
+    // 30초 발송 제한은 접속별 → 다시 로그인해 새 접속으로
+    eq(await login('admin', 'admin1234'), 200);
+    eq(await unlockText(setup.body.recoveryKey.toLowerCase()), 200, '복구키로 열기 (대소문자·하이픈 무관)');
+    eq((await call(`/api/admin/members/${m2.id}/pii`)).body.name, '이암호', '다시 열람');
 
     /* 7. 시크릿키 바꾸기 → 이전 키 무효 */
     const rot = await post('/api/admin/vault/rotate', { which: 'secret' });
     eq(rot.status, 200);
-    await post('/api/admin/vault/lock');
-    eq((await post('/api/admin/vault/unlock', { key: setup.body.secretKey })).status, 400, '이전 시크릿키 무효');
-    eq((await post('/api/admin/vault/unlock', { key: rot.body.key })).status, 200, '새 시크릿키로 해제');
+    eq(await login('admin', 'admin1234'), 200);
+    eq(await unlockText(setup.body.secretKey), 400, '이전 시크릿키 무효');
+    eq(await unlockText(rot.body.key), 200, '새 시크릿키로 열기');
 
-    /* 7-1. 엑셀 업로드: 암호화 저장 · 같은 번호 건너뜀 · 회원번호로 수정 (인증 전에는 개인정보 수정 안 함) */
+    /* 7-0. USB 열쇠 파일 발급 */
+    eq((await post('/api/admin/admins', { username: 'v_staff', password: 'pw-1234', name: '직원', role: 'staff', perms: ['members', 'inquiries'], phone: '010-7777-6666' })).status, 200);
+    eq((await post('/api/admin/admins', { username: 'v_other', password: 'pw-1234', name: '외부', role: 'staff', perms: ['posts'] })).status, 200);
+    const staff = (await call('/api/admin/admins')).body.find((a) => a.username === 'v_staff');
+    const kf = await post('/api/admin/vault/keys', { adminId: staff.id, label: 'USB 1' });
+    eq(kf.status, 200); ok(kf.body.file.type === '3promise-key' && kf.body.file.secret, '열쇠 파일 발급');
+    await flush(); f = fileText(); ok(!f.includes(kf.body.file.secret), '열쇠 파일 비밀은 서버에 저장 안 함');
+    eq((await call('/api/admin/vault/keys')).body.length, 1);
+
+    /* 7-1. 엑셀 업로드: 암호화 저장 · 같은 번호 건너뜀 · 회원번호로 수정 (잠긴 채 개인정보 수정 안 함) */
     await post('/api/admin/vault/end');
     const imp = await post('/api/admin/members/import', { rows: [
       { _line: 2, name: '정엑셀', phone: '010-5555-6666', birth: '1955-05-05', address: '부산 해운대구 업로드로 1', status: '정상', marketing: '예', fee: '100,000' },
@@ -116,7 +160,7 @@ const srv = app.listen(0, async () => {
     eq(imp.status, 200); eq(imp.body.added, 1, '1명 추가'); eq(imp.body.updated, 1, '회원번호로 1명 수정');
     ok(imp.body.skipped.some((s) => s.line === 3 && /같은 휴대폰/.test(s.reason)), '같은 번호 건너뜀');
     ok(imp.body.skipped.some((s) => s.line === 4), '이름 없는 줄 건너뜀');
-    ok(imp.body.skipped.some((s) => s.line === 5 && /인증/.test(s.reason)), '인증 전 개인정보 수정은 건너뜀');
+    ok(imp.body.skipped.some((s) => s.line === 5 && /인증/.test(s.reason)), '잠긴 채 개인정보 수정은 건너뜀');
     await flush(); f = fileText();
     ok(!f.includes('정엑셀') && !f.includes('010-5555-6666') && !f.includes('업로드로'), '엑셀로 올린 회원도 평문 없음');
     list = (await call('/api/admin/members')).body;
@@ -124,19 +168,29 @@ const srv = app.listen(0, async () => {
     ok(list.find((m) => m.id === m2.id).memo === '엑셀로 메모 수정' && list.find((m) => m.id === m2.id).nameMask === '이○호', '메모만 수정, 이름은 그대로');
     ok(JSON.stringify((await call('/api/admin/activity')).body).includes('회원 엑셀 업로드'), '업로드 기록');
 
-    /* 8. 권한 */
-    eq((await post('/api/admin/admins', { username: 'v_staff', password: 'pw-1234', name: '직원', role: 'staff', perms: ['members'], phone: '010-7777-6666' })).status, 200);
-    eq((await post('/api/admin/admins', { username: 'v_other', password: 'pw-1234', name: '외부', role: 'staff', perms: ['posts'] })).status, 200);
+    /* 8. 직원: 본인 열쇠 파일 + 본인 휴대폰 */
     eq(await login('v_staff', 'pw-1234'), 200);
-    eq((await call('/api/admin/vault/status')).status, 200, '회원 권한이 있으면 상태 확인');
-    eq((await post('/api/admin/vault/unlock', { key: rot.body.key })).status, 403, '잠금 해제는 마스터만');
+    eq((await call('/api/admin/vault/status')).status, 200, '권한이 있으면 상태 확인');
+    eq((await post('/api/admin/vault/key', { key: rot.body.key })).status, 403, '시크릿키는 마스터만');
     eq((await post('/api/admin/vault/rotate')).status, 403, '키 바꾸기는 마스터만');
-    eq((await call(`/api/admin/members/${m2.id}/pii`)).status, 403, '다른 세션의 인증은 공유 안 됨');
-    otp = await post('/api/admin/vault/otp'); eq(otp.body.to, '010-****-6666', '본인 번호로만 발송');
-    await post('/api/admin/vault/verify', { code: otp.body.testCode });
-    eq((await call(`/api/admin/members/${m2.id}/pii`)).status, 200, '직원도 본인 인증 후 열람');
+    eq((await post('/api/admin/vault/keys', { adminId: staff.id })).status, 403, '열쇠 발급은 마스터만');
+    eq((await call(`/api/admin/members/${m2.id}/pii`)).status, 423, '다른 접속의 열림은 공유 안 됨');
+    eq((await post('/api/admin/vault/key', { file: { ...kf.body.file, secret: Buffer.alloc(32, 1).toString('base64') } })).status, 400, '가짜 열쇠 파일');
+    otp = await post('/api/admin/vault/key', { file: kf.body.file, presence: true }); eq(otp.body.to, '010-****-6666', '본인 번호로만 발송');
+    r = await post('/api/admin/vault/verify', { code: otp.body.testCode });
+    eq(r.body.mode, 'usb', 'USB 모드'); ok(r.body.until < Date.now() + 120e3, 'USB 모드는 신호가 끊기면 곧 잠김');
+    eq((await post('/api/admin/vault/beat')).body.ok, true, 'USB 확인 신호');
+    eq((await call(`/api/admin/members/${m2.id}/pii`)).status, 200, '직원도 열쇠+인증 후 열람');
+    eq((await call('/api/admin/inquiries')).body.find((x) => x.no === q.body.no).name, '박상담');
+    await post('/api/admin/vault/end', { reason: 'USB 빠짐' });
+    eq((await call(`/api/admin/members/${m2.id}/pii`)).status, 423, 'USB 빼면 잠김');
+    // 마스터가 열쇠 폐기 → 그 파일로 못 엶
+    eq(await login('admin', 'admin1234'), 200);
+    eq((await call('/api/admin/vault/keys/' + kf.body.kid, { method: 'DELETE' })).status, 200);
+    eq(await login('v_staff', 'pw-1234'), 200);
+    eq((await post('/api/admin/vault/key', { file: kf.body.file })).status, 403, '폐기된 열쇠');
     eq(await login('v_other', 'pw-1234'), 200);
-    eq((await call('/api/admin/vault/status')).status, 403, '회원 권한 없으면 차단');
+    eq((await call('/api/admin/vault/status')).status, 403, '권한 없으면 차단');
     eq((await call(`/api/admin/members/${m2.id}/pii`)).status, 403);
 
     console.log(`✅ 회원정보 금고(암호화·인증 열람) 점검 ${passed}건 통과`);
