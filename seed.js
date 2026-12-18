@@ -108,7 +108,7 @@ const CONTENT_SCHEMA = [
 
 const P = (category, name, detail = '', price = 0) => ({ category, name, detail, price });
 const { REAL_PRODUCTS, PRODUCT_FEATURES, ABOUT_PAGE, MEMBERSHIP_PAGE } = require('./seed-3promise');
-const { EVENT_POST, EVENT_POPUP } = require('./seed-events');
+const { EVENT_POST, EVENT_POPUP, PROMO_BOARD, PROMO_MENU } = require('./seed-events');
 const { MEMBERSHIP_CONFIG } = require('./seed-terms');
 const HEALTHPLUS_MENUS = () => [
   { id: 'm7', parentId: '', label: '헬스플러스', type: 'page', target: 'membership', visible: true, order: 7 },
@@ -328,7 +328,8 @@ function buildSeed(hash, initPw = 'admin1234') {
       { id: 'm1', parentId: '', label: '3일의약속', type: 'section', target: 'intro', visible: true, order: 1 },
       { id: 'm1a', parentId: 'm1', label: '회사소개', type: 'page', target: 'about', visible: true, order: 1 },
       { id: 'm1b', parentId: 'm1', label: '공지사항', type: 'board', target: 'notice', visible: true, order: 2 },
-      { id: 'm1c', parentId: 'm1', label: '언론홍보', type: 'board', target: 'press', visible: true, order: 3 },
+      { id: 'm1c', parentId: 'm1', label: '언론홍보', type: 'board', target: 'press', visible: false, order: 3 },
+      PROMO_MENU(),
       { id: 'm2', parentId: '', label: '상품안내', type: 'section', target: 'products', visible: true, order: 2 },
       { id: 'm2a', parentId: 'm2', label: '장례 상품', type: 'section', target: 'products', visible: true, order: 1 },
       { id: 'm2b', parentId: 'm2', label: '추가품목 정찰가', type: 'section', target: 'extras', visible: true, order: 2 },
@@ -347,7 +348,8 @@ function buildSeed(hash, initPw = 'admin1234') {
 
     boards: [
       { id: 'brd_notice', slug: 'notice', name: '공지사항', description: '3일의약속의 새로운 소식을 알려드립니다.', skin: 'list', perPage: 10, showOnMain: true, showDate: true, viewStart: 0, visible: true, order: 1, createdAt: t, updatedAt: t },
-      { id: 'brd_press', slug: 'press', name: '언론홍보', description: '언론에 소개된 3일의약속', skin: 'gallery', perPage: 9, showOnMain: false, showDate: true, viewStart: 0, visible: true, order: 2, createdAt: t, updatedAt: t },
+      { id: 'brd_press', slug: 'press', name: '언론홍보', description: '언론에 소개된 3일의약속', skin: 'gallery', perPage: 9, showOnMain: false, showDate: true, viewStart: 0, visible: false, order: 2, createdAt: t, updatedAt: t },
+      PROMO_BOARD(),
       { id: 'brd_guide', slug: 'guide', name: '장례 정보', description: '알아두면 도움이 되는 장례 상식', skin: 'gallery', perPage: 9, showOnMain: true, showDate: false, viewStart: 689, visible: true, order: 3, createdAt: t, updatedAt: t },
       REVIEW_BOARD(),
     ],

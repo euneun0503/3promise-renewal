@@ -55,6 +55,7 @@
     if (a === 'notify') return ['notify'];
     if (a === 'retention') return b === 'count' ? null : ['retention'];
     if (a === 'sns') {
+      if (b === 'og' || b === 'image') return ['sns-studio', 'posts']; // 홍보관 글: 링크로 제목·썸네일 불러오기
       if (b === 'accounts') return read && !c ? ['sns-accounts', 'sns-studio'] : ['sns-accounts'];
       if (b === 'posts') return ['sns-studio', 'sns-history'];
       return ['sns-studio', 'sns-accounts', 'sns-history'];

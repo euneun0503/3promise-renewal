@@ -153,6 +153,17 @@ if (!db.eventPreconsult) {
   db.eventPreconsult = new Date().toISOString();
   save();
 }
+// 홍보관 게시판 추가 · 언론홍보는 관리자에만 남기고 비활성화 (한 번만)
+if (!db.promoBoard) {
+  const { PROMO_BOARD, PROMO_MENU } = require('./seed-events');
+  if (!db.boards.some((b) => b.id === 'brd_promo' || b.slug === 'promo')) db.boards.push(PROMO_BOARD());
+  const press = db.boards.find((b) => b.id === 'brd_press' || b.slug === 'press'); if (press) press.visible = false;
+  db.menus.forEach((m) => { if (m.type === 'board' && m.target === 'press') m.visible = false; });
+  const parent = db.menus.find((m) => m.id === 'm1') || db.menus.find((m) => !m.parentId && m.label === '3일의약속');
+  if (parent && !db.menus.some((m) => m.type === 'board' && m.target === 'promo')) db.menus.push({ ...PROMO_MENU(), parentId: parent.id });
+  db.promoBoard = new Date().toISOString();
+  save();
+}
 // 기존 홈페이지 이용후기 411건 이전 (한 번만): 이용후기 게시판·게시글 추가, 샘플 후기 카드 교체, 메뉴 연결
 if (!db.boards.some((b) => b.id === 'brd_review' || b.slug === 'review')) {
   db.boards.push(REVIEW_BOARD());
@@ -263,7 +274,7 @@ app.get('/api/site', (req, res) => {
 const postSort = (a, b) => (b.isNotice ? 1 : 0) - (a.isNotice ? 1 : 0) || (b.createdAt || '').localeCompare(a.createdAt || '');
 const stripTags = (h) => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 const firstImg = (h) => (String(h || '').match(/<img[^>]+src=["']([^"']+)["']/i) || [])[1] || '';
-const postSummary = (p) => ({ id: p.id, title: p.title, isNotice: !!p.isNotice, createdAt: p.createdAt, views: p.views || 0, author: p.author, thumbnail: p.thumbnail || firstImg(p.content), excerpt: stripTags(p.content).slice(0, 120) });
+const postSummary = (p) => ({ id: p.id, title: p.title, isNotice: !!p.isNotice, createdAt: p.createdAt, views: p.views || 0, author: p.author, thumbnail: p.thumbnail || firstImg(p.content), excerpt: stripTags(p.content).slice(0, 120), linkUrl: /^https?:\/\//i.test(p.linkUrl || '') ? p.linkUrl : '', media: p.media || '' });
 
 app.get('/api/boards/:slug', (req, res) => {
   const b = db.boards.find((x) => x.slug === req.params.slug && x.visible);

@@ -608,7 +608,7 @@ const R = {
     sort: (a, b) => (a.order || 0) - (b.order || 0),
     columns: [
       { label: '게시판', render: (r) => `<div class="strong">${esc(r.name)}</div><div class="sub">board.html?b=${esc(r.slug)}</div>` },
-      { label: '형태', render: (r) => (r.skin === 'gallery' ? '갤러리형' : '목록형') }, { label: '글 수', num: true, render: (r) => (r._count ?? '') },
+      { label: '형태', render: (r) => (r.skin === 'gallery' ? '갤러리형' : r.skin === 'promo' ? '홍보관형' : '목록형') }, { label: '글 수', num: true, render: (r) => (r._count ?? '') },
       { label: '메인 최신글', key: 'showOnMain', toggle: true }, { label: '노출', key: 'visible', toggle: true },
     ],
     rowActions: [{ key: 'posts', label: '글 관리', fn: (r) => go('posts?board=' + r.id) }, { key: 'view', label: '보기', fn: (r) => open((window.BASE || '') + '/board.html?b=' + r.slug) }],
@@ -618,7 +618,7 @@ const R = {
     fields: (d) => [
       { key: 'name', label: '게시판 이름', type: 'text', required: true }, { key: 'slug', label: '게시판 주소 (영문)', type: 'text', required: true, placeholder: 'notice', hint: '홈페이지 주소: board.html?b=영문주소' },
       { key: 'description', label: '설명 (게시판 상단 문구)', type: 'text', full: true },
-      { key: 'skin', label: '형태', type: 'select', options: [['list', '목록형 (공지·일반 게시판)'], ['gallery', '갤러리형 (썸네일 카드)']] }, { key: 'perPage', label: '페이지당 글 수', type: 'number' },
+      { key: 'skin', label: '형태', type: 'select', options: [['list', '목록형 (공지·일반 게시판)'], ['gallery', '갤러리형 (썸네일 카드)'], ['promo', '홍보관형 (같은 크기 썸네일 · 누르면 블로그·인스타·유튜브로 이동)']] }, { key: 'perPage', label: '페이지당 글 수', type: 'number' },
       { key: 'order', label: '순서', type: 'number' }, { key: 'showOnMain', label: '메인 최신글', type: 'switch', text: '메인 "최신 게시글"에 표시' },
       { key: 'showDate', label: '작성일 표시', type: 'switch', text: '목록·본문에 날짜 표시', default: true }, { key: 'viewStart', label: '새 글 시작 조회수', type: 'number', hint: '예: 689 → 새 글의 조회수가 689~1,088 사이에서 시작 (0이면 0부터)' },
       { key: 'visible', label: '노출', type: 'switch', text: '게시판 공개' },
@@ -645,12 +645,36 @@ const R = {
       { key: 'boardId', label: '게시판', type: 'select', options: () => (CACHE.boards || []).map((b) => [b.id, b.name]), required: true },
       { key: 'author', label: '작성자', type: 'text' },
       { key: 'title', label: '제목', type: 'text', required: true, full: true },
-      { key: 'content', label: '내용', type: 'editor', copy: true },
+      { type: 'section', label: '홍보관 게시판용 (블로그·인스타·유튜브 링크)' },
+      { key: 'linkUrl', label: '채널 글 주소', type: 'text', full: true, placeholder: 'https://blog.naver.com/… · https://www.instagram.com/p/… · https://youtu.be/…', hint: '넣으면 홍보관에서 썸네일을 눌렀을 때 이 주소로 바로 이동합니다. 오른쪽 아래 "링크로 불러오기"로 제목·썸네일을 자동으로 채울 수 있습니다.' },
+      { key: 'media', label: '매체', type: 'select', options: [['', '주소로 자동 판별'], ['blog', '네이버 블로그'], ['instagram', '인스타그램'], ['youtube', '유튜브'], ['facebook', '페이스북'], ['threads', '스레드'], ['etc', '기타 (아래 이름)']] },
+      { key: 'mediaName', label: '매체 이름 (기타일 때)', type: 'text', placeholder: '예: 헬스조선 뉴스' },
+      { type: 'section', label: '본문' },
+      { key: 'content', label: '내용 (홍보관 글은 비워도 됩니다)', type: 'editor', copy: true },
       { key: 'thumbnail', label: '대표 이미지 (썸네일)', type: 'image', size: '1200×750', note: '16:10', hint: '아래에서 본문 이미지를 고르면 자동으로 1200×750 썸네일을 만들어 넣습니다. 비워두면 저장할 때 본문 첫 이미지로 자동 생성합니다.' },
       { key: 'isNotice', label: '공지로 고정', type: 'switch', text: '목록 맨 위에 고정' }, { key: 'visible', label: '노출', type: 'switch', text: '공개' },
     ],
     copyTransform: (r) => ({ ...r, title: r.title + ' (복사본)', visible: false, views: 0, isNotice: false }),
     onFormReady: (form, data, d) => {
+      // 홍보관: 채널 글 주소로 제목·썸네일 불러오기 (썸네일은 우리 서버에 저장해 링크가 바뀌어도 유지)
+      const lf = $('[data-key=linkUrl]', form.el);
+      if (lf) {
+        const bt = btn('링크로 불러오기', 'btn-sm', async () => {
+          const url = $('.inp', lf).value.trim(); if (!url) return toast('채널 글 주소를 먼저 넣으세요', 1);
+          bt.disabled = true; bt.textContent = '불러오는 중…';
+          try {
+            const og = await api('/api/admin/sns/og?url=' + encodeURIComponent(url));
+            if (og.title && !form.get().title) form.set('title', og.title.replace(/\s*[:|\-–]\s*(네이버 블로그|Instagram|YouTube)\s*$/i, '').slice(0, 120));
+            if (og.image) {
+              const r = await fetch((window.BASE || '') + '/api/admin/sns/image?url=' + encodeURIComponent(og.image), { credentials: 'same-origin' });
+              if (r.ok) { const blob = await r.blob(); const u = await uploadFile(new File([blob], 'promo.' + ((blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg')), { type: blob.type })); form.set('thumbnail', u); }
+            }
+            toast('제목·썸네일을 불러왔습니다. 확인 후 저장하세요');
+          } catch (e) { toast(e.message + ' — 제목과 썸네일을 직접 넣어 주세요', 1); }
+          bt.disabled = false; bt.textContent = '링크로 불러오기';
+        });
+        bt.style.marginTop = '8px'; lf.appendChild(bt);
+      }
       const box = h('<div class="full fld"><label>본문 이미지에서 대표 이미지 고르기</label><div class="thumb-pick"></div></div>');
       $('[data-key=thumbnail]', form.el).after(box);
       const pick = $('.thumb-pick', box);

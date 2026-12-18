@@ -33,7 +33,7 @@
   const postSort = (a, b) => (b.isNotice ? 1 : 0) - (a.isNotice ? 1 : 0) || (b.createdAt || '').localeCompare(a.createdAt || '');
   const strip = (h) => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
   const firstImg = (h) => (String(h || '').match(/<img[^>]+src=["']([^"']+)["']/i) || [])[1] || '';
-  const summary = (p) => ({ id: p.id, title: p.title, isNotice: !!p.isNotice, createdAt: p.createdAt, views: p.views || 0, author: p.author, thumbnail: p.thumbnail || firstImg(p.content), excerpt: strip(p.content).slice(0, 120) });
+  const summary = (p) => ({ id: p.id, title: p.title, isNotice: !!p.isNotice, createdAt: p.createdAt, views: p.views || 0, author: p.author, thumbnail: p.thumbnail || firstImg(p.content), excerpt: strip(p.content).slice(0, 120), linkUrl: /^https?:\/\//i.test(p.linkUrl || '') ? p.linkUrl : '', media: p.media || '' });
   const COLS = ['banners', 'popups', 'products', 'extras', 'reviews', 'faqs', 'notices', 'inquiries', 'customers', 'funerals', 'staff', 'admins', 'menus', 'boards', 'posts', 'pages'];
   const DEMO_PW = { admin: 'admin1234', manager: 'manager1234' };
   const loginId = () => localStorage.getItem('demo_login');

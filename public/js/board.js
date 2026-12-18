@@ -5,6 +5,13 @@ function subNav(site, type, target) {
   const sibs = parent ? site.menus.filter((x) => x.parentId === parent.id) : [];
   return { parent, html: sibs.length ? `<nav class="sub-tabs"><div class="wrap">${sibs.map((x) => `<a ${linkAttr(x)} class="${x.id === m.id ? 'on' : ''}">${esc(x.label)}</a>`).join('')}</div></nav>` : '' };
 }
+// 홍보관: 매체 이름 (링크 주소로 자동 판별, 관리자에서 직접 정할 수도 있음)
+const MEDIA = { blog: '네이버 블로그', instagram: '인스타그램', youtube: '유튜브', facebook: '페이스북', threads: '스레드', etc: '' };
+function mediaOf(p) {
+  const u = String(p.linkUrl || '');
+  const k = p.media && MEDIA[p.media] !== undefined ? p.media : /blog\.naver|m\.blog/.test(u) ? 'blog' : /instagram\.com/.test(u) ? 'instagram' : /youtu\.?be/.test(u) ? 'youtube' : /facebook\.com/.test(u) ? 'facebook' : /threads\.(net|com)/.test(u) ? 'threads' : 'etc';
+  return { k, label: p.mediaName || MEDIA[k] || '' };
+}
 (async () => {
   const site = await bootSite();
   const qs = new URLSearchParams(location.search);
@@ -29,7 +36,9 @@ function subNav(site, type, target) {
       if (!document.body.dataset.geoRendered) document.title = b.name + ' | ' + site.settings.siteName;
       const link = (p) => `board.html?b=${esc(b.slug)}&id=${p.id}`;
       const list = !d.posts.length ? `<div class="empty">${q ? '검색 결과가 없습니다.' : '등록된 글이 없습니다.'}</div>` :
-        b.skin === 'gallery'
+        b.skin === 'promo'
+          ? `<div class="bpromo">${d.posts.map((p) => { const mm = mediaOf(p); const to = p.linkUrl || link(p); const ext = !!p.linkUrl; return `<a href="${esc(to)}"${ext ? ' target="_blank" rel="noopener"' : ''} class="pm-${mm.k}" aria-label="${esc((mm.label ? mm.label + ' · ' : '') + p.title)}${ext ? ' (새 창으로 열림)' : ''}"><div class="th"${p.thumbnail ? ` style="background-image:url('${esc(asset(p.thumbnail))}')"` : ''}>${mm.k === 'youtube' ? '<span class="play" aria-hidden="true"></span>' : ''}</div><span class="media"><i aria-hidden="true"></i>${esc(mm.label)}</span><h3>${esc(p.title)}</h3></a>`; }).join('')}</div>`
+          : b.skin === 'gallery'
           ? `<div class="bgal">${d.posts.map((p) => `<a href="${link(p)}"><div class="th" style="background-image:url('${esc(asset(p.thumbnail))}')"></div><h3>${p.isNotice ? '<i class="tag-n">공지</i>' : ''}${esc(p.title)}</h3><p>${esc(p.excerpt)}</p><time>${b.showDate !== false ? ymd(p.createdAt) + ' · ' : ''}조회 ${won(p.views)}</time></a>`).join('')}</div>`
           : `<div class="blist">${d.posts.map((p, i) => `<a href="${link(p)}" class="${p.isNotice ? 'notice' : ''}"><span class="c n">${p.isNotice ? '<i class="tag-n">공지</i>' : d.total - (d.page - 1) * (b.perPage || 10) - i}</span><span class="t">${esc(p.title)}</span><span class="c">${b.showDate !== false ? ymd(p.createdAt) : ''}</span><span class="c v">${p.views ? won(p.views) : ''}</span></a>`).join('')}</div>`;
       main.innerHTML = `<section class="sub-hero"><div class="wrap"><p class="crumb">HOME · ${esc(nav.parent?.label || '')} · ${esc(b.name)}</p><h1>${esc(b.name)}</h1>${b.description ? `<p>${esc(b.description)}</p>` : ''}</div></section>${nav.html}

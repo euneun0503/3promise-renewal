@@ -343,6 +343,18 @@ a.rev:hover { border-color: var(--accent); box-shadow: 0 8px 24px rgba(0,0,0,.06
 .blist a .c { text-align: center; color: var(--muted); font-size: calc(14px * var(--fs)); }
 .blist a.notice { background: #faf6ee; }
 .bgal { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; }
+/* 홍보관: 같은 크기 썸네일 + 매체명 */
+.bpromo { display: grid; grid-template-columns: repeat(4, 1fr); gap: 32px 22px; }
+.bpromo a { display: block; }
+.bpromo .th { position: relative; aspect-ratio: 1 / 1; background: var(--paper-2) center/cover no-repeat; border-radius: var(--radius); overflow: hidden; transition: filter .3s; }
+.bpromo a:hover .th, .bpromo a:focus-visible .th { filter: brightness(.9); }
+.bpromo a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.bpromo .play { position: absolute; left: 50%; top: 50%; width: 56px; height: 40px; margin: -20px 0 0 -28px; border-radius: 10px; background: rgba(27,36,37,.82); }
+.bpromo .play::after { content: ''; position: absolute; left: 23px; top: 12px; border-style: solid; border-width: 8px 0 8px 13px; border-color: transparent transparent transparent #fff; }
+.bpromo .media { display: flex; align-items: center; gap: 7px; margin-top: 14px; font-size: calc(13px * var(--fs)); font-weight: 700; color: var(--accent); }
+.bpromo .media i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.bpromo .pm-blog .media { color: #2c8a4b; } .bpromo .pm-instagram .media { color: #b8457a; } .bpromo .pm-youtube .media { color: #c4302b; }
+.bpromo h3 { font-size: calc(16px * var(--fs)); font-weight: 600; line-height: 1.5; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .bgal a { display: block; }
 .bgal .th { aspect-ratio: 16/10; background: var(--paper-2) center/cover; border-radius: var(--radius); margin-bottom: 16px; transition: .3s; }
 .bgal a:hover .th { filter: brightness(.92); }
@@ -416,6 +428,7 @@ a.rev:hover { border-color: var(--accent); box-shadow: 0 8px 24px rgba(0,0,0,.06
   .steps::before { display: none; }
   .svc-grid, .rev-grid { grid-template-columns: 1fr; }
   .bgal { grid-template-columns: repeat(2, 1fr); }
+  .bpromo { grid-template-columns: repeat(2, 1fr); gap: 24px 14px; }
   .mid-banner .wrap { flex-direction: column; align-items: flex-start; }
   .footer .top { flex-direction: column; }
   .float { display: none; }

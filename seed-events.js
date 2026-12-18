@@ -18,4 +18,7 @@ const EVENT_POPUP = () => ({
   id: 'pop_evt_preconsult', title: '사전상담 이벤트', content: '', image: '/img/notice/popup_preconsult.jpg',
   link: `board.html?b=notice&id=${EVENT_POST_ID}`, linkText: '자세히 보기', width: 400, positionX: 40, positionY: 140, device: 'all', active: true, startDate: '', endDate: '', order: 0,
 });
-module.exports = { EVENT_POST, EVENT_POPUP, EVENT_POST_ID };
+/* 홍보관: 블로그·인스타그램·유튜브 글을 같은 크기 썸네일로 모아 보여주고, 누르면 그 채널로 이동 */
+const PROMO_BOARD = () => ({ id: 'brd_promo', slug: 'promo', name: '홍보관', description: '블로그·인스타그램·유튜브에 올린 3일의약속 이야기를 한곳에 모았습니다.', skin: 'promo', perPage: 12, showOnMain: false, showDate: false, viewStart: 0, visible: true, order: 3, createdAt: new Date().toISOString() });
+const PROMO_MENU = () => ({ id: 'm1d', parentId: 'm1', label: '홍보관', type: 'board', target: 'promo', visible: true, order: 4 });
+module.exports = { EVENT_POST, EVENT_POPUP, EVENT_POST_ID, PROMO_BOARD, PROMO_MENU };
