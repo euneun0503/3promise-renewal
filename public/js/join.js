@@ -79,7 +79,7 @@
   $('#addrBtn').onclick = () => {
     const open = () => new window.daum.Postcode({ oncomplete: (d) => { form.zip.value = d.zonecode; form.address.value = d.roadAddress || d.jibunAddress || d.address; form.addressDetail.focus(); } }).open();
     if (window.daum && window.daum.Postcode) return open();
-    const s = document.createElement('script'); s.src = 'https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
+    const s = document.createElement('script'); s.src = 'https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
     s.onload = open; s.onerror = () => toast('주소 찾기를 불러오지 못했습니다. 주소를 직접 입력해 주세요.'); document.head.appendChild(s);
   };
   const steps = $$('.join-steps li');
