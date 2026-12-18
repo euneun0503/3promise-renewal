@@ -231,9 +231,22 @@ async function copyText(t) { try { await navigator.clipboard.writeText(t); retur
 function shareIcons(label = '') {
   return `<div class="share-icons">${label ? `<span>${esc(label)}</span>` : ''}<button class="si-btn" data-share-open title="공유하기" aria-label="공유하기">${icon('share')}</button></div>`;
 }
+/** 카카오톡 공유 창 (JavaScript 키 필요). 대화방 고르는 화면 맨 위에 '나와의 채팅'이 있어 바로 보낼 수 있음 */
+async function kakaoShare(d) {
+  const s = window.SITE.settings; if (!s.kakaoJsKey) return false;
+  try {
+    const K = await loadKakao(s.kakaoJsKey);
+    const link = { mobileWebUrl: d.url, webUrl: d.url };
+    const btn = [{ title: d.button || '장례비용 보기', link }];
+    if (d.image) K.Share.sendDefault({ objectType: 'feed', content: { title: d.title, description: d.text, imageUrl: d.image, link }, buttons: btn });
+    else K.Share.sendDefault({ objectType: 'text', text: `${d.title}\n${d.text}`, link, buttonTitle: btn[0].title });
+    return true;
+  } catch (e) { console.warn('[카카오 공유]', e); return false; }
+}
 async function shareToMe(extra) {
   const s = window.SITE.settings; const d = shareData(extra);
   if (s.kakaoMemo) { location.href = `${window.BASE || ''}/api/kakao/memo?url=${encodeURIComponent(d.url)}&title=${encodeURIComponent(d.title)}&desc=${encodeURIComponent(d.text)}`; return; }
+  if (await kakaoShare(d)) return;
   if (navigator.share && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) { try { await navigator.share({ title: d.title, text: d.text, url: d.url }); } catch {} return; }
   await copyText(`${d.title}\n${d.text}\n${d.url}`);
   toast("안내 링크를 복사했습니다.\n카카오톡 '나와의 채팅'에 붙여넣어 보관하세요.", 4500);
@@ -264,6 +277,7 @@ function openShare(extra) {
   document.body.appendChild(m);
   const close = () => m.remove();
   const fallbackMe = async () => {
+    if (await kakaoShare(d)) return;
     if (navigator.share && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) { try { await navigator.share({ title: d.title, text: d.text, url: d.url }); return; } catch { return; } }
     await copyText(`${d.title}\n${d.text}\n${d.url}`);
     toast("안내 링크를 복사했습니다.\n카카오톡 '나와의 채팅'에 붙여넣어 보관하세요.", 4500);
@@ -277,13 +291,7 @@ function openShare(extra) {
       return fallbackMe();
     }
     if (a === 'friend') {
-      if (s.kakaoJsKey) {
-        try {
-          const K = await loadKakao(s.kakaoJsKey);
-          K.Share.sendDefault({ objectType: 'feed', content: { title: d.title, description: d.text, imageUrl: d.image, link: { mobileWebUrl: d.url, webUrl: d.url } }, buttons: [{ title: d.button || '장례비용 보기', link: { mobileWebUrl: d.url, webUrl: d.url } }] });
-          return;
-        } catch {}
-      }
+      if (await kakaoShare(d)) return;
       if (navigator.share) { try { await navigator.share({ title: d.title, text: d.text, url: d.url }); } catch {} return; }
       await copyText(`${d.title}\n${d.url}`); toast('링크를 복사했습니다. 카카오톡 대화방에 붙여넣어 보내세요.', 4000);
     }
