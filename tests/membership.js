@@ -180,6 +180,27 @@ const srv = app.listen(0, async () => {
     /* 11. 페이지 · 이미지 파일 */
     for (const f of ['join.html', 'js/join.js', 'js/page-templates.js', 'img/about/ceo.jpg', 'img/membership/hero.png', 'img/products/coffin.jpg']) eq((await realFetch(base + '/' + f)).status, 200, f);
 
+    /* 12. 다른 디자인 적용: 부분 HTML · 전체 HTML · 실행 코드 제거 */
+    await call('/api/admin/logout', { method: 'POST' }); cookie = '';
+    eq((await call('/api/admin/login', { method: 'POST', body: JSON.stringify({ username: 'admin', password: 'admin1234' }) })).status, 200);
+    const pages = (await call('/api/admin/pages')).body; const mp = pages.find((x) => x.slug === 'membership');
+    const design = '<style>.my-b{color:red}</style><section class="my-b" onclick="alert(1)">새 혜택 디자인<a href="javascript:alert(1)">x</a><script>alert(1)</script><button type="button">탭</button></section>';
+    let up = await call('/api/admin/pages/' + mp.id, { method: 'PUT', body: JSON.stringify({ secHtml_benefits: design }) });
+    eq(up.status, 200);
+    const sh = up.body.secHtml_benefits;
+    ok(sh.includes('<style>.my-b{color:red}</style>') && sh.includes('<button'), '디자인용 style·button 은 유지');
+    ok(!/onclick|<script|javascript:/i.test(sh), '실행 코드 제거');
+    let pubm = (await call('/api/pages/membership')).body;
+    let dh = PAGE_TPL.render(pubm, { asset: (u) => u });
+    ok(dh.includes('새 혜택 디자인') && dh.includes('data-sec="benefits"') && !dh.includes('mem-benefit-row') && dh.includes('mem-pillars'), '그 부분만 새 디자인, 나머지는 그대로');
+    ok(PAGE_TPL.sectionHtml(pubm, 'benefits', { asset: (u) => u }).includes('mem-benefit-row'), '지금 모양 불러오기는 원래 틀 HTML');
+    up = await call('/api/admin/pages/' + mp.id, { method: 'PUT', body: JSON.stringify({ htmlMode: true, customHtml: '<div class="whole">전체 새 디자인</div>' }) });
+    pubm = (await call('/api/pages/membership')).body; dh = PAGE_TPL.render(pubm, { asset: (u) => u });
+    ok(dh.includes('전체 새 디자인') && !dh.includes('mem-hero') && !dh.includes('새 혜택 디자인'), '전체 HTML 모드');
+    await call('/api/admin/pages/' + mp.id, { method: 'PUT', body: JSON.stringify({ htmlMode: false, customHtml: '', secHtml_benefits: '' }) });
+    pubm = (await call('/api/pages/membership')).body; dh = PAGE_TPL.render(pubm, { asset: (u) => u });
+    ok(dh.includes('mem-benefit-row') && dh.includes('mem-hero'), '비우면 원래 모양으로');
+
     console.log(`✅ 회사소개·상품·헬스플러스 가입/결제 점검 ${passed}건 통과`);
   } catch (e) {
     console.error('❌ 점검 실패:', e.message);

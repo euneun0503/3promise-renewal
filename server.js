@@ -263,8 +263,20 @@ function sanitizeHtml(html) {
     .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
     .replace(/(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1="#"');
 }
+/* 페이지 디자인용 HTML (관리자가 직접 쓰는 부분·전체 HTML): <style>·버튼은 허용, 실행 코드는 제거 */
+function sanitizeDesignHtml(html) {
+  return String(html || '')
+    .replace(/<\s*(script|object|embed|form|input|textarea|select|meta|link|base|frame|frameset|applet)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+    .replace(/<\s*\/?\s*(script|object|embed|meta|link|base|input|frame|frameset|applet|form)[^>]*\/?>/gi, '')
+    .replace(/<iframe(?![^>]*src=["']https:\/\/(www\.)?(youtube\.com|youtube-nocookie\.com|player\.vimeo\.com)\/)[^>]*>[\s\S]*?<\/iframe>/gi, '')
+    .replace(/\s(on\w+|srcdoc|formaction)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(href|src|action|xlink:href)\s*=\s*(["'])\s*(javascript|vbscript|data:text\/html)[^"']*\2/gi, '$1="#"')
+    .replace(/expression\s*\(|url\(\s*["']?\s*javascript:/gi, '/*x*/(')
+    .replace(/@import[^;]*;?/gi, '');
+}
 app.use('/api/admin/:col', (req, res, next) => {
   if (['posts', 'pages'].includes(req.params.col) && req.body && typeof req.body.content === 'string') req.body.content = sanitizeHtml(req.body.content);
+  if (req.params.col === 'pages' && req.body && typeof req.body === 'object') Object.keys(req.body).forEach((k) => { if ((k === 'customHtml' || k.startsWith('secHtml_')) && typeof req.body[k] === 'string') req.body[k] = sanitizeDesignHtml(req.body[k]).slice(0, 300000); });
   next();
 });
 app.put('/api/admin/main-sections', auth, (req, res) => {

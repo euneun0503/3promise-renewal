@@ -331,6 +331,18 @@ function buildForm(fields, data = {}, ctx = {}) {
         getters[f.key] = () => ed.getHTML(); ctx.editor = ed; break;
       }
       case 'readonly': inner = h(`<div class="inp" style="background:#faf9f6;display:flex;align-items:center;flex-wrap:wrap;gap:6px;height:auto;min-height:42px">${f.html ? f.render(data) : esc(f.render ? f.render(data) : v)}</div>`); break;
+      case 'code': {
+        inner = h(`<div class="code-fld"><div class="code-bar">${f.load ? '<button type="button" class="btn btn-xs" data-load>지금 모양을 HTML로 불러오기</button>' : ''}<button type="button" class="btn btn-xs" data-clear>비우기 (원래 틀로)</button><span class="hint" style="margin:0">${esc(f.barHint || '')}</span></div><textarea class="inp code" rows="${f.rows || 14}" spellcheck="false" placeholder="${esc(f.placeholder || '')}"></textarea></div>`);
+        const ta = $('textarea', inner); ta.value = v || '';
+        ta.addEventListener('keydown', (e) => { if (e.key === 'Tab') { e.preventDefault(); const s = ta.selectionStart; ta.setRangeText('  ', s, ta.selectionEnd, 'end'); } });
+        if (f.load) $('[data-load]', inner).onclick = () => {
+          if (ta.value.trim() && !confirm('지금 쓴 HTML을 지우고 현재 모양으로 다시 불러올까요?')) return;
+          const cur = {}; Object.entries(getters).forEach(([k, g]) => { try { cur[k] = g(); } catch { /* */ } });
+          ta.value = f.load({ ...data, ...cur }); ta.dispatchEvent(new Event('input'));
+        };
+        $('[data-clear]', inner).onclick = () => { if (!ta.value.trim() || confirm('이 HTML을 지우면 칸에 입력한 원래 모양으로 돌아갑니다. 지울까요?')) ta.value = ''; };
+        getters[f.key] = () => ta.value; break;
+      }
       case 'checks': {
         const cur = new Set(Array.isArray(v) ? v : []);
         inner = h(`<div class="row" style="flex-wrap:wrap;gap:14px">${f.options.map(([k, t]) => `<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" value="${esc(k)}" ${cur.has(k) ? 'checked' : ''}> ${esc(t)}</label>`).join('')}</div>`);
@@ -447,7 +459,7 @@ function openForm(cfg, item, after) {
   const ctx = { currentId: item?.id };
   const save = btn(isNew ? '등록' : '저장', 'btn-p', async () => {
     let body = form.get();
-    const miss = cfg.fields.find((f) => f.required && (body[f.key] === '' || body[f.key] == null));
+    const miss = fields.find((f) => f.required && (body[f.key] === '' || body[f.key] == null));
     if (miss) return toast(`${miss.label}을(를) 입력하세요`, 1);
     if (cfg.beforeSave) { body = await cfg.beforeSave(body, item); if (!body) return; }
     try {
@@ -652,6 +664,14 @@ const R = {
         { key: 'subtitle', label: '부제목 (공유 시 설명으로도 쓰임)', type: 'text', full: true }, { key: 'heroImage', label: '상단 배경 이미지', type: 'image', size: '1920×500', note: '왼쪽은 배경색으로 덮이고 오른쪽에 사진이 보임' },
         { key: 'heroStyle', label: '상단 배경 스타일', type: 'select', options: [['black', '블랙 + 흰 글씨'], ['beige', '베이지 + 검정 글씨'], ['gold', '골드 + 흰 글씨']] },
       ];
+      const asIs = { asset: (u) => u };
+      const htmlTail = (tp) => !PAGE_TPL.SECTIONS[tp] ? [] : [
+        { type: 'section', label: '다른 디자인 적용 (HTML 직접 편집)' },
+        { key: 'htmlHelp', label: '사용 방법', type: 'readonly', html: true, full: true, render: () => '위 칸들로 만든 모양 대신 <b>직접 쓴 HTML</b>을 보여줍니다. "지금 모양을 HTML로 불러오기"로 현재 디자인을 가져와 고치거나, 새 디자인 HTML을 붙여넣으세요. <code>&lt;style&gt;</code>로 디자인(CSS)도 함께 넣을 수 있습니다. 비우면 원래 모양으로 돌아갑니다. (보안을 위해 &lt;script&gt;·onclick 같은 실행 코드는 저장할 때 지워집니다)' },
+        ...PAGE_TPL.SECTIONS[tp].map(([k, t]) => ({ key: 'secHtml_' + k, label: `부분만 바꾸기 · ${t}`, type: 'code', full: true, rows: 10, placeholder: '비워두면 위 칸 내용으로 만든 원래 모양이 보입니다.', load: (cur) => PAGE_TPL.sectionHtml({ ...cur, template: tp }, k, asIs) })),
+        { key: 'htmlMode', label: '페이지 전체를 HTML로', type: 'switch', text: '켜면 아래 HTML이 페이지 본문 전체를 대신합니다 (위 칸·부분 HTML은 쓰지 않음)' },
+        { key: 'customHtml', label: '페이지 전체 HTML', type: 'code', full: true, rows: 22, placeholder: '<style> ... </style>\n<section> ... </section>', load: (cur) => PAGE_TPL.render({ ...cur, template: tp, htmlMode: false }, asIs) },
+      ];
       const tail = [{ key: 'hideHero', label: '상단 검정 머리(제목 띠) 숨기기', type: 'switch', text: '페이지 안에 자체 배너가 있을 때 켜세요' }, { key: 'hideCta', label: '하단 상담 배너 숨기기', type: 'switch' }, { key: 'visible', label: '노출', type: 'switch', text: '공개' }];
       if (d.template === 'about') return [...head,
         { type: 'section', label: '헬스조선 소개 (맨 위)' },
@@ -675,7 +695,7 @@ const R = {
         { key: 'biBasic', label: '기본형 (가로형·세로형 등)', type: 'list', fields: [{ key: 'label', label: '이름', type: 'text' }, { key: 'image', label: '이미지', type: 'image', free: true }] },
         { key: 'biColorTitle', label: '색상 제목', type: 'text', placeholder: 'Color System' },
         { key: 'biColors', label: '색상', type: 'list', fields: [{ key: 'name', label: '이름', type: 'text', placeholder: 'RED' }, { key: 'hex', label: '색 (#코드)', type: 'text', placeholder: '#d71920' }, { key: 'pantone', label: 'PANTONE', type: 'text' }, { key: 'cmyk', label: 'CMYK', type: 'text' }, { key: 'rgb', label: 'RGB', type: 'text' }] },
-        ...tail];
+        ...htmlTail('about'), ...tail];
       if (d.template === 'membership') return [...head,
         { type: 'section', label: '맨 위 배너' },
         { key: 'heroTitle', label: '큰 제목 (줄바꿈 가능)', type: 'textarea', rows: 2, full: true }, { key: 'heroText', label: '설명', type: 'text', full: true },
@@ -698,7 +718,7 @@ const R = {
         { type: 'section', label: '맨 아래 가입 안내' },
         { key: 'showCta', label: '맨 아래 가입 안내 보이기', type: 'switch', text: '홈페이지에 표시', default: true },
         { key: 'ctaTitle', label: '제목', type: 'text', full: true }, { key: 'ctaText', label: '설명', type: 'text', full: true }, { key: 'ctaButton', label: '버튼 문구', type: 'text', placeholder: '회원가입 바로가기 →' },
-        ...tail];
+        ...htmlTail('membership'), ...tail];
       return [...head,
         { key: 'ctaStyle', label: '하단 상담 배너 스타일', type: 'select', options: [['black', '블랙 + 골드 포인트'], ['gold', '골드 + 블랙 버튼'], ['beige', '베이지 + 골드 라인']] },
         { key: 'downloadUrl', label: '다운로드 파일 (소개서 등)', type: 'file', hint: 'PPT·PDF·한글·워드·엑셀 파일 (20MB 이하). 넣으면 상단에 다운로드 버튼이 생깁니다.' },

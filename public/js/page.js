@@ -11,7 +11,7 @@
     if (!document.body.dataset.geoRendered) document.title = p.title + ' | ' + site.settings.siteName;
     const s = site.settings;
     const canShare = !p.hideCta && p.shareButton !== false;
-    const tpl = window.PAGE_TPL ? PAGE_TPL.render(p, { asset }) : null;
+    const tpl = window.PAGE_TPL ? PAGE_TPL.render(p, { asset, fix: fixHtml }) : null;
     const downloadLabel = slug === 'corporate' ? '소개서 다운받기' : (p.downloadLabel || '소개서 다운받기');
     main.innerHTML = `${p.hideHero ? '' : `<section class="sub-hero hero-${esc(p.heroStyle || 'black')}" style="${p.heroImage ? `background-image:url('${esc(asset(p.heroImage))}')` : ''}"><div class="wrap"><p class="crumb">HOME${parent ? ' · ' + esc(parent.label) : ''} · ${esc(p.title)}</p><h1>${esc(p.title)}</h1>${p.subtitle ? `<p>${esc(p.subtitle)}</p>` : ''}
       <div class="hero-acts">${p.downloadUrl ? `<a class="btn btn-dl" href="${esc(asset(p.downloadUrl))}" download="${esc(p.downloadName || '')}">${esc(downloadLabel)}</a>` : ''}${canShare ? shareIcons() : ''}</div></div></section>`}
