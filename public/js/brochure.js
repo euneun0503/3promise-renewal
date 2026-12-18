@@ -1,5 +1,6 @@
-/* 기업 장례복지 소개서 PPT 생성기 (브라우저에서 실행, pptxgenjs 사용)
- * buildBrochure(data, products) → Blob(.pptx)
+/* 기업 장례복지 소개서 생성기 (브라우저에서 실행)
+ * buildBrochure(data, products, { format: 'pptx' | 'pdf' }) → Blob
+ *  - pptx: 관리자용 (pptxgenjs) · pdf: 홈페이지 다운로드용 (같은 내용을 캔버스로 그려 jsPDF)
  * data: 관리자 > 소개서(PPT) 관리에서 편집한 내용, products: 상품 관리의 상품 목록
  */
 (function () {
@@ -13,7 +14,8 @@
   }
   const T = (s, text, o) => s.addText(text, { fontFace: FONT, isTextBox: true, margin: 0, ...o });
 
-  async function buildBrochure(d, products) {
+  async function buildBrochure(d, products, opt = {}) {
+    const asPdf = opt.format === 'pdf';
     const img = {};
     const need = { cover: d.coverImage || '/img/site/page_corporate.jpg', flower: d.suppliesImage || '/img/site/intro.jpg', closing: d.closingImage || '/img/site/hero2.jpg', logo: '/img/deck/logo_white.png' };
     for (const k of ['receipt', 'news', 'truck', 'file', 'handshake', 'bullhorn', 'phone', 'users', 'chart', 'mail', 'tel', 'globe']) need[k] = `/img/deck/${k}.png`;
@@ -25,7 +27,7 @@
     let logoSz = { w: 1.75, h: 0.47 };
     if (FIT) { try { logoSz = await FIT.containSize(img.logo, 1.75, 0.47); } catch { /* */ } }
 
-    const pres = new PptxGenJS();
+    const pres = asPdf ? new PdfDeck() : new PptxGenJS();
     pres.layout = 'LAYOUT_16x9';
     pres.title = d.title.replace(/\n/g, ' ');
     pres.author = d.brand || '3일의약속';
@@ -146,5 +148,119 @@
 
     return await pres.write({ outputType: 'blob' });
   }
+
+  /* ---------- PDF: 같은 슬라이드 내용을 그려서 PDF로 (홈페이지 다운로드용) ----------
+   * PptxGenJS 와 같은 모양의 함수(addSlide/addText/addImage/addShape/addTable)를 받아 기록했다가
+   * 한 장씩 캔버스(1920×1080)에 그리고 jsPDF 로 묶습니다. 글꼴은 화면에 있는 Pretendard 를 씁니다. */
+  const PX = 192; // 1인치 = 192px (10인치 → 1920px)
+  const PT = PX / 72;
+  const FONT_CSS = 'Pretendard, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif';
+  const hex = (h) => '#' + String(h || '000000').replace('#', '');
+  function PdfDeck() {
+    this.shapes = { RECTANGLE: 'rect', ROUNDED_RECTANGLE: 'roundRect', OVAL: 'ellipse', LINE: 'line' };
+    this.masters = {}; this.slides = [];
+  }
+  PdfDeck.prototype.defineSlideMaster = function (m) { this.masters[m.title] = m; };
+  PdfDeck.prototype.addSlide = function (o = {}) {
+    const s = { master: o.masterName ? this.masters[o.masterName] : null, items: [], background: null };
+    s.addText = (text, op) => s.items.push({ k: 'text', text, op });
+    s.addImage = (op) => s.items.push({ k: 'img', op });
+    s.addShape = (type, op) => s.items.push({ k: 'shape', type, op });
+    s.addTable = (rows, op) => s.items.push({ k: 'table', rows, op });
+    this.slides.push(s); return s;
+  };
+  const loadImg = (src) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+  // 줄바꿈: 공백 기준, 너무 긴 단어(한글 붙여쓰기)는 글자 단위로
+  function wrap(g, text, maxW, spacing) {
+    const width = (t) => g.measureText(t).width + spacing * Math.max(0, [...t].length - 1);
+    const out = [];
+    String(text == null ? '' : text).split('\n').forEach((para) => {
+      let line = '';
+      para.split(/(\s+)/).forEach((word) => {
+        if (!word) return;
+        const t = line + word;
+        if (width(t) <= maxW || !line.trim()) {
+          if (width(t) <= maxW) { line = t; return; }
+          // 한 단어가 너무 김 → 글자 단위
+          for (const ch of word) { if (width(line + ch) > maxW && line) { out.push(line); line = ch.trim() ? ch : ''; } else line += ch; }
+          return;
+        }
+        out.push(line.replace(/\s+$/, '')); line = word.trim() ? word : '';
+      });
+      out.push(line.replace(/\s+$/, ''));
+    });
+    return out;
+  }
+  function drawText(g, text, op) {
+    if (text == null || text === '') return;
+    const runs = Array.isArray(text) ? text.map((r) => r.text).join('') : String(text);
+    const size = (op.fontSize || 12) * PT, sp = (op.charSpacing || 0) * PT;
+    const m = op.margin == null ? 0.1 * PX : (Array.isArray(op.margin) ? op.margin[1] * PX : op.margin * PT);
+    const x = op.x * PX + m, y = op.y * PX, w = Math.max(1, op.w * PX - m * 2), h = (op.h || 0.3) * PX;
+    g.font = `${op.bold ? 700 : 400} ${size}px ${FONT_CSS}`;
+    g.fillStyle = hex(op.color);
+    g.textBaseline = 'alphabetic';
+    if ('letterSpacing' in g) g.letterSpacing = sp + 'px';
+    const lines = wrap(g, runs, w, 'letterSpacing' in g ? 0 : sp);
+    const lh = size * 1.22;
+    const total = lines.length * lh;
+    let top = op.valign === 'top' ? y + 0.05 * PX : op.valign === 'bottom' ? y + h - total : y + (h - total) / 2;
+    lines.forEach((ln, i) => {
+      const lw = g.measureText(ln).width;
+      const lx = op.align === 'center' ? x + (w - lw) / 2 : op.align === 'right' ? x + w - lw : x;
+      g.fillText(ln, lx, top + i * lh + size * 0.92);
+    });
+    if ('letterSpacing' in g) g.letterSpacing = '0px';
+  }
+  function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+  async function drawSlide(g, s, num) {
+    const bg = (s.background && s.background.color) || (s.master && s.master.background && s.master.background.color) || 'FFFFFF';
+    g.fillStyle = hex(bg); g.fillRect(0, 0, 10 * PX, 5.625 * PX);
+    const items = [...(s.master ? (s.master.objects || []).map((o) => ({ k: 'text', text: o.text.text, op: o.text.options })) : []), ...s.items];
+    if (s.master && s.master.slideNumber) items.push({ k: 'text', text: String(num), op: s.master.slideNumber });
+    for (const it of items) {
+      const o = it.op || {};
+      if (it.k === 'text') drawText(g, it.text, { margin: 0, ...o });
+      else if (it.k === 'img') { try { const im = await loadImg(o.data); g.drawImage(im, o.x * PX, o.y * PX, o.w * PX, o.h * PX); } catch { /* */ } }
+      else if (it.k === 'shape') {
+        const x = o.x * PX, y = o.y * PX, w = o.w * PX, h = (o.h || 0) * PX;
+        if (it.type === 'line') { g.strokeStyle = hex(o.line && o.line.color); g.lineWidth = ((o.line && o.line.width) || 1) * PT; g.setLineDash(o.line && o.line.dashType === 'dash' ? [4 * PT, 3 * PT] : []); g.beginPath(); g.moveTo(x, y); g.lineTo(x + w, y + h); g.stroke(); g.setLineDash([]); continue; }
+        g.fillStyle = hex(o.fill && o.fill.color);
+        if (it.type === 'ellipse') { g.beginPath(); g.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2); g.fill(); }
+        else if (it.type === 'roundRect') { roundRect(g, x, y, w, h, Math.min((o.rectRadius || 0.08) * PX, w / 2, h / 2)); g.fill(); }
+        else g.fillRect(x, y, w, h);
+      } else if (it.k === 'table') {
+        const x0 = o.x * PX, rh = (o.rowH || 0.4) * PX, cols = o.colW || [];
+        let y = o.y * PX;
+        it.rows.forEach((row) => {
+          let x = x0;
+          row.forEach((cell, j) => {
+            const cw = (cols[j] || 1) * PX; const co = typeof cell === 'object' && cell ? cell.options || {} : {};
+            const txt = typeof cell === 'object' && cell ? cell.text : cell;
+            g.fillStyle = hex((co.fill && co.fill.color) || 'FFFFFF'); g.fillRect(x, y, cw, rh);
+            g.strokeStyle = hex((o.border && o.border.color) || 'DDDDDD'); g.lineWidth = Math.max(1, ((o.border && o.border.pt) || 0.5) * PT); g.strokeRect(x, y, cw, rh);
+            drawText(g, txt, { x: x / PX, y: y / PX, w: cw / PX, h: rh / PX, fontSize: o.fontSize || 11, margin: [0, 0.08, 0, 0.08], color: co.color || '333333', bold: co.bold, align: co.align || 'left', valign: 'middle' });
+            x += cw;
+          });
+          y += rh;
+        });
+      }
+    }
+  }
+  PdfDeck.prototype.write = async function () {
+    if (!window.jspdf) await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = base() + '/js/vendor/jspdf.umd.min.js'; sc.onload = ok; sc.onerror = () => no(new Error('PDF 생성 모듈을 불러오지 못했습니다.')); document.head.appendChild(sc); });
+    try { await Promise.all([document.fonts.load(`400 20px ${FONT_CSS}`, '가'), document.fonts.load(`700 20px ${FONT_CSS}`, '가')]); } catch { /* */ }
+    const pdf = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'in', format: [10, 5.625], compress: true });
+    const cv = document.createElement('canvas'); cv.width = 10 * PX; cv.height = Math.round(5.625 * PX);
+    const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high';
+    for (let i = 0; i < this.slides.length; i++) {
+      g.clearRect(0, 0, cv.width, cv.height);
+      await drawSlide(g, this.slides[i], i + 1);
+      if (i) pdf.addPage([10, 5.625], 'landscape');
+      pdf.addImage(cv.toDataURL('image/jpeg', 0.9), 'JPEG', 0, 0, 10, 5.625, undefined, 'FAST');
+    }
+    pdf.setProperties({ title: this.title || '', author: this.author || '' });
+    return pdf.output('blob');
+  };
   window.buildBrochure = buildBrochure;
 })();

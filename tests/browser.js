@@ -50,7 +50,9 @@ const server=app.listen(0,'127.0.0.1',async()=>{
       for(const link of await downloadButtons.all()){
         assert.equal((await link.textContent()).trim(),'소개서 다운받기');
         const download=await link.getAttribute('href');
-        assert.ok(download && download.endsWith('.pptx'),'brochure href');
+        assert.ok(download && download.endsWith('.pdf'),'brochure href (홈페이지는 PDF)');
+        assert.ok(!(await link.getAttribute('download')||'').endsWith('.pptx'),'PPT 노출 안 함');
+        assert.equal(await link.getAttribute('download'),'임직원 기업 복지 서비스_3일의약속_1668-0331.pdf','파일 이름');
         const file=await page.request.get(new URL(download,page.url()).href);
         assert.equal(file.status(),200,'brochure file');
       }

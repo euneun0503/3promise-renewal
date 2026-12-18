@@ -1350,7 +1350,7 @@ SCREENS.brochure = async (root) => {
   const F = [
     { type: 'section', label: '연결 · 파일' },
     { key: 'pageSlug', label: '다운로드 버튼을 붙일 페이지', type: 'select', options: CACHE.pages.map((p) => [p.slug, p.title]) },
-    { key: 'fileName', label: '내려받을 파일 이름', type: 'text' },
+    { key: 'fileName', label: '내려받을 파일 이름 (확장자 없이)', type: 'text', placeholder: '임직원 기업 복지 서비스_3일의약속_1668-0331', hint: '홈페이지에서는 이 이름의 PDF로, 관리자에서는 같은 이름의 PPT로 받습니다.' },
     { type: 'section', label: '① 표지' },
     { key: 'kicker', label: '영문 소제목', type: 'text' }, { key: 'brand', label: '브랜드 표기', type: 'text' },
     { key: 'title', label: '제목 (줄바꿈 가능)', type: 'textarea', rows: 2 }, { key: 'subtitle', label: '부제목', type: 'textarea', rows: 2 },
@@ -1385,36 +1385,43 @@ SCREENS.brochure = async (root) => {
   const form = buildForm(F, b);
   const fixLines = (v) => ({ ...v, steps: (v.steps || []).map((x) => ({ ...x, desc: String(x.desc || '').replace(/\s*\/\s*/g, '\n') })) });
   root.innerHTML = '';
+  const baseName = () => String(form.get().fileName || BRO_NAME).replace(/\.(pptx?|pdf)$/i, '').trim() || BRO_NAME;
   const top = h(`<div class="card" style="margin-bottom:14px"><div class="card-b" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
-    <div style="flex:1;min-width:260px"><b>현재 다운로드 파일</b><div class="hint" style="margin-top:4px">${b.fileUrl ? `<a href="${esc(asset(b.fileUrl))}" download="${esc(b.fileName || '')}" style="color:var(--accent)">${esc(b.fileName || b.fileUrl)}</a>` : '없음'}${b.updatedAt ? ' · 마지막 반영 ' + dt(b.updatedAt) : ''}</div>
-    <p class="hint">내용을 고친 뒤 <b>저장하고 PPT 만들기</b>를 누르면 새 PPT가 만들어지고, 홈페이지의 '소개서 다운받기' 버튼에 바로 반영됩니다. 6번째 장의 상품명·가격은 <a href="#/products" style="color:var(--accent)">상품 관리</a>에서 자동으로 가져옵니다.</p></div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" id="bPrev">PPT 미리 받기</button><button class="btn" id="bUp">직접 만든 PPT 올리기</button><button class="btn" id="bSave">저장만</button><button class="btn btn-a" id="bGen">저장하고 PPT 만들기</button><input type="file" id="bFile" accept=".pptx,.ppt,.pdf" hidden></div></div></div>`);
+    <div style="flex:1;min-width:260px"><b>홈페이지 다운로드 (PDF)</b><div class="hint" style="margin-top:4px">${b.fileUrl ? `<a href="${esc(asset(b.fileUrl))}" download="${esc(b.fileName || '')}" style="color:var(--accent)">${esc(b.fileName || b.fileUrl)}</a>${/\.pptx?($|\?)/i.test(b.fileUrl) ? ' <b style="color:var(--warn)">· 아직 PPT입니다. "저장하고 PPT·PDF 만들기"를 눌러 PDF로 바꿔 주세요</b>' : ''}` : '없음'}${b.updatedAt ? ' · 마지막 반영 ' + dt(b.updatedAt) : ''}</div>
+    <div class="hint" style="margin-top:4px"><b>관리자용 PPT</b> · ${b.pptUrl ? `<a href="${esc(asset(b.pptUrl))}" download="${esc(b.pptName || '')}" style="color:var(--accent)">${esc(b.pptName || 'PPT 받기')}</a>` : '아직 없음'} <span style="opacity:.7">(홈페이지에는 보이지 않습니다)</span></div>
+    <p class="hint">내용을 고친 뒤 <b>저장하고 PPT·PDF 만들기</b>를 누르면 PPT와 PDF가 함께 만들어지고, 홈페이지 '소개서 다운받기' 버튼은 <b>PDF</b>로 바로 바뀝니다. 6번째 장의 상품명·가격은 <a href="#/products" style="color:var(--accent)">상품 관리</a>에서 자동으로 가져옵니다.</p></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" id="bPrev">PPT 미리 받기</button><button class="btn" id="bPdf">PDF 미리 받기</button><button class="btn" id="bUp">직접 만든 PDF 올리기</button><button class="btn" id="bSave">저장만</button><button class="btn btn-a" id="bGen">저장하고 PPT·PDF 만들기</button><input type="file" id="bFile" accept=".pdf,application/pdf" hidden></div></div></div>`);
   root.appendChild(top);
   const card = h('<div class="card"><div class="card-b"></div></div>'); $('.card-b', card).appendChild(form.el); root.appendChild(card);
-  const make = async () => { if (!window.buildBrochure) throw new Error('PPT 생성 모듈을 불러오지 못했습니다.'); return window.buildBrochure(fixLines(form.get()), live); };
+  const make = async (format) => { if (!window.buildBrochure) throw new Error('소개서 생성 모듈을 불러오지 못했습니다.'); return window.buildBrochure(fixLines(form.get()), live, { format }); };
   const busy = (bt, on, txt) => { bt.disabled = on; if (txt) bt.textContent = txt; };
-  $('#bPrev', top).onclick = async (e) => { const bt = e.target; busy(bt, true, '만드는 중…'); try { const blob = await make(); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = form.get().fileName || 'brochure.pptx'; a.click(); } catch (er) { toast(er.message, 1); } busy(bt, false, 'PPT 미리 받기'); };
-  $('#bSave', top).onclick = async () => { await api('/api/admin/brochure', { method: 'PUT', body: fixLines(form.get()) }); toast('저장했습니다 (다운로드 파일은 그대로)'); };
+  const saveBlob = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+  $('#bPrev', top).onclick = async (e) => { const bt = e.target; busy(bt, true, '만드는 중…'); try { saveBlob(await make('pptx'), baseName() + '.pptx'); } catch (er) { toast(er.message, 1); } busy(bt, false, 'PPT 미리 받기'); };
+  $('#bPdf', top).onclick = async (e) => { const bt = e.target; busy(bt, true, '만드는 중…'); try { saveBlob(await make('pdf'), baseName() + '.pdf'); } catch (er) { toast(er.message, 1); } busy(bt, false, 'PDF 미리 받기'); };
+  $('#bSave', top).onclick = async () => { await api('/api/admin/brochure', { method: 'PUT', body: { ...fixLines(form.get()), fileName: b.fileUrl ? baseName() + '.pdf' : '' } }); toast('저장했습니다 (다운로드 파일은 그대로)'); };
+  const upload = async (blob, name, type) => { const fd = new FormData(); fd.append('file', new File([blob], name, { type })); return (await api('/api/admin/upload-file', { method: 'POST', body: fd })).url; };
   $('#bGen', top).onclick = async (e) => {
-    const bt = e.target; busy(bt, true, 'PPT 만드는 중…');
+    const bt = e.target; busy(bt, true, 'PPT·PDF 만드는 중…');
     try {
-      const v = fixLines(form.get());
-      const blob = await make();
-      const fd = new FormData(); fd.append('file', new File([blob], 'brochure.pptx', { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }));
-      const up = await api('/api/admin/upload-file', { method: 'POST', body: fd });
-      await api('/api/admin/brochure', { method: 'PUT', body: { ...v, fileUrl: up.url } });
-      toast('새 소개서를 만들어 홈페이지 다운로드에 반영했습니다'); SCREENS.brochure(root);
-    } catch (er) { toast(er.message, 1); busy(bt, false, '저장하고 PPT 만들기'); }
+      const v = fixLines(form.get()), nm = baseName();
+      const [ppt, pdf] = [await make('pptx'), await make('pdf')];
+      const pptUrl = await upload(ppt, 'brochure.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
+      const pdfUrl = await upload(pdf, 'brochure.pdf', 'application/pdf');
+      await api('/api/admin/brochure', { method: 'PUT', body: { ...v, fileName: nm + '.pdf', fileUrl: pdfUrl, pptUrl, pptName: nm + '.pptx' } });
+      toast('PPT·PDF를 만들고, 홈페이지 다운로드를 PDF로 반영했습니다'); SCREENS.brochure(root);
+    } catch (er) { toast(er.message, 1); busy(bt, false, '저장하고 PPT·PDF 만들기'); }
   };
   $('#bUp', top).onclick = () => $('#bFile', top).click();
   $('#bFile', top).onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
-    if (!(await confirmBox(`'${f.name}' 파일을 홈페이지 다운로드 파일로 교체할까요?\n(이후 '저장하고 PPT 만들기'를 누르면 다시 자동 생성 파일로 바뀝니다)`))) return;
+    if (!/\.pdf$/i.test(f.name)) return toast('홈페이지에는 PDF만 올릴 수 있습니다', 1);
+    if (!(await confirmBox(`'${f.name}' 파일을 홈페이지 다운로드 파일(PDF)로 교체할까요?\n(이후 '저장하고 PPT·PDF 만들기'를 누르면 다시 자동 생성 파일로 바뀝니다)`))) return;
     const fd = new FormData(); fd.append('file', f);
-    try { const up = await api('/api/admin/upload-file', { method: 'POST', body: fd }); await api('/api/admin/brochure', { method: 'PUT', body: { ...fixLines(form.get()), fileUrl: up.url, fileName: form.get().fileName || f.name } }); toast('업로드한 파일로 교체했습니다'); SCREENS.brochure(root); } catch (er) { toast(er.message, 1); }
+    try { const up = await api('/api/admin/upload-file', { method: 'POST', body: fd }); await api('/api/admin/brochure', { method: 'PUT', body: { ...fixLines(form.get()), fileUrl: up.url, fileName: baseName() + '.pdf' } }); toast('업로드한 PDF로 교체했습니다'); SCREENS.brochure(root); } catch (er) { toast(er.message, 1); }
   };
 };
 
+const BRO_NAME = '임직원 기업 복지 서비스_3일의약속_1668-0331';
 /* 비밀번호 */
 SCREENS.password = async (root) => {
   root.innerHTML = `<div class="card" style="max-width:460px"><div class="card-b"><div class="fld" style="margin-bottom:12px"><label>현재 비밀번호</label><input class="inp" type="password" id="c"></div><div class="fld" style="margin-bottom:12px"><label>새 비밀번호 (8자 이상)</label><input class="inp" type="password" id="n"></div><div class="fld" style="margin-bottom:16px"><label>새 비밀번호 확인</label><input class="inp" type="password" id="n2"></div><button class="btn btn-p" id="s">변경</button></div></div>`;

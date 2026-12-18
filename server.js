@@ -124,6 +124,24 @@ if (!db.sampleProductFix) {
   db.sampleProductFix = new Date().toISOString();
   save();
 }
+// 소개서: 홈페이지는 PDF로만, PPT는 관리자에서만 (한 번만)
+if (!db.brochurePdf) {
+  const NAME = '임직원 기업 복지 서비스_3일의약속_1668-0331';
+  const br = db.brochure || {};
+  if (!br.fileUrl || br.fileUrl === '/files/3promise_corporate_brochure.pptx') {
+    Object.assign(br, { fileUrl: '/files/3promise_corporate_brochure.pdf', fileName: NAME + '.pdf', pptUrl: br.pptUrl || '/files/3promise_corporate_brochure.pptx', pptName: NAME + '.pptx' });
+  } else if (/\.pptx?$/i.test(br.fileUrl)) {
+    // 관리자가 직접 만든 PPT 가 걸려 있던 경우: PPT 는 관리자용으로 옮기고 홈페이지는 기본 PDF 로
+    Object.assign(br, { pptUrl: br.fileUrl, pptName: NAME + '.pptx', fileUrl: '/files/3promise_corporate_brochure.pdf', fileName: NAME + '.pdf' });
+  } else br.fileName = NAME + '.pdf';
+  db.brochure = br;
+  (db.pages || []).forEach((p) => {
+    if (p.slug === br.pageSlug || /\.pptx?$/i.test(p.downloadUrl || '')) { if (p.downloadUrl) { p.downloadUrl = br.fileUrl; p.downloadName = br.fileName; } }
+    if (typeof p.content === 'string' && p.content.includes('data-brochure')) p.content = p.content.replace(/(<a[^>]*data-brochure[^>]*?)href="[^"]*"([^>]*?)download="[^"]*"/g, `$1href="${br.fileUrl.replace(/^\//, '')}"$2download="${br.fileName}"`);
+  });
+  db.brochurePdf = new Date().toISOString();
+  save();
+}
 // 기존 홈페이지 이용후기 411건 이전 (한 번만): 이용후기 게시판·게시글 추가, 샘플 후기 카드 교체, 메뉴 연결
 if (!db.boards.some((b) => b.id === 'brd_review' || b.slug === 'review')) {
   db.boards.push(REVIEW_BOARD());
