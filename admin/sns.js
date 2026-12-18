@@ -80,9 +80,17 @@ async function renderThumb(canvas, ch, st) {
   canvas.width = w; canvas.height = H;
   const c = canvas.getContext('2d');
   const accent = st.color || '#a8834f';
-  const img = await loadImg(st.image);
+  const img = await loadImg((st.chImage || {})[ch] || st.image); // 채널별로 잘라 둔 사진이 있으면 그것
   const S = Math.sqrt(w * H) / 1150; // 스케일
-  const cover = (x, y, cw, chh) => { if (!img) return; const r = Math.max(cw / img.width, chh / img.height); const iw = img.width * r, ih = img.height * r; c.save(); c.beginPath(); c.rect(x, y, cw, chh); c.clip(); c.drawImage(img, x + (cw - iw) / 2, y + (chh - ih) / 2, iw, ih); c.restore(); };
+  // 사진 위치·확대 (채널마다 따로): fx·fy 0~1 = 보이는 위치, z = 확대 배율
+  const fr = { fx: 0.5, fy: 0.5, z: 1, ...((st.frames || {})[ch] || {}) };
+  canvas._geo = null;
+  const cover = (x, y, cw, chh) => {
+    if (!img) return;
+    const r = Math.max(cw / img.width, chh / img.height) * Math.max(1, fr.z); const iw = img.width * r, ih = img.height * r;
+    c.save(); c.beginPath(); c.rect(x, y, cw, chh); c.clip(); c.drawImage(img, x + (cw - iw) * fr.fx, y + (chh - ih) * fr.fy, iw, ih); c.restore();
+    canvas._geo = { x, y, cw, chh, iw, ih };
+  };
   const serif = '"Noto Serif KR","Noto Serif CJK KR",serif', sans = '"Pretendard Variable",Pretendard,"Noto Sans CJK KR",sans-serif';
   const pad = 80 * S;
   let tx = pad, ty, tw = w - pad * 2, dark = true;
@@ -190,12 +198,13 @@ SCREENS['sns-studio'] = async (root, existing) => {
     clearTimeout(tmr);
     tmr = setTimeout(async () => {
       const pv = $('#pvs');
-      pv.innerHTML = st.targets.map((c) => `<div class="pv-card" data-ch="${c}"><div class="pv-h"><span class="ch-dot" style="background:${CH_COLOR[c]}"></span>${esc(chName(c))}<small>${CHANNELS[c].w}×${CHANNELS[c].h}</small></div><canvas></canvas><div class="pv-f"><button class="btn btn-xs" data-dl>이미지 다운로드</button></div><div class="res"></div></div>`).join('') || '<div class="empty">배포할 채널을 선택하세요</div>';
+      pv.innerHTML = st.targets.map((c) => `<div class="pv-card" data-ch="${c}"><div class="pv-h"><span class="ch-dot" style="background:${CH_COLOR[c]}"></span>${esc(chName(c))}<small>${CHANNELS[c].w}×${CHANNELS[c].h}</small></div><canvas title="사진을 끌어서 위치를 옮기세요"></canvas><div class="pv-adj"><label title="확대">🔍<input type="range" min="100" max="300" step="5" value="${Math.round((((st.frames || {})[c] || {}).z || 1) * 100)}" data-zoom></label><button class="btn btn-xs" data-center>가운데</button><button class="btn btn-xs" data-crop>✂ 자르기</button>${(st.chImage || {})[c] ? '<button class="btn btn-xs" data-uncrop title="이 채널만 자른 사진을 원래 사진으로">원본</button>' : ''}</div><div class="pv-f"><span class="hint" style="margin:0;flex:1">사진을 끌어서 위치 조절</span><button class="btn btn-xs" data-dl>이미지 다운로드</button></div><div class="res"></div></div>`).join('') || '<div class="empty">배포할 채널을 선택하세요</div>';
       for (const c of st.targets) await renderThumb($(`.pv-card[data-ch="${c}"] canvas`, pv), c, st);
       showResults();
     }, 250);
   };
-  const read = () => { F.forEach((k) => (st[k] = $('#' + k).value.trim())); st.showPhone = $('#showPhone').checked; st.scheduledAt = $('#scheduledAt').value ? new Date($('#scheduledAt').value).toISOString() : ''; if (capCh) st.captions[capCh] = $('#cap').value; else st.caption = $('#cap').value; };
+  const read = () => { const prevImg = st.image; F.forEach((k) => (st[k] = $('#' + k).value.trim())); if (prevImg !== st.image) { st.frames = {}; st.chImage = {}; } // 사진을 바꾸면 채널별 위치·자르기 초기화
+    st.showPhone = $('#showPhone').checked; st.scheduledAt = $('#scheduledAt').value ? new Date($('#scheduledAt').value).toISOString() : ''; if (capCh) st.captions[capCh] = $('#cap').value; else st.caption = $('#cap').value; };
   root.addEventListener('input', (e) => { if (e.target.closest('.steps')) { read(); if (e.target.id === 'cap') syncCap(); else draw(); } });
   $('.tpls', root).onclick = (e) => { const b = e.target.closest('button'); if (b) { st.template = b.dataset.t; syncTpl(); draw(); } };
   $('.ch-checks', root).onchange = (e) => { const c = e.target.value; st.targets = e.target.checked ? [...new Set([...st.targets, c])] : st.targets.filter((x) => x !== c); syncCh(); syncCap(); draw(); };
@@ -217,13 +226,53 @@ SCREENS['sns-studio'] = async (root, existing) => {
   };
   $('#up').onclick = () => $('#upf').click();
   $('#upf').onchange = async (e) => { try { $('#image').value = await uploadFile(e.target.files[0]); read(); draw(); } catch (er) { toast(er.message, 1); } };
+  /* 채널별 사진 위치·확대·자르기 */
+  st.frames = st.frames || {}; st.chImage = st.chImage || {};
+  const redraw1 = async (ch) => { const cv = $(`.pv-card[data-ch="${ch}"] canvas`); if (cv) await renderThumb(cv, ch, st); };
+  const frameOf = (ch) => (st.frames[ch] = { fx: 0.5, fy: 0.5, z: 1, ...(st.frames[ch] || {}) });
+  let drag = null;
+  $('#pvs').addEventListener('pointerdown', (e) => {
+    const cv = e.target.closest('.pv-card canvas'); if (!cv || !cv._geo) return;
+    e.preventDefault(); cv.setPointerCapture(e.pointerId);
+    const ch = cv.closest('.pv-card').dataset.ch;
+    drag = { cv, ch, x: e.clientX, y: e.clientY, f0: { ...frameOf(ch) }, k: cv.width / cv.getBoundingClientRect().width };
+  });
+  $('#pvs').addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const g = drag.cv._geo; if (!g) return;
+    const dx = (e.clientX - drag.x) * drag.k, dy = (e.clientY - drag.y) * drag.k;
+    const f = frameOf(drag.ch);
+    const clamp = (v) => Math.min(1, Math.max(0, v));
+    if (g.iw > g.cw) f.fx = clamp(drag.f0.fx - dx / (g.iw - g.cw));
+    if (g.ih > g.chh) f.fy = clamp(drag.f0.fy - dy / (g.ih - g.chh));
+    if (!drag.busy) { drag.busy = true; redraw1(drag.ch).then(() => { if (drag) drag.busy = false; }); }
+  });
+  const endDrag = () => { if (drag) { const ch = drag.ch; drag = null; redraw1(ch); } };
+  $('#pvs').addEventListener('pointerup', endDrag); $('#pvs').addEventListener('pointercancel', endDrag);
+  $('#pvs').addEventListener('input', (e) => { const z = e.target.closest('[data-zoom]'); if (!z) return; const ch = z.closest('.pv-card').dataset.ch; frameOf(ch).z = Number(z.value) / 100; redraw1(ch); });
+  $('#pvs').addEventListener('click', async (e) => {
+    const card = e.target.closest('.pv-card'); if (!card) return; const ch = card.dataset.ch;
+    if (e.target.closest('[data-center]')) { st.frames[ch] = { fx: 0.5, fy: 0.5, z: 1 }; $('[data-zoom]', card).value = 100; redraw1(ch); }
+    if (e.target.closest('[data-uncrop]')) { delete st.chImage[ch]; st.frames[ch] = { fx: 0.5, fy: 0.5, z: 1 }; draw(); }
+    if (e.target.closest('[data-crop]')) {
+      const src = st.chImage[ch] || st.image; if (!src) return toast('먼저 사진을 넣으세요', 1);
+      const g = $('canvas', card)._geo || { cw: CHANNELS[ch].w, chh: CHANNELS[ch].h };
+      const url = /^https?:/i.test(src) && !src.startsWith(location.origin) ? (window.BASE || '') + '/api/admin/sns/image?url=' + encodeURIComponent(src) : asset(src);
+      try {
+        const blob = await openCropper(url, { ratio: [Math.round(g.cw), Math.round(g.chh)], title: `${chName(ch)} 사진 자르기 (사진이 들어가는 칸 비율)` });
+        if (!blob) return;
+        st.chImage[ch] = await uploadFile(new File([blob], `sns-${ch}-${Date.now()}.${blob.type === 'image/png' ? 'png' : 'jpg'}`, { type: blob.type }));
+        st.frames[ch] = { fx: 0.5, fy: 0.5, z: 1 }; draw(); toast(`${chName(ch)} 사진만 잘랐습니다`);
+      } catch (er) { toast(er.message, 1); }
+    }
+  });
   $('#pvs').onclick = (e) => { if (!e.target.closest('[data-dl]')) return; const card = e.target.closest('.pv-card'); const a = document.createElement('a'); a.download = `${card.dataset.ch}_${CHANNELS[card.dataset.ch].w}x${CHANNELS[card.dataset.ch].h}.jpg`; a.href = $('canvas', card).toDataURL('image/jpeg', 0.92); a.click(); };
 
   const persist = async () => {
     read();
     if (!st.title && !st.headline) { toast('제목 또는 큰 문구를 입력하세요', 1); return null; }
     for (const c of st.targets) { const cv = $(`.pv-card[data-ch="${c}"] canvas`); if (cv) st.thumbnails[c] = (await api('/api/admin/sns/thumbnail', { method: 'POST', body: { dataUrl: cv.toDataURL('image/jpeg', 0.9) } })).url; }
-    const body = { url: st.url, title: st.title, description: st.description, image: st.image, caption: st.caption, captions: st.captions, hashtags: st.hashtags, targets: st.targets, thumbnails: st.thumbnails, template: st.template, headline: st.headline, subline: st.subline, scheduledAt: st.scheduledAt, design: { color: st.color, brand: st.brand, showPhone: st.showPhone, phoneText: st.phoneText } };
+    const body = { url: st.url, title: st.title, description: st.description, image: st.image, caption: st.caption, captions: st.captions, hashtags: st.hashtags, targets: st.targets, thumbnails: st.thumbnails, template: st.template, headline: st.headline, subline: st.subline, scheduledAt: st.scheduledAt, design: { color: st.color, brand: st.brand, showPhone: st.showPhone, phoneText: st.phoneText, frames: st.frames, chImage: st.chImage } };
     post = post ? await api('/api/admin/sns/posts/' + post.id, { method: 'PUT', body }) : await api('/api/admin/sns/posts', { method: 'POST', body });
     return post;
   };

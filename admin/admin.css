@@ -224,7 +224,11 @@ table.t { width: 100%; border-collapse: collapse; }
 .pv-card { background: #fff; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .pv-card .pv-h { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line2); font-weight: 700; font-size: 13px; }
 .pv-card .pv-h small { color: var(--muted); font-weight: 500; margin-left: auto; }
-.pv-card canvas { width: 100%; height: auto; display: block; background: #eee; }
+.pv-card canvas { width: 100%; height: auto; display: block; background: #eee; cursor: grab; touch-action: none; }
+.pv-card canvas:active { cursor: grabbing; }
+.pv-card .pv-adj { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 10px 12px 0; }
+.pv-card .pv-adj label { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 110px; font-size: 13px; }
+.pv-card .pv-adj input[type=range] { flex: 1; min-width: 60px; accent-color: var(--accent); }
 .pv-card .pv-f { padding: 10px 12px; display: flex; gap: 6px; flex-wrap: wrap; }
 .pv-card .res { padding: 0 12px 10px; font-size: 12px; }
 .cap-tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 8px; }
