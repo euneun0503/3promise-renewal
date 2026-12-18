@@ -46,10 +46,13 @@ for (const f of ['page.html', 'board.html', 'join.html', 'admin/index.html']) {
 fs.writeFileSync(path.join(dist,'sitemap.xml'), geo.sitemap());
 fs.writeFileSync(path.join(dist,'robots.txt'), geo.robots());
 const V = seed._version;
+// 새 배포 감지: 브라우저가 예전 화면(HTML)을 들고 있으면 최신 판으로 한 번 다시 불러옴
+fs.writeFileSync(path.join(dist, 'version.json'), JSON.stringify({ v: V }));
+const updater = (pre) => `<script>(function(){var V=${JSON.stringify(V)};try{fetch(${JSON.stringify(pre)}+"version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){if(!j||!j.v||j.v===V)return;var k="v_reload_"+j.v;if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,"1");var u=new URL(location.href);u.searchParams.set("_v",j.v);location.replace(u.href)}).catch(function(){})}catch(e){}})();</script>`;
 const inject = (file, src) => {
   let html = fs.readFileSync(file, 'utf8');
   html = html.replace(/(src|href)="([^"]+\.(js|css))"/g, `$1="$2?v=${V}"`); // 배포마다 캐시 갱신
-  html = html.replace('<head>', `<head>\n<script src="${src}?v=${V}"></script>`);
+  html = html.replace('<head>', `<head>\n${updater(src.startsWith('../') ? '../' : '')}\n<script src="${src}?v=${V}"></script>`);
   fs.writeFileSync(file, html);
 };
 for (const f of [...generated, 'board.html', 'page.html', 'join.html']) inject(path.join(dist, f), 'js/demo-api.js');
