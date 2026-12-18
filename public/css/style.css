@@ -1015,3 +1015,62 @@ a, button { -webkit-tap-highlight-color: transparent; }
   .hero-ctrl .bars button.on::after { animation: none; }
 }
 .hero-acts:empty { display: none; }
+
+/* ===== 상담하기 (팝업 · 하단 띠 · 홈 카드) ===== */
+.consult-modal { z-index: 125; }
+.consult-modal .mb { padding-top: 4px; }
+.cs-form { display: grid; gap: 12px; }
+.cs-form .cs-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cs-form .f { display: grid; gap: 6px; }
+.cs-form .f > span { font-size: calc(14px * var(--fs)); font-weight: 600; color: var(--ink); }
+.cs-form .f i { color: var(--accent); font-style: normal; }
+.cs-form .f small { color: var(--muted); font-weight: 400; }
+.cs-form input, .cs-form select, .cs-form textarea { width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; font: inherit; font-size: 16px; color: var(--ink); }
+.cs-form textarea { min-height: 84px; resize: vertical; }
+.cs-form input:focus, .cs-form select:focus, .cs-form textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
+.cs-terms { font-size: calc(13px * var(--fs)); color: var(--muted); background: var(--paper-2); border-radius: var(--radius); padding: 10px 12px; }
+.cs-terms summary { cursor: pointer; font-weight: 600; color: var(--ink2, var(--ink)); }
+.cs-terms div { margin-top: 8px; white-space: pre-line; line-height: 1.6; }
+.cs-form .agree { display: flex; gap: 8px; align-items: center; font-size: calc(14px * var(--fs)); }
+.cs-form .agree input { width: 20px; height: 20px; min-height: 0; accent-color: var(--accent); }
+.cs-done { text-align: center; padding: 18px 4px 6px; }
+.cs-done .ic { width: 56px; height: 56px; margin: 0 auto 14px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 26px; }
+.cs-done h4 { font-family: var(--serif); font-size: calc(21px * var(--fs) * var(--fs-h)); margin-bottom: 8px; }
+.cs-done p { color: var(--muted); margin-bottom: 18px; }
+@media (max-width: 520px) { .cs-form .cs-row { grid-template-columns: 1fr; } }
+
+.consult-band { background: var(--ink); color: #f3ede2; }
+.consult-band .wrap { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-top: 34px; padding-bottom: 34px; flex-wrap: wrap; }
+.consult-band .cb-txt strong { display: block; font-family: var(--serif); font-size: calc(22px * var(--fs) * var(--fs-h)); font-weight: 600; color: #fff; }
+.consult-band .cb-txt span { display: block; margin-top: 6px; color: rgba(243,237,226,.72); font-size: calc(15px * var(--fs)); }
+.consult-band .cb-act { display: flex; align-items: center; gap: 22px; }
+.consult-band .cb-tel { color: #fff; font-size: calc(22px * var(--fs) * var(--fs-h)); font-weight: 800; line-height: 1.2; }
+.consult-band .cb-tel small { display: block; font-size: calc(12px * var(--fs)); font-weight: 500; color: #d9bf91; }
+.consult-band .btn { min-width: 150px; min-height: 52px; font-size: calc(16px * var(--fs)); }
+@media (max-width: 760px) { .consult-band .wrap { padding-top: 28px; padding-bottom: 28px; } .consult-band .cb-act { width: 100%; justify-content: space-between; } }
+
+.contact .cs-card { align-self: center; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); border-radius: var(--radius); padding: 44px 40px; text-align: center; }
+.contact .cs-card .eyebrow { color: #d9bf91; }
+.contact .cs-card h3 { font-family: var(--serif); font-size: calc(28px * var(--fs) * var(--fs-h)); font-weight: 600; color: #fff; margin: 8px 0 12px; }
+.contact .cs-card > p:not(.eyebrow):not(.hint) { color: rgba(243,237,226,.78); line-height: 1.7; }
+.contact .cs-card .btn { margin-top: 26px; min-width: 220px; min-height: 56px; font-size: calc(17px * var(--fs)); }
+.contact .cs-card .hint { margin-top: 16px; color: rgba(243,237,226,.6); font-size: calc(14px * var(--fs)); }
+.contact .cs-card .hint a { color: #fff; font-weight: 700; }
+@media (max-width: 760px) { .contact .cs-card { padding: 32px 22px; } }
+
+@media (max-width: 760px) {
+  .mbar { grid-template-columns: 1fr 1fr 1.25fr; }
+  .mbar a, .mbar button.cs { height: 58px; display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 700; color: #fff; background: var(--ink); border: 0; font: inherit; font-weight: 700; font-size: calc(14px * var(--fs)); }
+  .mbar button.cs { background: #2c3a3a; }
+  .mbar a + a { border-left: 1px solid rgba(255,255,255,.08); }
+}
+/* 상담 팝업: 휴대폰에서도 동의·신청 버튼까지 다 보이게 (아래 고정 막대 위로, 안에서 스크롤) */
+.consult-modal .box { max-height: calc(100dvh - 32px); display: flex; flex-direction: column; }
+.consult-modal .mb { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+body:has(.consult-modal) .mbar, body:has(.consult-modal) .float { display: none; }
+@media (max-width: 760px) {
+  .consult-modal { align-items: flex-end; padding: 0; }
+  .consult-modal .box { width: 100% !important; max-height: 94dvh; border-radius: 14px 14px 0 0; }
+  .consult-modal .mb { padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+  .cs-form textarea { min-height: 64px; }
+}

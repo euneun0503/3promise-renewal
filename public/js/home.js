@@ -110,17 +110,9 @@
           <a class="call" href="${tel(s.phoneConsult)}"><span class="ic">${icon('chat')}</span><span><small>장례상담 · ${esc(s.phoneConsultHours)}</small><strong>${esc(s.phoneConsult)}</strong></span></a>
         </div>
         ${s.checklistUrl ? `<button type="button" class="ck-card" data-checklist><span class="ck-ic">PDF</span><span><small>무료 · 전화번호만 입력</small><strong>장례 준비 체크리스트 받기</strong></span>${icon('arrow')}</button>` : ''}</div>
-      <form class="form reveal" id="contactForm">
-        <div class="row"><label class="f"><span>성함 <i>*</i></span><input name="name" required maxlength="30" placeholder="홍길동"></label>
-        <label class="f"><span>연락처 <i>*</i></span><input name="phone" required inputmode="tel" placeholder="010-0000-0000"></label></div>
-        <div class="row"><label class="f"><span>상담 유형</span><select name="type"><option>사전상담</option><option>긴급접수</option><option>장지상담</option><option>법인제휴</option><option>기타</option></select></label>
-        <label class="f"><span>관심 상품</span><select name="product"><option value="">선택 안 함</option>${site.products.map((p) => `<option>${esc(p.name)}</option>`).join('')}</select></label></div>
-        <label class="f"><span>지역</span><input name="region" placeholder="예) 서울 마포구"></label>
-        <label class="f"><span>문의 내용</span><textarea name="message" placeholder="상황을 간단히 남겨주시면 더 정확히 안내해 드립니다."></textarea></label>
-        <div class="privacy">${esc(c.contact.privacy)}</div>
-        <label class="agree"><input type="checkbox" name="agree"> 개인정보 수집·이용에 동의합니다. (필수)</label>
-        <button class="btn btn-accent" type="submit">상담 신청하기</button>
-      </form>
+      <div class="cs-card reveal"><p class="eyebrow">ONLINE</p><h3>온라인 상담 신청</h3><p>성함과 연락처만 남겨주시면<br>전문 장례지도사가 바로 연락드립니다.</p>
+        <button type="button" class="btn btn-accent" data-consult>상담하기</button>
+        <p class="hint">${esc(s.phoneEmergencyHours || '24시간')} 장례접수 <a class="tel-link" href="${tel(s.phoneEmergency)}">${esc(s.phoneEmergency)}</a></p></div>
     </div></section>`,
   };
 
@@ -146,7 +138,6 @@
     }
     if (e.target === modal || e.target.closest('[data-close]')) {
       const pick = e.target.closest('[data-pick]');
-      if (pick) { const sel = $('#contactForm [name=product]'); if (sel) sel.value = pick.dataset.pick; }
       modal.classList.remove('on');
     }
     const sh = e.target.closest('[data-share]');
@@ -154,7 +145,6 @@
     const q = e.target.closest('.faq-q');
     if (q) q.parentElement.classList.toggle('on');
     const typ = e.target.closest('[data-type]');
-    if (typ) { const sel = $('#contactForm [name=type]'); if (sel) sel.value = /법인|기업/.test(typ.dataset.type) ? '법인제휴' : '장지상담'; }
   });
   addEventListener('keydown', (e) => e.key === 'Escape' && modal.classList.remove('on'));
   const cmp = $('#cmpBtn');
@@ -171,7 +161,6 @@
       toast(c.contact.done || '상담 신청이 접수되었습니다.', 4500);
     } catch (err) { toast(err.message); }
   };
-  $('#contactForm')?.addEventListener('submit', (e) => { e.preventDefault(); submit(e.target, '홈페이지'); });
   $('#quickForm')?.addEventListener('submit', (e) => { e.preventDefault(); submit(e.target, '홈페이지(빠른상담)'); });
 
   revealOnScroll();

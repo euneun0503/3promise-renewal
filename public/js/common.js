@@ -13,6 +13,7 @@ const tel = (n) => 'tel:' + String(n || '').replace(/[^0-9]/g, '');
 let pageShown = false;
 function pageReady() {
   if (pageShown) return; pageShown = true;
+  try { addConsultBand(); } catch (e) { /* 무시 */ }
   const show = () => requestAnimationFrame(() => document.documentElement.classList.remove('booting'));
   const fonts = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
   Promise.race([fonts, new Promise((r) => setTimeout(r, 700))]).then(show, show);
@@ -159,14 +160,14 @@ function renderFloat(site) {
   f.className = 'float';
   f.innerHTML = `<a class="emg" href="${tel(s.phoneEmergency)}" aria-label="긴급 장례접수 ${esc(s.phoneEmergency)} 전화걸기">${icon('phone')}<span class="lbl">24시간 긴급접수<b>${esc(s.phoneEmergency)}</b></span></a>
     <a href="${tel(s.phoneConsult)}" aria-label="장례상담 ${esc(s.phoneConsult)} 전화걸기">${icon('chat')}<span class="lbl">장례상담<b>${esc(s.phoneConsult)}</b></span></a>
-    <a class="lite" href="${IS_HOME ? '' : 'index.html'}#contact" aria-label="온라인 상담신청">${icon('receipt')}<span class="lbl">온라인 상담신청</span></a>
+    <button class="lite" data-consult aria-label="온라인 상담신청">${icon('receipt')}<span class="lbl">온라인 상담신청</span></button>
     ${s.checklistUrl ? `<button class="lite" data-checklist aria-label="장례 준비 체크리스트 받기">${icon('check')}<span class="lbl">체크리스트 받기<b>무료 PDF</b></span></button>` : ''}
     <button class="top-btn" title="맨 위로">${icon('up')}</button>`;
   document.body.appendChild(f);
   $('.top-btn', f).onclick = () => scrollTo({ top: 0, behavior: 'smooth' });
   const m = document.createElement('div');
   m.className = 'mbar';
-  m.innerHTML = `<a href="${tel(s.phoneConsult)}">${icon('chat')} 장례상담 ${esc(s.phoneConsult)}</a><a class="emg" href="${tel(s.phoneEmergency)}">${icon('phone')} 긴급접수 ${esc(s.phoneEmergency)}</a>`;
+  m.innerHTML = `<button type="button" class="cs" data-consult>${icon('receipt')} 상담하기</button><a href="${tel(s.phoneConsult)}">${icon('chat')} 장례상담</a><a class="emg" href="${tel(s.phoneEmergency)}">${icon('phone')} 긴급접수 ${esc(s.phoneEmergency)}</a>`;
   document.body.appendChild(m);
 }
 
@@ -320,6 +321,66 @@ function fileDownload(url, name) {
   a.href = url; a.download = name || ''; a.rel = 'noopener';
   document.body.appendChild(a); a.click(); a.remove();
 }
+/* ===== 상담하기 팝업 (모든 페이지 공통) ===== */
+function openConsult(opt = {}) {
+  const site = window.SITE || {}, s = site.settings || {}, cc = ((site.content || {}).home || {}).contact || {};
+  document.querySelector('.consult-modal')?.remove();
+  const types = ['사전상담', '긴급접수', '장지상담', '법인제휴', '기타'];
+  const m = document.createElement('div'); m.className = 'modal on consult-modal';
+  m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', '상담 신청');
+  m.innerHTML = `<div class="box" style="width:min(480px,100%)"><div class="mh"><div><span class="sub">무료 상담</span><h3 style="font-size:22px">상담 신청</h3></div><button class="x" data-close aria-label="닫기">${icon('close')}</button></div>
+    <div class="mb"><form class="cs-form" novalidate>
+      <p class="ck-desc">남겨주시면 전문 장례지도사가 바로 연락드립니다.${s.phoneEmergency ? ` 급하신 경우 <a class="tel-link" href="${tel(s.phoneEmergency)}"><b>${esc(s.phoneEmergency)}</b></a>(24시간)으로 전화 주세요.` : ''}</p>
+      <div class="cs-row"><label class="f"><span>성함 <i>*</i></span><input name="name" maxlength="30" autocomplete="name" placeholder="홍길동" required></label>
+      <label class="f"><span>연락처 <i>*</i></span><input name="phone" type="tel" inputmode="numeric" autocomplete="tel" maxlength="13" placeholder="010-0000-0000" required></label></div>
+      <div class="cs-row"><label class="f"><span>상담 유형</span><select name="type">${types.map((t) => `<option ${t === opt.type ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label class="f"><span>관심 상품</span><select name="product"><option value="">선택 안 함</option>${(site.products || []).map((p) => `<option ${p.name === opt.product ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label></div>
+      <label class="f"><span>문의 내용 <small>(선택)</small></span><textarea name="message" rows="3" maxlength="1000" placeholder="상황을 간단히 남겨주시면 더 정확히 안내해 드립니다."></textarea></label>
+      <details class="cs-terms"><summary>개인정보 수집·이용 안내 보기</summary><div>${esc(cc.privacy || '수집 항목: 성함, 연락처, 상담 내용 / 이용 목적: 장례 상담 안내 / 보유 기간: 상담 완료 후 3개월')}</div></details>
+      <label class="agree"><input type="checkbox" name="agree"> 개인정보 수집·이용에 동의합니다. (필수)</label>
+      <button class="btn btn-accent ck-submit" type="submit">상담 신청하기</button>
+    </form></div></div>`;
+  document.body.appendChild(m);
+  const prevFocus = document.activeElement;
+  const close = () => { m.remove(); try { prevFocus && prevFocus.focus({ preventScroll: true }); } catch {} };
+  m.addEventListener('click', (e) => { if (e.target === m || e.target.closest('[data-close]')) close(); });
+  m.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  const form = m.querySelector('form'), ph = form.phone;
+  ph.addEventListener('input', () => { const d = ph.value.replace(/\D/g, '').slice(0, 11); ph.value = d.length < 4 ? d : d.length < 8 ? `${d.slice(0, 3)}-${d.slice(3)}` : `${d.slice(0, 3)}-${d.slice(3, d.length - 4)}-${d.slice(-4)}`; });
+  setTimeout(() => form.name.focus({ preventScroll: true }), 50);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!form.name.value.trim()) { toast('성함을 입력해 주세요.'); form.name.focus(); return; }
+    if (ph.value.replace(/\D/g, '').length < 9) { toast('연락처를 정확히 입력해 주세요.'); ph.focus(); return; }
+    if (!form.agree.checked) { toast('개인정보 수집·이용에 동의해 주세요.'); return; }
+    const btn = form.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = '접수 중…';
+    const data = Object.fromEntries(new FormData(form)); data.agree = true;
+    data.source = opt.source || `상담하기 팝업 · ${(document.title || '').split('|')[0].trim() || location.pathname}`;
+    try {
+      await api('/api/inquiries', { method: 'POST', body: data });
+      m.querySelector('.mb').innerHTML = `<div class="cs-done"><div class="ic">${icon('check')}</div><h4>상담 신청이 접수되었습니다</h4><p>${esc(cc.done || '담당 장례지도사가 곧 연락드리겠습니다.')}</p><button class="btn btn-accent ck-submit" data-close>확인</button></div>`;
+    } catch (err) { toast(err.message || '잠시 후 다시 시도해 주세요.'); btn.disabled = false; btn.textContent = '상담 신청하기'; }
+  });
+}
+// "상담 신청" 으로 가는 링크·버튼은 모두 팝업으로 (상품·유형 미리 선택)
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-consult], a[href$="#contact"]');
+  if (!t) return;
+  e.preventDefault();
+  const typ = t.dataset.type || '';
+  openConsult({ product: t.dataset.pick || t.dataset.product || '', type: /법인|기업/.test(typ) ? '법인제휴' : /장지/.test(typ) ? '장지상담' : t.dataset.consult || '' });
+});
+addEventListener('load', () => { if (location.hash === '#contact') setTimeout(() => openConsult(), 300); });
+/** 아래쪽에 상담 버튼이 없는 화면에는 본문 끝·푸터 위에 '상담하기' 띠를 붙임 */
+function addConsultBand() {
+  if (document.querySelector('.page-cta, #contact, .consult-band') || !document.getElementById('footer')) return;
+  const s = (window.SITE && window.SITE.settings) || {};
+  const b = document.createElement('section'); b.className = 'consult-band';
+  b.innerHTML = `<div class="wrap"><div class="cb-txt"><strong>장례 준비, 혼자 고민하지 마세요</strong><span>전문 장례지도사가 1:1로 정직하게 안내해 드립니다.</span></div>
+    <div class="cb-act">${s.phoneConsult ? `<a class="cb-tel" href="${tel(s.phoneConsult)}"><small>장례상담</small>${esc(s.phoneConsult)}</a>` : ''}<button type="button" class="btn btn-accent" data-consult>상담하기</button></div></div>`;
+  document.getElementById('footer').before(b);
+}
+
 function openChecklist() {
   const s = (window.SITE && window.SITE.settings) || {};
   if (!s.checklistUrl) return;
