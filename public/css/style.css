@@ -765,8 +765,8 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .bi-row img { width: 100%; height: auto; border-radius: 6px; display: block; }
 .bi-desc p { line-height: 1.9; color: #444; word-break: keep-all; }
 .bi-basic { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
-.bi-basic figure { margin: 0; background: #fff; border: 1px solid #e8e2d8; border-radius: 8px; padding: 34px 20px 18px; text-align: center; }
-.bi-basic img { max-width: 100%; height: auto; max-height: 120px; }
+.bi-basic figure { margin: 0; background: #fff; border: 1px solid #e8e2d8; border-radius: 8px; padding: 34px 20px 18px; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.bi-basic img { display: block; margin: 0 auto; max-width: 100%; height: auto; max-height: 120px; }
 .bi-basic figcaption { margin-top: 14px; color: var(--muted); font-size: calc(14px * var(--fs)); }
 .bi-colors { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
 .bi-color { display: flex; gap: 16px; align-items: center; background: #fff; border: 1px solid #e8e2d8; border-radius: 8px; padding: 16px; }
