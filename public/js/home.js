@@ -105,14 +105,10 @@
 
     contact: () => `<section class="sec contact" id="contact" style="${c.contact.image ? `background-image:url('${esc(asset(c.contact.image))}')` : ''}"><div class="wrap">
       <div class="reveal"><p class="eyebrow">${esc(c.contact.eyebrow)}</p><h2 class="sec-title">${esc(c.contact.title)}</h2><p class="sec-desc">${esc(c.contact.desc)}</p>
-        <div class="calls">
-          <a class="call" href="${tel(s.phoneEmergency)}"><span class="ic">${icon('phone')}</span><span><small>장례접수 · ${esc(s.phoneEmergencyHours)}</small><strong>${esc(s.phoneEmergency)}</strong></span></a>
-          <a class="call" href="${tel(s.phoneConsult)}"><span class="ic">${icon('chat')}</span><span><small>장례상담 · ${esc(s.phoneConsultHours)}</small><strong>${esc(s.phoneConsult)}</strong></span></a>
-        </div>
-        ${s.checklistUrl ? `<button type="button" class="ck-card" data-checklist><span class="ck-ic">PDF</span><span><small>무료 · 전화번호만 입력</small><strong>장례 준비 체크리스트 받기</strong></span>${icon('arrow')}</button>` : ''}</div>
-      <div class="cs-card reveal"><p class="eyebrow">ONLINE</p><h3>온라인 상담 신청</h3><p>성함과 연락처만 남겨주시면<br>전문 장례지도사가 바로 연락드립니다.</p>
-        <button type="button" class="btn btn-accent" data-consult>상담하기</button>
-        <p class="hint">${esc(s.phoneEmergencyHours || '24시간')} 장례접수 <a class="tel-link" href="${tel(s.phoneEmergency)}">${esc(s.phoneEmergency)}</a></p></div>
+        <button type="button" class="btn btn-accent cs-btn" data-consult>상담하기</button></div>
+      <div class="reveal cs-side">
+        ${s.checklistUrl ? `<button type="button" class="ck-card" data-checklist><span class="ck-ic">PDF</span><span><small>무료 · 전화번호만 입력</small><strong>장례 준비 체크리스트 받기</strong></span>${icon('arrow')}</button>` : ''}
+      </div>
     </div></section>`,
   };
 

@@ -1074,3 +1074,10 @@ body:has(.consult-modal) .mbar, body:has(.consult-modal) .float { display: none;
   .consult-modal .mb { padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
   .cs-form textarea { min-height: 64px; }
 }
+
+/* 홈 하단 상담: 왼쪽 글 + 상담하기 버튼, 오른쪽 전화·체크리스트 */
+.contact .cs-btn { margin-top: 32px; min-width: 180px; min-height: 54px; font-size: calc(16px * var(--fs)); }
+.contact .cs-side { align-self: center; }
+.contact .cs-side .calls { margin-top: 0; }
+@media (max-width: 980px) { .contact .cs-side { margin-top: 8px; } }
+.contact .cs-side .ck-card { margin-top: 0; }
