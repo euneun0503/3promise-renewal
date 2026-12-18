@@ -142,6 +142,17 @@ if (!db.brochurePdf) {
   db.brochurePdf = new Date().toISOString();
   save();
 }
+// 사전상담 이벤트: 공지사항 등록 + 팝업 (한 번만, 이후는 관리자에서)
+if (!db.eventPreconsult) {
+  const { EVENT_POST, EVENT_POPUP } = require('./seed-events');
+  if (db.boards.some((b) => b.id === 'brd_notice') && !db.posts.some((p) => p.id === EVENT_POST().id)) db.posts.unshift(EVENT_POST());
+  if (!db.popups.some((p) => p.id === EVENT_POPUP().id)) {
+    db.popups.forEach((p) => { if (p.id === 'pop_1' && p.title === '홈페이지 리뉴얼 안내') p.active = false; }); // 같은 자리에 겹치지 않게 리뉴얼 안내 팝업은 끔
+    db.popups.unshift(EVENT_POPUP());
+  }
+  db.eventPreconsult = new Date().toISOString();
+  save();
+}
 // 기존 홈페이지 이용후기 411건 이전 (한 번만): 이용후기 게시판·게시글 추가, 샘플 후기 카드 교체, 메뉴 연결
 if (!db.boards.some((b) => b.id === 'brd_review' || b.slug === 'review')) {
   db.boards.push(REVIEW_BOARD());

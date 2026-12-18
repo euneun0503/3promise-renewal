@@ -108,6 +108,7 @@ const CONTENT_SCHEMA = [
 
 const P = (category, name, detail = '', price = 0) => ({ category, name, detail, price });
 const { REAL_PRODUCTS, PRODUCT_FEATURES, ABOUT_PAGE, MEMBERSHIP_PAGE } = require('./seed-3promise');
+const { EVENT_POST, EVENT_POPUP } = require('./seed-events');
 const { MEMBERSHIP_CONFIG } = require('./seed-terms');
 const HEALTHPLUS_MENUS = () => [
   { id: 'm7', parentId: '', label: '헬스플러스', type: 'page', target: 'membership', visible: true, order: 7 },
@@ -352,6 +353,7 @@ function buildSeed(hash, initPw = 'admin1234') {
     ],
 
     posts: [
+      EVENT_POST(t),
       { id: 'pst_1', boardId: 'brd_notice', title: '3일의약속 홈페이지 리뉴얼 오픈 안내', content: '<p>안녕하세요, 3일의약속입니다.</p><p>정찰 가격표와 상품 구성을 더 쉽게 확인하실 수 있도록 홈페이지를 새롭게 단장했습니다.</p><ul><li>상품별 구성품 상세 공개</li><li>추가 품목 정찰가 공개</li><li>온라인 사전 상담 신청</li></ul><p>앞으로도 투명한 장례 서비스로 보답하겠습니다.</p>', thumbnail: '', author: '관리자', isNotice: true, visible: true, views: 0, createdAt: t, updatedAt: t },
       { id: 'pst_2', boardId: 'brd_guide', title: '임종 직후 가장 먼저 해야 할 일 5가지', content: '<p><img src="/img/site/post_guide1.jpg" alt="헌화하는 모습" style="width:100%"></p><h3>1. 장례접수 연락</h3><p>24시간 장례접수(1668-0332)로 연락하시면 의전팀장이 출동합니다.</p><h3>2. 사망진단서 발급</h3><p>병원에서 임종하신 경우 담당 의사에게, 자택이라면 119 또는 지정 병원을 통해 발급받습니다. 최소 5~10부를 준비하세요.</p><h3>3. 장례식장 결정</h3><p>예상 조문객 수와 위치를 고려해 정합니다.</p><h3>4. 부고 알림</h3><p>가족·친지에게 장례식장과 발인 일시를 알립니다.</p><h3>5. 장지 방식 결정</h3><p>화장·매장, 봉안당·수목장 등 고인의 뜻을 확인합니다.</p>', thumbnail: '/img/site/post_guide1.jpg', author: '관리자', isNotice: false, visible: true, views: 712, createdAt: t, updatedAt: t },
       { id: 'pst_3', boardId: 'brd_guide', title: '봉안당과 수목장, 무엇이 다를까요?', content: '<p><img src="/img/site/post_guide2.jpg" alt="봉안당 내부" style="width:100%"></p><p>봉안당은 실내 시설에 유골함을 모시는 방식이고, 수목장은 나무 아래 유골을 묻는 자연장의 한 형태입니다.</p><table><tbody><tr><th>구분</th><th>봉안당</th><th>수목장</th></tr><tr><td>장소</td><td>실내 봉안시설</td><td>수목장림</td></tr><tr><td>관리</td><td>시설 관리</td><td>자연 상태</td></tr></tbody></table>', thumbnail: '/img/site/post_guide2.jpg', author: '관리자', isNotice: false, visible: true, views: 846, createdAt: t, updatedAt: t },
@@ -376,7 +378,8 @@ function buildSeed(hash, initPw = 'admin1234') {
     ],
 
     popups: [
-      { id: 'pop_1', title: '홈페이지 리뉴얼 안내', content: '3일의약속 홈페이지가 새롭게 바뀌었습니다.\n정찰 가격표와 상품 구성을 한눈에 확인하세요.', image: '', link: '#products', linkText: '상품 보러가기', width: 400, positionX: 40, positionY: 420, device: 'all', active: true, startDate: '', endDate: '', order: 1 },
+      EVENT_POPUP(),
+      { id: 'pop_1', title: '홈페이지 리뉴얼 안내', content: '3일의약속 홈페이지가 새롭게 바뀌었습니다.\n정찰 가격표와 상품 구성을 한눈에 확인하세요.', image: '', link: '#products', linkText: '상품 보러가기', width: 400, positionX: 40, positionY: 420, device: 'all', active: false, startDate: '', endDate: '', order: 1 },
     ],
 
     products: REAL_PRODUCTS(),
