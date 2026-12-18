@@ -14,7 +14,7 @@
     ['사이트 관리', [['settings', '기본정보·SEO'], ['typography', '글씨체·글자 크기'], ['geo', 'AI 검색·GEO 최적화'], ['menus', '메뉴 관리'], ['sections', '메인 섹션 노출'], ['content', '화면 콘텐츠'], ['pages', '페이지 관리'], ['brochure', '소개서(PPT) 관리'], ['notify', '상담 알림(메일·문자)']]],
     ['배너·팝업', [['banners', '배너 관리'], ['popups', '팝업 관리']]],
     ['상품', [['products', '상품 관리'], ['extras', '추가품목 정찰가']]],
-    ['게시판', [['boards', '게시판 관리'], ['posts', '게시글 관리'], ['reviews', '이용후기'], ['faqs', '자주 묻는 질문']]],
+    ['게시판', [['boards', '게시판 관리'], ['posts', '게시글 관리'], ['reviews', '메인 후기 카드'], ['faqs', '자주 묻는 질문']]],
     ['헬스플러스', [['members', '헬스플러스 회원'], ['membership', '가입·결제 설정']]],
     ['SNS', [['sns-studio', 'SNS 배포'], ['sns-history', '배포 이력'], ['sns-accounts', 'SNS 계정']]],
   ];
@@ -79,7 +79,7 @@
   }
 
   /* ---------- 활동 기록 문구 ---------- */
-  const COL_LABEL = { banners: '배너', popups: '팝업', products: '상품', extras: '추가품목', reviews: '이용후기', faqs: 'FAQ', notices: '공지', inquiries: '상담신청', customers: '고객', funerals: '장례', staff: '의전팀장', admins: '관리자 계정', menus: '메뉴', boards: '게시판', posts: '게시글', pages: '페이지', members: '헬스플러스 회원' };
+  const COL_LABEL = { banners: '배너', popups: '팝업', products: '상품', extras: '추가품목', reviews: '메인 후기 카드', faqs: 'FAQ', notices: '공지', inquiries: '상담신청', customers: '고객', funerals: '장례', staff: '의전팀장', admins: '관리자 계정', menus: '메뉴', boards: '게시판', posts: '게시글', pages: '페이지', members: '헬스플러스 회원' };
   const SENSITIVE_READ = { customers: '고객 DB 조회', inquiries: '상담신청 조회', funerals: '장례 목록 조회', members: '헬스플러스 회원 조회', 'member-orders': '헬스플러스 결제 내역 조회' };
   const itemLabel = (x) => (x && (x.no ? `${x.no}${x.name || x.deceased ? ' ' + (x.name || x.deceased) : ''}` : x.title || x.name || x.username || x.label || x.question)) || '';
   function describe(method, p, body, item) {

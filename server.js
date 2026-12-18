@@ -59,7 +59,7 @@ const COLLECTIONS = {
   popups: { label: '팝업' },
   products: { label: '상품' },
   extras: { label: '추가품목' },
-  reviews: { label: '이용후기' },
+  reviews: { label: '메인 후기 카드' },
   faqs: { label: 'FAQ' },
   notices: { label: '언론홍보/공지' },
   inquiries: { label: '상담신청' },

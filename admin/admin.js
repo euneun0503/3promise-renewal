@@ -948,11 +948,11 @@ const R = {
     beforeSave: (b, old) => { b.slug = String(b.slug).toLowerCase().replace(/[^a-z0-9-_]/g, ''); if (!b.slug) return (toast('영문 주소를 입력하세요', 1), null); const tp = b.template ?? (old && old.template); if (tp && PAGE_TPL.TEMPLATES[tp]) b.content = PAGE_TPL.toHtml({ ...(old || {}), ...b, template: tp }); return b; },
   },
   reviews: {
-    col: 'reviews', title: '이용후기', copy: true, search: ['title', 'author', 'content'],
-    desc: '메인 "이용후기" 영역에 최신순 6개까지 표시됩니다. 실제 고객의 동의를 받은 후기만 게시하세요.',
+    col: 'reviews', title: '메인 후기 카드', copy: true, search: ['title', 'author', 'content'],
+    desc: '홈페이지 <b>첫 화면 "이용후기" 칸</b>에 보이는 짧은 후기 카드입니다 (최신순 6개). <b>이용후기 게시판의 글과는 따로 저장</b>되니, 게시판 글을 고쳐도 여기는 바뀌지 않습니다. 카드의 "연결 주소"에 게시판 글 주소를 넣으면 카드를 눌렀을 때 그 글로 갑니다. 실제 고객의 동의를 받은 후기만 게시하세요.',
     columns: [{ label: '제목', render: (r) => `<div class="strong">${esc(r.title)}</div><div class="sub">${esc((r.content || '').slice(0, 50))}</div>` }, { label: '작성자', key: 'author' }, { label: '상품', key: 'product' }, { label: '날짜', key: 'date' }, { label: '노출', key: 'visible', toggle: true }],
     defaults: () => ({ visible: true, rating: 5, date: new Date().toISOString().slice(0, 10) }),
-    fields: [{ key: 'title', label: '제목', type: 'text', required: true, full: true }, { key: 'content', label: '내용', type: 'textarea', rows: 5 }, { key: 'author', label: '작성자 (예: 김○○ 님)', type: 'text' }, { key: 'region', label: '지역', type: 'text' }, { key: 'product', label: '이용 상품', type: 'select', options: () => ['', ...(CACHE.products || []).map((p) => p.name)] }, { key: 'rating', label: '별점', type: 'select', options: [5, 4, 3, 2, 1] }, { key: 'date', label: '날짜', type: 'date' }, { key: 'visible', label: '노출', type: 'switch' }],
+    fields: [{ key: 'title', label: '제목', type: 'text', required: true, full: true }, { key: 'content', label: '내용', type: 'textarea', rows: 5 }, { key: 'link', label: '연결 주소 (선택)', type: 'text', full: true, placeholder: 'board.html?b=review&id=… (이용후기 게시판 글 주소)', hint: '넣으면 카드를 눌렀을 때 그 글로 이동합니다' }, { key: 'author', label: '작성자 (예: 김○○ 님)', type: 'text' }, { key: 'region', label: '지역', type: 'text' }, { key: 'product', label: '이용 상품', type: 'select', options: () => ['', ...(CACHE.products || []).map((p) => p.name)] }, { key: 'rating', label: '별점', type: 'select', options: [5, 4, 3, 2, 1] }, { key: 'date', label: '날짜', type: 'date' }, { key: 'visible', label: '노출', type: 'switch' }],
     beforeSave: (b) => ({ ...b, rating: Number(b.rating) }),
   },
   faqs: {
@@ -1047,7 +1047,7 @@ const NAV = [
   ['헬스플러스', [['members', '헬스플러스 회원', 'user'], ['membership', '가입·결제 설정', 'set']]],
   ['상품', [['products', '상품 관리', 'box'], ['extras', '추가품목 정찰가', 'tag']]],
   ['배너·팝업', [['banners', '배너 관리', 'banner'], ['popups', '팝업 관리', 'pop']]],
-  ['게시판', [['boards', '게시판 관리', 'board'], ['posts', '게시글 관리', 'doc'], ['reviews', '이용후기', 'star'], ['faqs', '자주 묻는 질문', 'faq']]],
+  ['게시판', [['boards', '게시판 관리', 'board'], ['posts', '게시글 관리', 'doc'], ['reviews', '메인 후기 카드', 'star'], ['faqs', '자주 묻는 질문', 'faq']]],
   ['SNS', [['sns-studio', 'SNS 배포', 'share'], ['sns-history', '배포 이력', 'hist'], ['sns-accounts', 'SNS 계정', 'key']]],
   ['사이트 관리', [['settings', '기본정보·SEO', 'set'], ['typography', '글씨체·글자 크기', 'text'], ['geo', 'AI 검색·GEO 최적화', 'text'], ['menus', '메뉴 관리', 'menu'], ['sections', '메인 섹션 노출', 'layout'], ['content', '화면 콘텐츠', 'text'], ['pages', '페이지 관리', 'page'], ['brochure', '소개서(PPT) 관리', 'doc'], ['notify', '상담 알림(메일·문자)', 'bell']]],
   ['설정', [['admins', '관리자·권한', 'lock'], ['vault', '회원정보 금고 (암호화)', 'key'], ['pg', '결제 모듈 (이노페이)', 'won'], ['activity', '활동 기록·접속', 'hist'], ['password', '비밀번호 변경', 'key']]],
