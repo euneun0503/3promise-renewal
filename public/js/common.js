@@ -141,8 +141,8 @@ function renderFooter(site) {
     <div class="top">
       <div><span class="logo-text">${esc(s.logoText)}</span><p style="margin-top:8px">${esc(s.slogan)}</p></div>
       <div class="fcalls">
-        <a href="${tel(s.phoneConsult)}"><small>장례상담 · ${esc(s.phoneConsultHours)}</small><strong>${esc(s.phoneConsult)}</strong></a>
-        <a href="${tel(s.phoneEmergency)}"><small>장례접수 · ${esc(s.phoneEmergencyHours)}</small><strong>${esc(s.phoneEmergency)}</strong></a>
+        <a href="${tel(s.phoneConsult)}" title="누르면 전화 연결" aria-label="장례상담 ${esc(s.phoneConsult)} 전화 걸기"><small>장례상담 · ${esc(s.phoneConsultHours)}</small><strong>${icon('phone')}${esc(s.phoneConsult)}</strong></a>
+        <a href="${tel(s.phoneEmergency)}" title="누르면 전화 연결" aria-label="장례접수 ${esc(s.phoneEmergency)} 전화 걸기"><small>장례접수 · ${esc(s.phoneEmergencyHours)}</small><strong>${icon('phone')}${esc(s.phoneEmergency)}</strong></a>
       </div>
     </div>
     <div class="links"><a href="page.html?p=privacy">개인정보처리방침</a><a href="page.html?p=terms">이용약관</a>${sns.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('')}</div>
@@ -397,7 +397,7 @@ function addConsultBand() {
   const s = (window.SITE && window.SITE.settings) || {};
   const b = document.createElement('section'); b.className = 'consult-band';
   b.innerHTML = `<div class="wrap"><div class="cb-txt"><strong>장례 준비, 혼자 고민하지 마세요</strong><span>전문 장례지도사가 1:1로 정직하게 안내해 드립니다.</span></div>
-    <div class="cb-act">${s.phoneConsult ? `<a class="cb-tel" href="${tel(s.phoneConsult)}"><small>장례상담</small>${esc(s.phoneConsult)}</a>` : ''}<button type="button" class="btn btn-accent" data-consult>상담하기</button></div></div>`;
+    <div class="cb-act"><button type="button" class="btn btn-accent" data-consult>상담하기</button></div></div>`;
   document.getElementById('footer').before(b);
 }
 

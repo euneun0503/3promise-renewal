@@ -481,6 +481,10 @@ a.rev:hover { border-color: var(--accent); box-shadow: 0 8px 24px rgba(0,0,0,.06
 .tel-link { color: inherit; text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; font-weight: 600; }
 .footer .fcalls a { display: block; }
 .footer .fcalls a:hover strong { color: #d9bf91; }
+.footer .fcalls a { cursor: pointer; }
+.footer .fcalls strong { display: inline-flex; align-items: center; gap: 8px; }
+.footer .fcalls strong svg { width: .8em; height: .8em; flex: none; color: #d9bf91; }
+@media (min-width: 761px) { .footer .fcalls { margin-right: 76px; } } /* 오른쪽 아래 떠 있는 전화·상담 버튼과 겹치지 않게 */
 .float a, .float button { position: relative; cursor: pointer; border: 0; }
 .float a.lite, .float button.lite { background: var(--white); color: var(--ink); border: 1px solid var(--line); }
 .float .lbl { position: absolute; right: 70px; top: 50%; transform: translateY(-50%) translateX(6px); background: var(--ink); color: #fff; font-size: calc(13px * var(--fs)); line-height: 1.35; padding: 9px 14px; border-radius: 6px; white-space: nowrap; opacity: 0; pointer-events: none; transition: .2s; text-align: right; }
