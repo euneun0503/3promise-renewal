@@ -9,7 +9,7 @@
  *  4) 서버가 이노페이 승인 API(https://api.innopay.co.kr/v1/transactions/pay)를
  *     Payment-Token · Merchant-Key 헤더로 호출 → 금액·주문번호가 맞을 때만 가입 완료
  *
- * MID · MerchantKey 는 관리자 > 헬스플러스 > 결제 모듈(마스터 전용)에서 넣고, 연결 테스트를 통과해야 켤 수 있습니다 (MerchantKey 는 암호화 저장).
+ * MID · MerchantKey 는 관리자 > 설정 > 결제 모듈(마스터 전용)에서 넣고, 연결 테스트를 통과해야 켤 수 있습니다 (MerchantKey 는 암호화 저장).
  * 결제 설정 전에는 결제 없이 "가입 신청(결제 대기)"으로 받아 담당자가 결제를 안내합니다.
  */
 const crypto = require('crypto');

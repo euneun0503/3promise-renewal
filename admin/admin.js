@@ -782,9 +782,9 @@ const NAV = [
   ['배너·팝업', [['banners', '배너 관리', 'banner'], ['popups', '팝업 관리', 'pop']]],
   ['상품', [['products', '상품 관리', 'box'], ['extras', '추가품목 정찰가', 'tag']]],
   ['게시판', [['boards', '게시판 관리', 'board'], ['posts', '게시글 관리', 'doc'], ['reviews', '이용후기', 'star'], ['faqs', '자주 묻는 질문', 'faq']]],
-  ['헬스플러스', [['members', '헬스플러스 회원', 'user'], ['membership', '가입·결제 설정', 'set'], ['pg', '결제 모듈 (마스터)', 'key']]],
+  ['헬스플러스', [['members', '헬스플러스 회원', 'user'], ['membership', '가입·결제 설정', 'set']]],
   ['SNS', [['sns-studio', 'SNS 배포', 'share'], ['sns-history', '배포 이력', 'hist'], ['sns-accounts', 'SNS 계정', 'key']]],
-  ['설정', [['admins', '관리자·권한', 'lock'], ['activity', '활동 기록·접속', 'hist'], ['password', '비밀번호 변경', 'key']]],
+  ['설정', [['admins', '관리자·권한', 'lock'], ['pg', '결제 모듈 (이노페이)', 'won'], ['activity', '활동 기록·접속', 'hist'], ['password', '비밀번호 변경', 'key']]],
 ];
 const TITLES = Object.fromEntries(NAV.flatMap(([, items]) => items.map(([k, t]) => [k, t])));
 const SCREENS = {};
