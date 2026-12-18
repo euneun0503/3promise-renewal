@@ -1916,7 +1916,7 @@ async function openVaultDialog(after) {
   const d = dialog('개인정보 열기', `<div class="vk-step1">
       <p style="margin-top:0"><b>① 내 USB의 열쇠 파일</b>을 고르면 <b>② 내 휴대폰</b>(${esc(VAULT.myPhone || '등록 안 됨')})으로 인증번호가 갑니다.</p>
       <button type="button" class="btn btn-p" data-pick style="width:100%;min-height:52px;font-size:15px">🔑 USB에서 열쇠 파일 고르기 (.3pkey)</button>
-      <p class="hint" style="margin:8px 0 0">${canPick ? '크롬·엣지: USB를 꽂아 둔 동안만 열려 있고, 빼면 바로 잠깁니다.' : (TOUCH_DEV ? '태블릿: USB(C타입)를 꽂고 → 파일 앱에서 USB → 열쇠 파일(.3pkey)을 고르세요. 태블릿은 USB를 뺐는지 알 수 없어 30분마다 다시 열어야 합니다.' : '이 브라우저는 USB 확인을 못 해 30분마다 다시 열어야 합니다. 크롬·엣지를 쓰시면 USB를 꽂아 둔 동안 계속 열립니다.')}</p>
+      <p class="hint" style="margin:8px 0 0">${canPick ? '크롬·엣지: USB를 꽂아 둔 동안만 열려 있고, 빼면 바로 잠깁니다.' : (TOUCH_DEV ? '태블릿: USB(C타입)를 꽂고 → 파일 앱에서 USB → 열쇠 파일(.3pkey)을 고르세요. 태블릿은 USB를 뺐는지 알 수 없어 4시간마다 다시 열어야 합니다.' : '이 브라우저는 USB 확인을 못 해 4시간마다 다시 열어야 합니다. 크롬·엣지를 쓰시면 USB를 꽂아 둔 동안 계속 열립니다.')}</p>
       ${ACCESS.isMaster(ME) ? `<details style="margin-top:14px"><summary class="hint" style="cursor:pointer">마스터: 시크릿키·비상 복구키로 열기</summary><div style="display:flex;gap:6px;margin-top:8px">${secretInput('HP-… 또는 RC-…')}<button type="button" class="btn" data-text>확인</button></div></details>` : ''}
     </div>
     <div class="vk-step2" hidden><p style="margin-top:0"><b>② 인증번호</b> — <span data-to></span>(으)로 보냈습니다. 5분 안에 넣어 주세요.</p>
@@ -2023,7 +2023,8 @@ SCREENS.vault = async (root) => {
     <li>관리자·권한에서 각 관리자의 <b>휴대폰 번호</b>를 등록하고, 상담 알림(메일·문자)에서 <b>문자 발송 설정</b>을 해 둡니다.</li>
     <li>마스터가 이 화면에서 관리자마다 <b>열쇠 파일</b>을 발급해 각자의 USB에 넣어 줍니다.</li>
     <li>관리자는 관리자 화면 위쪽 <b>"🔒 개인정보 잠김 · 열쇠로 열기"</b> → USB의 열쇠 파일 고르기 → 휴대폰 인증번호 입력.</li>
-    <li>크롬·엣지에서는 USB를 꽂아 둔 동안 열려 있고, <b>빼면 바로 잠깁니다.</b> (최대 8시간 · 다른 브라우저는 30분)</li>
+    <li>크롬·엣지에서는 USB를 꽂아 둔 동안 열려 있고, <b>빼면 바로 잠깁니다.</b> (최대 8시간 · 태블릿·다른 브라우저는 4시간)</li>
+    <li>PC용·태블릿용처럼 USB를 두 개 쓰면 <b>한 사람에게 열쇠를 두 개</b> 발급하세요(이름표: "PC USB", "태블릿 USB"). 하나를 잃어버려도 그것만 폐기하면 됩니다.</li>
     <li>USB를 잃어버리면 이 화면에서 그 열쇠를 <b>폐기</b>하고 새로 발급하세요.</li></ol></div></div>`));
 };
 

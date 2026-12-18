@@ -186,7 +186,7 @@
       const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
       const isM = me.role === 'super';
       if (a === 'status') return json({ setup: !!V, unlocked: vOpen(), mode: vOpen() ? window.__vaultMode : '', until: vOpen() ? window.__vaultUntil : 0, hard: vOpen() ? window.__vaultHard : 0, createdAt: V ? V.createdAt : '', rotatedAt: V ? V.rotatedAt || '' : '', fingerprint: V ? 'demo' : '', myPhone: me.phone ? mPhone(me.phone) : '', plain: V ? 0 : db.members.length, master: isM, openSessions: vOpen() ? 1 : 0, phonesMissing: db.admins.filter((x) => x.active !== false && !x.phone).map((x) => x.name || x.username), demo: true });
-      const openNow = (mode) => { const t = Date.now(); window.__vaultMode = mode; window.__vaultHard = t + 8 * 3600e3; window.__vaultUntil = t + (mode === 'usb' ? 90e3 : 30 * 60e3); };
+      const openNow = (mode) => { const t = Date.now(); window.__vaultMode = mode; window.__vaultHard = t + 8 * 3600e3; window.__vaultUntil = t + (mode === 'usb' ? 90e3 : mode === 'file' ? 4 * 3600e3 : 30 * 60e3); };
       if (a === 'setup') { if (V) return err('이미 설정되어 있습니다.'); const s = mk('HP'), r = mk('RC'); db.vaultDemo = { s: norm(s), r: norm(r), keys: {}, createdAt: now() }; save(); openNow('text'); return json({ ok: true, secretKey: s, recoveryKey: r, sealed: db.members.length }); }
       if (!V) return err('아직 설정되지 않았습니다.');
       V.keys = V.keys || {};

@@ -11,6 +11,7 @@
  *    열쇠들은 서버에 저장하지 않습니다 → data/db.json · data/secret.key 가 새어도 열쇠 없이는 못 엽니다.
  *  - 관리자: 열쇠 파일(또는 마스터 시크릿키) + 본인 휴대폰 문자 인증 → 그 접속(세션)만 잠금 해제. 개인키는 메모리에만.
  *  - USB 모드: 화면이 15초마다 USB 안 열쇠 파일이 있는지 확인해 신호를 보냅니다. 신호가 끊기면(USB 뺌·창 닫음) 90초 안에 잠김.
+ *  - 태블릿처럼 USB를 확인할 수 없는 곳은 열쇠 파일로 연 뒤 4시간. 시크릿키로 연 경우 30분.
  *  - 최대 8시간, 로그아웃·"잠그기"·서버 재시작 때 잠김. 열람·수정·엑셀은 활동 기록에 남김.
  */
 const crypto = require('crypto');
@@ -20,7 +21,7 @@ module.exports = function vaultModule({ app, auth, db, save, sendSms, logActivit
   const b64 = (b) => Buffer.from(b).toString('base64');
   const unb64 = (s) => Buffer.from(String(s || ''), 'base64');
   const V = () => db.vault || null;
-  const BEAT_MS = 90e3, MAX_MS = 8 * 3600e3, PLAIN_MS = 30 * 60e3;
+  const BEAT_MS = 90e3, MAX_MS = 8 * 3600e3, PLAIN_MS = 30 * 60e3, FILE_MS = 4 * 3600e3; // 태블릿 등 USB 확인이 안 되는 곳: 열쇠 파일로 연 뒤 4시간
 
   /* ---------- 암호화할 칸 (기록 종류별) ---------- */
   const PII = ['name', 'phone', 'birth', 'gender', 'email', 'zip', 'address', 'addressDetail']; // 헬스플러스 회원
@@ -258,7 +259,7 @@ module.exports = function vaultModule({ app, auth, db, save, sendSms, logActivit
     if (!crypto.timingSafeEqual(Buffer.from(hashCode(code)), Buffer.from(p.otpHash))) { p.tries++; return res.status(400).json({ error: `인증번호가 맞지 않습니다. (${5 - p.tries}번 남음)` }); }
     pending.delete(sid);
     const t = Date.now(), mode = p.via === 'file' && p.presence ? 'usb' : p.via === 'file' ? 'file' : 'text';
-    unlocked.set(sid, { priv: p.priv, until: t + (mode === 'usb' ? BEAT_MS : PLAIN_MS), hard: t + MAX_MS, mode, kid: p.kid, by: req.admin.id });
+    unlocked.set(sid, { priv: p.priv, until: t + (mode === 'usb' ? BEAT_MS : mode === 'file' ? FILE_MS : PLAIN_MS), hard: t + MAX_MS, mode, kid: p.kid, by: req.admin.id });
     logActivity(req, req.admin, { action: '개인정보 열기', menu: '회원정보 금고', target: mode === 'usb' ? 'USB 열쇠 + 휴대폰 인증' : p.via === 'file' ? '열쇠 파일 + 휴대폰 인증' : (p.via === 'recovery' ? '비상 복구키' : '시크릿키') + ' + 휴대폰 인증' });
     res.json({ ok: true, mode, until: Math.min(unlocked.get(sid).until, unlocked.get(sid).hard), hard: t + MAX_MS, viewUntil: unlocked.get(sid).until });
   });

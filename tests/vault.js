@@ -180,6 +180,11 @@ const srv = app.listen(0, async () => {
     r = await post('/api/admin/vault/verify', { code: otp.body.testCode });
     eq(r.body.mode, 'usb', 'USB 모드'); ok(r.body.until < Date.now() + 120e3, 'USB 모드는 신호가 끊기면 곧 잠김');
     eq((await post('/api/admin/vault/beat')).body.ok, true, 'USB 확인 신호');
+    // 태블릿(USB 확인 불가): 열쇠 파일로 열면 4시간
+    await post('/api/admin/vault/end'); eq(await login('v_staff', 'pw-1234'), 200);
+    otp = await post('/api/admin/vault/key', { file: kf.body.file, presence: false });
+    r = await post('/api/admin/vault/verify', { code: otp.body.testCode });
+    eq(r.body.mode, 'file'); ok(r.body.until > Date.now() + 3.9 * 3600e3 && r.body.until < Date.now() + 4.1 * 3600e3, '태블릿은 4시간');
     eq((await call(`/api/admin/members/${m2.id}/pii`)).status, 200, '직원도 열쇠+인증 후 열람');
     eq((await call('/api/admin/inquiries')).body.find((x) => x.no === q.body.no).name, '박상담');
     await post('/api/admin/vault/end', { reason: 'USB 빠짐' });
