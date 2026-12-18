@@ -191,6 +191,18 @@
     }
     if (path === '/api/admin/members' && method === 'GET') return json(db.members.map(memView));
     if (path === '/api/admin/members' && method === 'POST') { const it = { id: uid('mem_'), status: '정상', usedCount: 0, ...body, no: body.no || 'HP' + String(db.members.length + 1).padStart(5, '0'), createdAt: now(), updatedAt: now() }; db.members.unshift(it); save(); return json(memView(it)); }
+    if (path === '/api/admin/members/import') {
+      const rows = (body.rows || []).slice(0, 2000); let added = 0, updated = 0; const skipped = [];
+      const known = new Set(db.members.map((x) => String(x.phone || '').replace(/\D/g, '')));
+      rows.forEach((r) => { const o = { ...r }; const line = o._line; delete o._line; if ('marketing' in o) o.marketing = /^(예|y|yes|true|동의|1)$/i.test(String(o.marketing));
+        const ex = o.no && db.members.find((x) => x.no === o.no);
+        if (ex) { delete o.no; Object.assign(ex, o, { updatedAt: now() }); updated++; return; }
+        if (!o.name || !o.phone) { skipped.push({ line, name: '', reason: '이름과 휴대폰은 꼭 적어야 합니다' }); return; }
+        const d = String(o.phone).replace(/\D/g, ''); if (known.has(d)) { skipped.push({ line, name: mName(o.name), reason: '같은 휴대폰 번호의 회원이 이미 있습니다' }); return; } known.add(d);
+        const it = { id: uid('mem_'), status: '정상', usedCount: 0, ...o, no: o.no || 'HP' + String(db.members.length + 1).padStart(5, '0'), source: '엑셀 업로드', createdAt: o.joinedAt ? new Date(o.joinedAt).toISOString() : now(), updatedAt: now() }; delete it.joinedAt;
+        db.members.unshift(it); added++; });
+      save(); return json({ ok: true, added, updated, skipped });
+    }
     if (path === '/api/admin/members/export') { const e = needView(); if (e) return e; const ids = new Set(body.ids || []); return json(db.members.filter((x) => ids.has(x.id)).map((x) => ({ id: x.id, ...Object.fromEntries(PIIK.map((k) => [k, x[k] || ''])) }))); }
     if ((m = path.match(/^\/api\/admin\/members\/([\w-]+)\/pii$/))) { const e = needView(); if (e) return e; const x = db.members.find((y) => y.id === m[1]); if (!x) return err('없음', 404); return json(Object.fromEntries(PIIK.map((k) => [k, x[k] || '']))); }
     if ((m = path.match(/^\/api\/admin\/members\/([\w-]+)$/))) {

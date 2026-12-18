@@ -217,6 +217,52 @@ module.exports = function vaultModule({ app, auth, db, save, sendSms, logActivit
     logActivity(req, req.admin, { action: '회원정보 열람', menu: '헬스플러스 회원', target: `${m.no} ${m.nameMask || ''}` });
     res.json(pii);
   });
+  /** 엑셀 업로드로 회원 여러 명 등록·수정 (개인정보는 저장할 때 바로 암호화)
+   *  - 회원번호가 있는 회원이면: 상태·메모 등은 바로 수정, 개인정보(이름·연락처 등) 수정은 휴대폰 인증 중일 때만
+   *  - 없으면 새 회원. 같은 휴대폰 번호의 회원이 이미 있으면 건너뜀 */
+  app.post('/api/admin/members/import', auth, (req, res) => {
+    const rows = Array.isArray((req.body || {}).rows) ? req.body.rows.slice(0, 2000) : [];
+    if (!rows.length) return res.status(400).json({ error: '올릴 회원이 없습니다.' });
+    const digits = (s) => String(s || '').replace(/\D/g, '');
+    const plainOf = (m) => (m.enc ? (priv ? open(m.enc) : null) : m);
+    const known = new Set(); let unknownPhones = false;
+    db.members.forEach((m) => { const p = plainOf(m); if (p && p.phone) known.add(digits(p.phone)); else if (m.enc) unknownPhones = true; });
+    const maskKey = (n, p) => maskName(n) + '|' + maskPhone(p);
+    const masksSeen = new Set(db.members.map((m) => (m.nameMask || maskName(m.name)) + '|' + (m.phoneMask || maskPhone(m.phone))));
+    const OK_ST = ['정상', '결제 전', '해지', '환불'];
+    let added = 0, updated = 0; const skipped = [];
+    rows.forEach((r, i) => {
+      const line = r._line || i + 2;
+      const o = {}; Object.keys(r).forEach((k) => { if (k !== '_line' && r[k] !== '' && r[k] != null) o[k] = typeof r[k] === 'string' ? r[k].trim().slice(0, 500) : r[k]; });
+      if (o.status && !OK_ST.includes(o.status)) delete o.status;
+      if ('marketing' in o) o.marketing = /^(예|y|yes|true|o|동의|1)$/i.test(String(o.marketing));
+      ['usedCount', 'fee'].forEach((k) => { if (k in o) o[k] = Number(String(o[k]).replace(/[^\d.-]/g, '')) || 0; });
+      const ex = o.no ? db.members.find((m) => m.no === o.no) : null;
+      if (ex) {
+        const pii = PII.filter((k) => k in o);
+        if (pii.length && ex.enc && !viewOk(req)) { pii.forEach((k) => delete o[k]); skipped.push({ line, name: ex.nameMask, reason: '개인정보 수정은 휴대폰 인증 후 다시 올려 주세요 (나머지 칸은 반영)' }); }
+        if (pii.some((k) => k in o)) {
+          const cur = (ex.enc ? open(ex.enc) : Object.fromEntries(PII.map((k) => [k, ex[k]]))) || {};
+          PII.forEach((k) => { if (k in o) { cur[k] = o[k]; delete o[k]; } });
+          if (V()) Object.assign(ex, masks(cur), { enc: seal(cur) }); else Object.assign(ex, cur);
+        }
+        delete o.no; Object.assign(ex, o, { updatedAt: now() }); updated++;
+        return;
+      }
+      if (!o.name || !o.phone) { skipped.push({ line, name: o.name ? maskName(o.name) : '', reason: '이름과 휴대폰은 꼭 적어야 합니다' }); return; }
+      const d = digits(o.phone);
+      if (known.has(d) || (unknownPhones && masksSeen.has(maskKey(o.name, o.phone)))) { skipped.push({ line, name: maskName(o.name), reason: known.has(d) ? '같은 휴대폰 번호의 회원이 이미 있습니다' : '같은 이름·번호로 보이는 회원이 이미 있습니다 (금고 잠김으로 정확히 비교 못 함)' }); return; }
+      known.add(d); masksSeen.add(maskKey(o.name, o.phone));
+      const item = { id: 'mem_' + crypto.randomBytes(6).toString('hex'), status: '정상', usedCount: 0, ...o, no: o.no || 'HP' + String(db.members.length + 1).padStart(5, '0'), source: '엑셀 업로드', createdAt: o.joinedAt ? new Date(o.joinedAt).toISOString() : now(), updatedAt: now() };
+      delete item.joinedAt;
+      if (isNaN(new Date(item.createdAt))) item.createdAt = now();
+      sealRecord(item); db.members.unshift(item); added++;
+    });
+    save();
+    logActivity(req, req.admin, { action: '회원 엑셀 업로드', menu: '헬스플러스 회원', target: `추가 ${added} · 수정 ${updated} · 건너뜀 ${skipped.length}` });
+    res.json({ ok: true, added, updated, skipped });
+  });
+
   /** 엑셀용 원문 (인증 후, 선택한 회원만) */
   app.post('/api/admin/members/export', auth, (req, res) => {
     if (!need(req, res)) return;

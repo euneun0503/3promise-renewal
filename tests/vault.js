@@ -105,6 +105,25 @@ const srv = app.listen(0, async () => {
     eq((await post('/api/admin/vault/unlock', { key: setup.body.secretKey })).status, 400, '이전 시크릿키 무효');
     eq((await post('/api/admin/vault/unlock', { key: rot.body.key })).status, 200, '새 시크릿키로 해제');
 
+    /* 7-1. 엑셀 업로드: 암호화 저장 · 같은 번호 건너뜀 · 회원번호로 수정 (인증 전에는 개인정보 수정 안 함) */
+    await post('/api/admin/vault/end');
+    const imp = await post('/api/admin/members/import', { rows: [
+      { _line: 2, name: '정엑셀', phone: '010-5555-6666', birth: '1955-05-05', address: '부산 해운대구 업로드로 1', status: '정상', marketing: '예', fee: '100,000' },
+      { _line: 3, name: '중복이', phone: '010-3333-4444' },
+      { _line: 4, name: '', phone: '010-7777-0000' },
+      { _line: 5, no: m2.no, memo: '엑셀로 메모 수정', name: '바꾸려함' },
+    ] });
+    eq(imp.status, 200); eq(imp.body.added, 1, '1명 추가'); eq(imp.body.updated, 1, '회원번호로 1명 수정');
+    ok(imp.body.skipped.some((s) => s.line === 3 && /같은 휴대폰/.test(s.reason)), '같은 번호 건너뜀');
+    ok(imp.body.skipped.some((s) => s.line === 4), '이름 없는 줄 건너뜀');
+    ok(imp.body.skipped.some((s) => s.line === 5 && /인증/.test(s.reason)), '인증 전 개인정보 수정은 건너뜀');
+    await flush(); f = fileText();
+    ok(!f.includes('정엑셀') && !f.includes('010-5555-6666') && !f.includes('업로드로'), '엑셀로 올린 회원도 평문 없음');
+    list = (await call('/api/admin/members')).body;
+    const mx = list.find((m) => m.nameMask === '정○셀'); ok(mx && mx.encrypted && mx.marketing === true && mx.fee === 100000 && mx.source === '엑셀 업로드', '엑셀 회원 저장 값');
+    ok(list.find((m) => m.id === m2.id).memo === '엑셀로 메모 수정' && list.find((m) => m.id === m2.id).nameMask === '이○호', '메모만 수정, 이름은 그대로');
+    ok(JSON.stringify((await call('/api/admin/activity')).body).includes('회원 엑셀 업로드'), '업로드 기록');
+
     /* 8. 권한 */
     eq((await post('/api/admin/admins', { username: 'v_staff', password: 'pw-1234', name: '직원', role: 'staff', perms: ['members'], phone: '010-7777-6666' })).status, 200);
     eq((await post('/api/admin/admins', { username: 'v_other', password: 'pw-1234', name: '외부', role: 'staff', perms: ['posts'] })).status, 200);

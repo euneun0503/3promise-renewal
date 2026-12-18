@@ -421,6 +421,81 @@ async function copyPicker(editor, ctx) {
   list.onchange = (e) => { const doc = docs.find((x) => x.id === e.target.value); pv.hidden = false; pv.innerHTML = doc.content || '(내용 없음)'; };
 }
 
+/* ===== 헬스플러스 회원 엑셀 업로드 (서식 샘플 → 작성 → 업로드, 개인정보는 저장 즉시 암호화) ===== */
+const MEM_XL = [
+  ['no', '회원번호', 12, '비워두면 자동으로 붙습니다. 있는 회원을 고칠 때만 적으세요.'],
+  ['name', '이름 (필수)', 12, ''], ['phone', '휴대폰 (필수)', 16, '010-0000-0000'],
+  ['birth', '생년월일', 13, '1960-01-01'], ['gender', '성별', 8, '남 / 여'],
+  ['email', '이메일', 24, ''], ['zip', '우편번호', 10, ''], ['address', '주소', 34, ''], ['addressDetail', '상세주소', 18, ''],
+  ['status', '상태', 10, '정상 / 결제 전 / 해지 / 환불 (비우면 정상)'], ['joinedAt', '가입일', 13, '2026-12-18 (비우면 오늘)'],
+  ['fee', '가입비', 11, '100000'], ['payMethod', '결제수단', 11, '카드 / 계좌이체 / 현금'], ['marketing', '마케팅 동의', 11, '예 / 아니오'],
+  ['usedCount', '사용한 구좌 수', 11, '0'], ['memo', '메모', 30, ''],
+];
+async function memberXlsxTemplate() {
+  await xlSave('헬스플러스_회원등록_서식', (wb) => {
+    const ws = xlSheet(wb, '회원 등록', MEM_XL.map(([key, label, width]) => ({ key, label, width })), []);
+    for (let r = 2; r <= 501; r++) {
+      ws.getCell(r, 5).dataValidation = { type: 'list', allowBlank: true, formulae: ['"남,여"'] };
+      ws.getCell(r, 10).dataValidation = { type: 'list', allowBlank: true, formulae: ['"정상,결제 전,해지,환불"'] };
+      ws.getCell(r, 14).dataValidation = { type: 'list', allowBlank: true, formulae: ['"예,아니오"'] };
+      [3, 4, 7, 11].forEach((col) => (ws.getCell(r, col).numFmt = '@')); // 0으로 시작하는 번호·날짜가 바뀌지 않게 글자로
+    }
+    const ex = xlSheet(wb, '작성 예시', MEM_XL.map(([key, label, width]) => ({ key, label, width })), [
+      { name: '홍길동', phone: '010-1234-5678', birth: '1958-03-02', gender: '남', email: 'hong@example.com', zip: '04519', address: '서울 중구 세종대로 135', addressDetail: '101호', status: '정상', joinedAt: '2026-12-18', fee: 100000, payMethod: '카드', marketing: '예', usedCount: 0, memo: '예시입니다. 실제 등록은 "회원 등록" 시트에 적으세요.' },
+    ]);
+    ex.getRow(2).font = { color: { argb: 'FF8A8A8A' }, italic: true };
+    const g = wb.addWorksheet('작성 안내'); g.columns = [{ width: 18 }, { width: 70 }];
+    g.addRow(['칸', '적는 법']).font = { bold: true };
+    MEM_XL.forEach(([, label, , tip]) => g.addRow([label, tip || '']));
+    g.addRow([]); g.addRow(['※', '"회원 등록" 시트의 2번째 줄부터 한 사람씩 적고, 관리자 > 헬스플러스 회원 > 엑셀 업로드로 올리세요.']);
+    g.addRow(['※', '같은 휴대폰 번호의 회원이 이미 있으면 건너뜁니다. 개인정보는 올리는 즉시 암호화되어 저장됩니다.']);
+    g.addRow(['※', '이 파일에는 개인정보가 들어가니 다 올린 뒤에는 컴퓨터에서 지워 주세요.']);
+  }, 0);
+}
+function memberXlsxUp(reload) {
+  const go = async (f) => {
+    try {
+      const ExcelJS = await loadExcel();
+      const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await f.arrayBuffer());
+      const ws = wb.getWorksheet('회원 등록') || wb.worksheets.find((w) => !/예시|안내/.test(w.name));
+      if (!ws) throw new Error('"회원 등록" 시트를 찾지 못했습니다. 서식 샘플 파일을 써 주세요.');
+      const norm = (s) => String(s || '').replace(/\s+/g, '').replace(/\(.*\)/, '');
+      const head = {}; ws.getRow(1).eachCell((cell, i) => { const t = norm(cell.text); const hit = MEM_XL.find(([, label]) => norm(label) === t); if (hit) head[hit[0]] = i; });
+      if (!head.name || !head.phone) throw new Error('첫 줄에 "이름", "휴대폰" 칸이 없습니다. 서식 샘플 파일을 써 주세요.');
+      const pad = (n) => String(n).padStart(2, '0');
+      const val = (cell) => { const v = cell.value; if (v instanceof Date) return `${v.getFullYear()}-${pad(v.getMonth() + 1)}-${pad(v.getDate())}`; return String(cell.text || '').trim(); };
+      const fmtPhone = (s) => { const d = String(s).replace(/\D/g, '').replace(/^10/, '010'); return /^01\d{8,9}$/.test(d) ? d.replace(/^(\d{3})(\d{3,4})(\d{4})$/, '$1-$2-$3') : String(s).trim(); };
+      const fmtDate = (s) => { const d = String(s).replace(/\D/g, ''); return d.length === 8 ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : String(s).trim(); };
+      const rows = [], bad = [];
+      ws.eachRow((row, n) => {
+        if (n === 1) return;
+        const o = { _line: n };
+        Object.entries(head).forEach(([k, i]) => { const v = val(row.getCell(i)); if (v) o[k] = v; });
+        if (Object.keys(o).length === 1) return; // 빈 줄
+        if (o.phone) o.phone = fmtPhone(o.phone);
+        if (o.birth) o.birth = fmtDate(o.birth);
+        if (o.joinedAt) o.joinedAt = fmtDate(o.joinedAt);
+        if (o.zip) o.zip = o.zip.replace(/\D/g, '').padStart(5, '0');
+        if (!o.no && (!o.name || !o.phone)) { bad.push(`${n}번째 줄: 이름과 휴대폰을 꼭 적어 주세요`); return; }
+        if (o.phone && !/^01\d-\d{3,4}-\d{4}$/.test(o.phone)) { bad.push(`${n}번째 줄: 휴대폰 번호 "${o.phone}" 형식을 확인해 주세요`); return; }
+        rows.push(o);
+      });
+      if (!rows.length) return toast(bad[0] || '올릴 회원이 없습니다. "회원 등록" 시트 2번째 줄부터 적어 주세요.', 1);
+      const nNew = rows.filter((r) => !r.no).length, nUpd = rows.length - nNew;
+      if (!(await confirmBox(`엑셀에서 ${rows.length}명을 읽었습니다.\n\n· 새 회원: ${nNew}명\n· 회원번호로 수정: ${nUpd}명${bad.length ? `\n\n건너뛸 줄 ${bad.length}개:\n` + bad.slice(0, 6).join('\n') : ''}\n\n개인정보는 저장하는 즉시 암호화됩니다. 올릴까요?`))) return;
+      const r = await api('/api/admin/members/import', { method: 'POST', body: { rows } });
+      const sk = [...bad, ...r.skipped.map((s) => `${s.line}번째 줄 ${s.name || ''}: ${s.reason}`)];
+      if (sk.length) await dialog('업로드 결과', `<p><b>추가 ${r.added}명 · 수정 ${r.updated}명</b> 반영했습니다.</p><p class="hint">건너뛴 줄 ${sk.length}개</p><ul style="margin:6px 0 0;padding-left:18px;max-height:260px;overflow:auto">${sk.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`, [['확인', 'btn-p', (cl) => cl()]]);
+      else toast(`추가 ${r.added}명 · 수정 ${r.updated}명 반영했습니다`);
+      reload();
+    } catch (e) { toast(e.message || '엑셀을 읽지 못했습니다', 1); }
+  };
+  const pickFile = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.xlsx'; inp.onchange = () => inp.files[0] && go(inp.files[0]); inp.click(); };
+  dialog('회원 엑셀 업로드', `<ol style="margin:0 0 10px;padding-left:20px;line-height:1.9"><li><b>서식 샘플</b>을 내려받습니다.</li><li>"회원 등록" 시트 2번째 줄부터 한 사람씩 적습니다. (이름·휴대폰은 꼭 적기)</li><li><b>파일 선택</b>으로 올리면 회원정보가 저장됩니다.</li></ol>
+    <p class="hint" style="margin:0">· 같은 휴대폰 번호의 회원은 건너뜁니다. 있는 회원을 고칠 때는 "회원번호"를 적으세요.<br>· 개인정보는 올리는 즉시 암호화되어 저장되고, 업로드 기록이 활동 기록에 남습니다.<br>· 다 올린 엑셀 파일은 개인정보가 들어 있으니 컴퓨터에서 지워 주세요.</p>`,
+    [['서식 샘플 다운받기', '', () => memberXlsxTemplate()], ['파일 선택', 'btn-p', (cl) => { cl(); pickFile(); }]]);
+}
+
 /* ===== 의전팀장 엑셀 내려받기 · 올리기 ===== */
 const STAFF_XL = [['name', '이름 (필수)', 12], ['role', '직책', 12], ['phone', '연락처', 16], ['region', '담당 지역', 18], ['license', '자격', 16], ['status', '상태', 10], ['memo', '메모', 40], ['id', '관리번호 (바꾸지 마세요 · 새 사람은 비워두기)', 26]];
 const STAFF_ROLES = ['의전팀장', '부팀장', '입관보조', '접객도우미', '상담사'], STAFF_ST = ['대기', '출동중', '휴무'];
@@ -864,6 +939,7 @@ const R = {
     columns: [{ label: '상태', render: (r) => pill(r.status, { 정상: 'ok', '결제 전': 'warn', 해지: 'bad', 환불: 'bad' }) }, { label: '회원번호', key: 'no' }, { label: '이름', render: (r) => `<span class="strong">${esc(r.nameMask || '')}</span>${r.encrypted ? ' <span title="암호화 보관" style="opacity:.6">🔒</span>' : ''}` }, { label: '휴대폰', render: (r) => esc(r.phoneMask || '') }, { label: '가입비', num: true, render: (r) => won(r.fee) + '원' }, { label: '결제', render: (r) => r.paidAt ? `${esc(r.cardName || r.payMethod || '')}<div class="sub">${dt(r.paidAt)}</div>` : '<span class="sub">-</span>' }, { label: '사용 구좌', render: (r) => `${Number(r.usedCount) || 0} / 4` }, { label: '가입일', render: (r) => day(r.createdAt) }],
     defaults: () => ({ status: '정상', fee: 100000, usedCount: 0 }),
     top: (slot, reload) => vaultBar(slot, reload),
+    tools: [{ label: '엑셀 업로드', fn: (reload) => memberXlsxUp(reload) }],
     loadItem: async (r) => {
       if (!r.encrypted || !(VAULT.viewUntil > Date.now())) return { ...r, _pii: !r.encrypted };
       return { ...r, ...(await api(`/api/admin/members/${r.id}/pii`)), _pii: true };
