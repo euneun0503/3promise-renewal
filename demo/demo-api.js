@@ -109,7 +109,7 @@
       if (o.status !== '결제완료') {
         Object.assign(o, { status: '결제완료', paidAt: new Date().toISOString(), payMethod: 'CARD', cardName: '데모카드', authNum: 'DEMO' });
         db.members = db.members || [];
-        db.members.unshift({ id: 'mem_' + o.moid, no: 'HP' + String(db.members.length + 1).padStart(5, '0'), ...o.applicant, status: '정상', fee: o.amount, moid: o.moid, paidAt: o.paidAt, payMethod: 'CARD', cardName: '데모카드', authNum: 'DEMO', tid: '', receiptUrl: '', marketing: !!(o.agrees && o.agrees.marketing), usedCount: 0, memo: '데모 가입', createdAt: o.paidAt, updatedAt: o.paidAt });
+        db.members.unshift({ id: 'mem_' + o.moid, no: 'HP' + String(db.members.length + 1).padStart(5, '0'), ...o.applicant, status: '정상', fee: o.amount, moid: o.moid, paidAt: o.paidAt, payMethod: 'CARD', cardName: '데모카드', authNum: 'DEMO', tid: '', receiptUrl: '', marketing: !!(o.agrees && o.agrees.marketing), usedCount: 0, memo: '데모 가입', seen: false, createdAt: o.paidAt, updatedAt: o.paidAt });
         clearTimeout(saveT); await idbSet('db', db); // 다음 화면으로 넘어가기 전에 바로 저장
       }
       return json({ ok: true });

@@ -936,11 +936,12 @@ const R = {
     col: 'members', title: '헬스플러스 회원', csv: true, wide: true, search: ['nameMask', 'phoneMask', 'no', 'memo'], searchLabel: '회원번호, 가린 이름(김○○), 휴대폰 뒷자리, 메모',
     desc: '홈페이지 회원가입(가입비 결제)으로 들어온 헬스플러스 멤버십 회원입니다. 결제 설정 전 신청은 "결제 전"으로 들어오니 결제 안내 후 상태를 "정상"으로 바꿔 주세요. 회원 정보는 해지 후 5년 보관(약관 기준)이며, 90일 자동 파기 대상이 아닙니다.',
     filters: [{ key: 'status', label: '상태', options: ['정상', '결제 전', '해지', '환불'] }],
-    columns: [{ label: '상태', render: (r) => pill(r.status, { 정상: 'ok', '결제 전': 'warn', 해지: 'bad', 환불: 'bad' }) }, { label: '회원번호', key: 'no' }, { label: '이름', render: (r) => `<span class="strong">${esc(r.nameMask || '')}</span>${r.encrypted ? ' <span title="암호화 보관" style="opacity:.6">🔒</span>' : ''}` }, { label: '휴대폰', render: (r) => esc(r.phoneMask || '') }, { label: '가입비', num: true, render: (r) => won(r.fee) + '원' }, { label: '결제', render: (r) => r.paidAt ? `${esc(r.cardName || r.payMethod || '')}<div class="sub">${dt(r.paidAt)}</div>` : '<span class="sub">-</span>' }, { label: '사용 구좌', render: (r) => `${Number(r.usedCount) || 0} / 4` }, { label: '가입일', render: (r) => day(r.createdAt) }],
+    columns: [{ label: '상태', render: (r) => pill(r.status, { 정상: 'ok', '결제 전': 'warn', 해지: 'bad', 환불: 'bad' }) + (r.seen === false ? ' <span class="pill bad" title="아직 열어 보지 않은 새 가입">신규</span>' : '') }, { label: '회원번호', key: 'no' }, { label: '이름', render: (r) => `<span class="strong">${esc(r.nameMask || '')}</span>${r.encrypted ? ' <span title="암호화 보관" style="opacity:.6">🔒</span>' : ''}` }, { label: '휴대폰', render: (r) => esc(r.phoneMask || '') }, { label: '가입비', num: true, render: (r) => won(r.fee) + '원' }, { label: '결제', render: (r) => r.paidAt ? `${esc(r.cardName || r.payMethod || '')}<div class="sub">${dt(r.paidAt)}</div>` : '<span class="sub">-</span>' }, { label: '사용 구좌', render: (r) => `${Number(r.usedCount) || 0} / 4` }, { label: '가입일', render: (r) => day(r.createdAt) }],
     defaults: () => ({ status: '정상', fee: 100000, usedCount: 0 }),
     top: (slot, reload) => vaultBar(slot, reload),
     tools: [{ label: '엑셀 업로드', fn: (reload) => memberXlsxUp(reload) }],
     loadItem: async (r) => {
+      if (r.seen === false) { api('/api/admin/members/' + r.id, { method: 'PUT', body: { seen: true } }).then(() => safeList('members')).then((ms) => paintCnt('members', ms.filter((m) => m.seen === false).length)).catch(() => {}); r = { ...r, seen: true }; }
       if (!r.encrypted || !vaultOpen()) return { ...r, _pii: !r.encrypted };
       return { ...r, ...(await api(`/api/admin/members/${r.id}/pii`)), _pii: true };
     },
@@ -1004,7 +1005,7 @@ const R = {
 
 /* ---------------- 화면 ---------------- */
 /** 왼쪽 메뉴 묶음 하나 (접기·펼치기·고정) */
-const grpHtml = (g, items) => `<div class="grp ${g ? 'fold' : ''}" ${g ? `data-g="${g}"` : ''}>${g ? `<div class="grp-h" role="button" tabindex="0" aria-expanded="false"><span>${g}</span><button type="button" class="pin" title="고정 열림 (항상 펼쳐 두기)" aria-label="${g} 고정 열림"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3z"/><path d="M12 14v6"/></svg></button><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></div>` : ''}<div class="grp-b">${items.map(([k, t, i]) => `<a href="#/${k}" data-k="${k}">${icon(i)} ${t}${k === 'inquiries' ? '<b class="cnt" hidden></b>' : ''}</a>`).join('')}</div></div>`;
+const grpHtml = (g, items) => `<div class="grp ${g ? 'fold' : ''}" ${g ? `data-g="${g}"` : ''}>${g ? `<div class="grp-h" role="button" tabindex="0" aria-expanded="false"><span>${g}</span><button type="button" class="pin" title="고정 열림 (항상 펼쳐 두기)" aria-label="${g} 고정 열림"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3z"/><path d="M12 14v6"/></svg></button><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></div>` : ''}<div class="grp-b">${items.map(([k, t, i]) => `<a href="#/${k}" data-k="${k}">${icon(i)} ${t}${k === 'inquiries' || k === 'members' ? `<b class="cnt" data-cnt="${k}" hidden></b>` : ''}</a>`).join('')}</div></div>`;
 /* 왼쪽 메뉴: 큰 구분(섹션) → 묶음(접기·펼치기) → 메뉴 */
 const NAV_SECTIONS = [
   ['고객 관리', ['상담·고객', '헬스플러스']],
@@ -1099,7 +1100,8 @@ async function route() {
   try {
     await loadRefs();
     [CACHE.posts, CACHE.menus, CACHE.inquiries, CACHE.funerals] = await Promise.all(['posts', 'menus', 'inquiries', 'funerals'].map(safeList));
-    const n = CACHE.inquiries.filter((i) => i.status === '신규').length; const c = $('.side .cnt'); if (c) { c.hidden = !n; c.textContent = n; }
+    paintCnt('inquiries', CACHE.inquiries.filter((i) => i.status === '신규').length);
+    if (ACCESS.can(ME, 'members')) safeList('members').then((ms) => paintCnt('members', ms.filter((m) => m.seen === false).length));
     if (SCREENS[key]) await SCREENS[key](root);
     else if (R[key]) {
       const cfg = { ...R[key] };
@@ -1109,6 +1111,9 @@ async function route() {
     } else root.innerHTML = '<div class="empty">없는 메뉴입니다.</div>';
   } catch (e) { root.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
+
+/* 왼쪽 메뉴 빨간 숫자 (신규 상담 · 확인 안 한 새 헬스플러스 회원) */
+function paintCnt(k, n) { const c = $(`.side [data-cnt="${k}"]`); if (c) { c.hidden = !n; c.textContent = n; } }
 
 /* 대시보드 */
 SCREENS.dashboard = async (root) => {

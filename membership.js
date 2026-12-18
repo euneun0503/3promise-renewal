@@ -121,7 +121,7 @@ module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, noti
     const mem = {
       id: 'mem_' + crypto.randomBytes(6).toString('hex'), no: 'HP' + String(db.members.length + 1).padStart(5, '0'),
       ...a, status, fee: order.amount, moid: order.moid, paidAt: order.paidAt || '', payMethod: order.payMethod || '', tid: order.tid || '', authNum: order.authNum || '', cardName: order.cardName || '', receiptUrl: order.receiptUrl || '',
-      marketing: !!(order.agrees && order.agrees.marketing), usedCount: 0, memo: '', createdAt: now(), updatedAt: now(),
+      marketing: !!(order.agrees && order.agrees.marketing), usedCount: 0, memo: '', seen: false, createdAt: now(), updatedAt: now(),
     };
     if (vault && !mem.enc) vault.sealRecord(mem);
     db.members.unshift(mem);
