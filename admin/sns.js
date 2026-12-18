@@ -89,7 +89,7 @@ async function renderThumb(canvas, ch, st) {
   canvas._geo = null;
   const cover = (x, y, cw, chh) => {
     if (!img) return;
-    const r = Math.max(cw / img.width, chh / img.height) * Math.max(1, fr.z); const iw = img.width * r, ih = img.height * r;
+    const r = Math.max(cw / img.width, chh / img.height) * Math.min(3, Math.max(0.3, fr.z || 1)); /* 30%(작게)~300%(크게) */ const iw = img.width * r, ih = img.height * r;
     c.save(); c.beginPath(); c.rect(x, y, cw, chh); c.clip(); c.drawImage(img, x + (cw - iw) * fr.fx, y + (chh - ih) * fr.fy, iw, ih); c.restore();
     canvas._geo = { x, y, cw, chh, iw, ih };
   };
@@ -200,7 +200,7 @@ SCREENS['sns-studio'] = async (root, existing) => {
     clearTimeout(tmr);
     tmr = setTimeout(async () => {
       const pv = $('#pvs');
-      pv.innerHTML = st.targets.map((c) => `<div class="pv-card" data-ch="${c}"><div class="pv-h"><span class="ch-dot" style="background:${CH_COLOR[c]}"></span>${esc(chName(c))}${(CHANNELS[c].sizes || []).length > 1 ? `<select class="pv-size" data-size title="이 채널 썸네일 크기">${CHANNELS[c].sizes.map(([a, b, t]) => { const v = a + 'x' + b, cur = sizeOf(c, st); return `<option value="${v}" ${cur.w === a && cur.h === b ? 'selected' : ''}>${a}×${b} · ${esc(t)}</option>`; }).join('')}</select>` : `<small>${CHANNELS[c].w}×${CHANNELS[c].h}</small>`}</div><canvas title="사진을 끌어서 위치를 옮기세요"></canvas><div class="pv-adj"><label title="확대">🔍<input type="range" min="100" max="300" step="5" value="${Math.round((((st.frames || {})[c] || {}).z || 1) * 100)}" data-zoom></label><button class="btn btn-xs" data-center>가운데</button><button class="btn btn-xs" data-crop>✂ 자르기</button>${(st.chImage || {})[c] ? '<button class="btn btn-xs" data-uncrop title="이 채널만 자른 사진을 원래 사진으로">원본</button>' : ''}</div><div class="pv-f"><span class="hint" style="margin:0;flex:1">사진을 끌어서 위치 조절</span><button class="btn btn-xs" data-dl>이미지 다운로드</button></div><div class="res"></div></div>`).join('') || '<div class="empty">배포할 채널을 선택하세요</div>';
+      pv.innerHTML = st.targets.map((c) => `<div class="pv-card" data-ch="${c}"><div class="pv-h"><span class="ch-dot" style="background:${CH_COLOR[c]}"></span>${esc(chName(c))}${(CHANNELS[c].sizes || []).length > 1 ? `<select class="pv-size" data-size title="이 채널 썸네일 크기">${CHANNELS[c].sizes.map(([a, b, t]) => { const v = a + 'x' + b, cur = sizeOf(c, st); return `<option value="${v}" ${cur.w === a && cur.h === b ? 'selected' : ''}>${a}×${b} · ${esc(t)}</option>`; }).join('')}</select>` : `<small>${CHANNELS[c].w}×${CHANNELS[c].h}</small>`}</div><canvas title="사진을 끌어서 위치를 옮기세요"></canvas><div class="pv-adj"><button class="btn btn-xs" data-zstep="-10" title="작게">−</button><label title="사진 크기 (30~300%) · 사진 위에서 마우스 휠로도 조절"><input type="range" min="30" max="300" step="5" value="${Math.round((((st.frames || {})[c] || {}).z || 1) * 100)}" data-zoom><output>${Math.round((((st.frames || {})[c] || {}).z || 1) * 100)}%</output></label><button class="btn btn-xs" data-zstep="10" title="크게">+</button><button class="btn btn-xs" data-center>가운데</button><button class="btn btn-xs" data-crop>✂ 자르기</button>${(st.chImage || {})[c] ? '<button class="btn btn-xs" data-uncrop title="이 채널만 자른 사진을 원래 사진으로">원본</button>' : ''}</div><div class="pv-f"><span class="hint" style="margin:0;flex:1">사진을 끌어서 옮기고, 휠·＋/−로 크기 조절</span><button class="btn btn-xs" data-dl>이미지 다운로드</button></div><div class="res"></div></div>`).join('') || '<div class="empty">배포할 채널을 선택하세요</div>';
       for (const c of st.targets) await renderThumb($(`.pv-card[data-ch="${c}"] canvas`, pv), c, st);
       showResults();
     }, 250);
@@ -252,10 +252,17 @@ SCREENS['sns-studio'] = async (root, existing) => {
   const endDrag = () => { if (drag) { const ch = drag.ch; drag = null; redraw1(ch); } };
   $('#pvs').addEventListener('pointerup', endDrag); $('#pvs').addEventListener('pointercancel', endDrag);
   $('#pvs').addEventListener('change', (e) => { const s = e.target.closest('[data-size]'); if (!s) return; const ch = s.closest('.pv-card').dataset.ch; st.sizes = { ...(st.sizes || {}), [ch]: s.value }; delete st.chImage[ch]; st.frames[ch] = { fx: 0.5, fy: 0.5, z: 1 }; draw(); });
-  $('#pvs').addEventListener('input', (e) => { const z = e.target.closest('[data-zoom]'); if (!z) return; const ch = z.closest('.pv-card').dataset.ch; frameOf(ch).z = Number(z.value) / 100; redraw1(ch); });
+  const setZoom = (ch, pct) => {
+    pct = Math.min(300, Math.max(30, Math.round(pct))); frameOf(ch).z = pct / 100;
+    const card = $(`.pv-card[data-ch="${ch}"]`); if (card) { $('[data-zoom]', card).value = pct; $('output', card).textContent = pct + '%'; }
+    redraw1(ch);
+  };
+  $('#pvs').addEventListener('input', (e) => { const z = e.target.closest('[data-zoom]'); if (!z) return; setZoom(z.closest('.pv-card').dataset.ch, Number(z.value)); });
+  $('#pvs').addEventListener('wheel', (e) => { const cv = e.target.closest('.pv-card canvas'); if (!cv) return; e.preventDefault(); const ch = cv.closest('.pv-card').dataset.ch; setZoom(ch, frameOf(ch).z * 100 * (e.deltaY < 0 ? 1.06 : 1 / 1.06)); }, { passive: false });
   $('#pvs').addEventListener('click', async (e) => {
     const card = e.target.closest('.pv-card'); if (!card) return; const ch = card.dataset.ch;
-    if (e.target.closest('[data-center]')) { st.frames[ch] = { fx: 0.5, fy: 0.5, z: 1 }; $('[data-zoom]', card).value = 100; redraw1(ch); }
+    const zs = e.target.closest('[data-zstep]'); if (zs) setZoom(ch, frameOf(ch).z * 100 + Number(zs.dataset.zstep));
+    if (e.target.closest('[data-center]')) { st.frames[ch] = { fx: 0.5, fy: 0.5, z: 1 }; setZoom(ch, 100); }
     if (e.target.closest('[data-uncrop]')) { delete st.chImage[ch]; st.frames[ch] = { fx: 0.5, fy: 0.5, z: 1 }; draw(); }
     if (e.target.closest('[data-crop]')) {
       const src = st.chImage[ch] || st.image; if (!src) return toast('먼저 사진을 넣으세요', 1);

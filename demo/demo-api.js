@@ -84,7 +84,7 @@
     if (path === '/api/admin/session') { await ready; if (!logged()) return json({ loggedIn: false }); const { password, ...a } = admin(); return json({ loggedIn: true, admin: { ...a, mustChange: false } }); }
     if (path === '/api/admin/login') {
       const a = db.admins.find((x) => x.username === body.username && x.active !== false);
-      if (a && DEMO_PW[a.username] === body.password) { localStorage.setItem('demo_login', a.id); localStorage.setItem('demo_login_at', now()); act(a, { action: '로그인', menu: '로그인' }); return json({ ok: true }); }
+      if (a && DEMO_PW[a.username] === body.password) { localStorage.setItem('demo_login', a.id); localStorage.setItem('demo_login_at', now()); a.lastLogin = now(); a.lastLoginIp = '데모(이 브라우저)'; a.loginHistory = [{ at: a.lastLogin, ip: '데모(이 브라우저)', device: /Mobile/i.test(navigator.userAgent) ? '휴대폰' : 'PC' }, ...(a.loginHistory || [])].slice(0, 20); save(); act(a, { action: '로그인', menu: '로그인' }); return json({ ok: true }); }
       act(null, { action: '로그인 실패', menu: '로그인', username: body.username }); return err('데모 계정: 마스터 admin / admin1234 · 일반 manager / manager1234', 401);
     }
     /* 헬스플러스 가입 (데모: 실제 결제 없이 완료 처리) */

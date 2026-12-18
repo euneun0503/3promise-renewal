@@ -393,3 +393,5 @@ textarea.inp.code:focus { border-color: var(--accent); }
 .side .grp-end { margin-top: 14px; border-top: 1px solid rgba(255,255,255,.08); padding-top: 12px; }
 
 .pv-card .pv-h .pv-size { margin-left: auto; max-width: 62%; font-size: 12px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink2); }
+.pv-card .pv-adj output { font-size: 11.5px; color: var(--muted); min-width: 36px; text-align: right; }
+.pv-card .pv-adj [data-zstep] { min-width: 30px; font-size: 15px; line-height: 1; }

@@ -391,8 +391,13 @@ app.post('/api/admin/login', (req, res) => {
   }
   const token = crypto.randomBytes(24).toString('hex');
   sessions.set(token, { sid: crypto.randomBytes(6).toString('hex'), adminId: a.id, exp: Date.now() + 8 * 3600e3, ip: (req.ip || '').replace(/^::ffff:/, ''), ua: String(req.headers['user-agent'] || '').slice(0, 200), loginAt: now(), lastSeen: now() });
-  a.lastLogin = now();
-  logActivity(req, a, { action: '로그인', menu: '로그인', target: '' });
+  // 접속 IP 기록 (계정마다 최근 접속 IP + 최근 20번 로그인 기록)
+  const ip = (req.ip || '').replace(/^::ffff:/, ''), ua = String(req.headers['user-agent'] || '');
+  const dev = /iPhone|Android.*Mobile|Mobile/i.test(ua) ? '휴대폰' : /iPad|Tablet/i.test(ua) ? '태블릿' : 'PC';
+  const br = /Edg\//.test(ua) ? '엣지' : /Whale\//.test(ua) ? '웨일' : /SamsungBrowser/.test(ua) ? '삼성인터넷' : /Chrome\//.test(ua) ? '크롬' : /Safari\//.test(ua) ? '사파리' : /Firefox\//.test(ua) ? '파이어폭스' : '기타';
+  a.lastLogin = now(); a.lastLoginIp = ip;
+  a.loginHistory = [{ at: a.lastLogin, ip, device: `${dev} · ${br}` }, ...(a.loginHistory || [])].slice(0, 20);
+  logActivity(req, a, { action: '로그인', menu: '로그인', target: `${dev} · ${br}` });
   res.setHeader('Set-Cookie', `sid=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=28800`);
   res.json({ ok: true, admin: publicAdmin(a) });
 });
@@ -607,6 +612,7 @@ app.put('/api/admin/:col/:id', auth, guard, (req, res) => {
   const body = { ...(req.body || {}) };
   delete body.id; delete body.createdAt;
   if (col === 'admins') {
+    ['lastLogin', 'lastLoginIp', 'loginHistory'].forEach((k) => delete body[k]); // 접속 기록은 화면에서 못 고침
     if (body.password) body.password = hashPassword(String(body.password));
     else delete body.password;
     const target = db.admins[i];
