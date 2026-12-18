@@ -136,6 +136,19 @@ async function makeThumb(url, W = 1200, H = 750) {
   const fd = new FormData(); fd.append('file', new File([blob], 'thumb.' + (blob.type === 'image/webp' ? 'webp' : 'jpg'), { type: blob.type }));
   return (await api('/api/admin/upload', { method: 'POST', body: fd })).url;
 }
+/* 이미지 자르기(트리밍): 자른 결과를 새 파일로 올리고 칸에 넣음 (원본 파일은 그대로) */
+async function cropInto(inp, f, rec, after) {
+  if (!inp.value) return toast('먼저 이미지를 올리세요', 1);
+  if (/\.svg($|\?)|^data:image\/svg/i.test(inp.value)) return toast('벡터 이미지(SVG)는 자를 필요가 없습니다', 1);
+  try {
+    const blob = await openCropper(asset(inp.value), { ratio: rec ? [+rec[1], +rec[2]] : null, title: `이미지 자르기 · ${f.label || ''}` });
+    if (!blob) return;
+    const ext = blob.type === 'image/png' ? 'png' : 'jpg';
+    inp.value = await uploadFile(new File([blob], `crop-${Date.now()}.${ext}`, { type: blob.type }));
+    after(); toast('잘라서 저장했습니다 · 아래 저장 버튼을 눌러야 반영됩니다');
+  } catch (er) { toast(er.message || '자르지 못했습니다', 1); }
+}
+
 async function uploadFile(file) {
   const before = file.size;
   try { file = await optimizeImage(file); } catch {}
@@ -236,7 +249,7 @@ function buildForm(fields, data = {}, ctx = {}) {
         getters[f.key] = () => $('.inp', inner).value; break;
       case 'image': {
         const rec = String(f.size || '').match(/(\d+)\s*[×x]\s*(\d+)/);
-        inner = h(`<div class="img-fld"><div class="pv" style="${rec ? `aspect-ratio:${rec[1]}/${rec[2]};height:auto;max-height:110px;width:${Math.min(160, Math.round(110 * rec[1] / rec[2]))}px` : ''}"></div><div class="ctl"><div class="row"><input class="inp" placeholder="이미지 주소 또는 업로드"><button type="button" class="btn">업로드</button><button type="button" class="btn btn-d btn-sm" title="지우기">✕</button></div><input type="file" accept="image/*" hidden>
+        inner = h(`<div class="img-fld"><div class="pv" style="${rec ? `aspect-ratio:${rec[1]}/${rec[2]};height:auto;max-height:110px;width:${Math.min(160, Math.round(110 * rec[1] / rec[2]))}px` : ''}"></div><div class="ctl"><div class="row"><input class="inp" placeholder="이미지 주소 또는 업로드"><button type="button" class="btn">업로드</button><button type="button" class="btn btn-sm" data-crop title="이미지 자르기(트리밍)">✂ 자르기</button><button type="button" class="btn btn-d btn-sm" title="지우기">✕</button></div><input type="file" accept="image/*" hidden>
           ${f.size ? `<p class="hint size-rec">📐 권장 크기 <b>${esc(f.size)}px</b>${f.note ? ` · ${esc(f.note)}` : ''}</p>` : f.note ? `<p class="hint">${esc(f.note)}</p>` : ''}<p class="hint size-now"></p></div></div>`);
         const inp = $('.inp', inner), pv = $('.pv', inner), now = $('.size-now', inner);
         const show = () => {
@@ -261,8 +274,19 @@ function buildForm(fields, data = {}, ctx = {}) {
         };
         inp.value = v; show(); inp.onchange = show; inp.oninput = show;
         $$('button', inner)[0].onclick = () => $('input[type=file]', inner).click();
-        $$('button', inner)[1].onclick = () => { inp.value = ''; show(); };
-        $('input[type=file]', inner).onchange = async (e) => { try { inp.value = await uploadFile(e.target.files[0]); show(); toast('업로드 완료'); } catch (er) { toast(er.message, 1); } };
+        $('[data-crop]', inner).onclick = () => cropInto(inp, f, rec, show);
+        $('.btn-d', inner).onclick = () => { inp.value = ''; show(); };
+        $('input[type=file]', inner).onchange = async (e) => {
+          try {
+            inp.value = await uploadFile(e.target.files[0]); show(); toast('업로드 완료');
+            // 권장 비율과 많이 다르면 바로 자를지 물어봄
+            if (rec && window.IMG_FIT && !/\.svg($|\?)/i.test(inp.value)) {
+              const im = await IMG_FIT.loadImage(asset(inp.value)).catch(() => null);
+              if (im && Math.abs(im.naturalWidth / im.naturalHeight - rec[1] / rec[2]) / (rec[1] / rec[2]) > 0.08 && confirm(`올린 사진 비율(${im.naturalWidth}×${im.naturalHeight})이 권장 비율(${rec[1]}×${rec[2]})과 다릅니다.\n찌그러지거나 엉뚱한 곳이 잘리지 않게 지금 원하는 부분만 잘라 둘까요?`)) cropInto(inp, f, rec, show);
+            }
+          } catch (er) { toast(er.message, 1); }
+          e.target.value = '';
+        };
         getters[f.key] = () => inp.value; break;
       }
       case 'file': {
@@ -1329,7 +1353,7 @@ SCREENS.brochure = async (root) => {
     { key: 'suppliesImage', label: '오른쪽 사진', type: 'image', size: '600×730', free: true },
     { type: 'section', label: '⑥ 임직원 적용 장례 상품 — 상품 관리의 가격이 자동으로 들어갑니다' },
     { key: 'productsTitle', label: '제목', type: 'text' }, { key: 'discountLabel', label: '할인 표기 (예: 스탠다드)', type: 'text' },
-    { key: 'discountRate', label: '할인율 (%) — 0이면 표시 안 함', type: 'number' }, { key: 'productsNote', label: '하단 안내', type: 'text', full: true },
+    { key: 'discountRate', label: '할인율 (%) — 플러스회원가가 없는 상품에만 표시 · 0이면 표시 안 함', type: 'number' }, { key: 'productsNote', label: '하단 안내', type: 'text', full: true },
     { type: 'section', label: '⑦ 이용 절차' },
     { key: 'stepsTitle', label: '제목', type: 'text' },
     { key: 'steps', label: '단계 (최대 5개)', type: 'lines', columns: [{ key: 'title', label: '단계', width: '160px' }, { key: 'desc', label: '설명 (\\n 대신 줄바꿈은 "/" 사용 가능)' }] },

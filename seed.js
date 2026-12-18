@@ -414,18 +414,18 @@ function buildSeed(hash, initPw = 'admin1234') {
     ],
 
     inquiries: [
-      { id: 'inq_s1', no: 'Q-SAMPLE-0001', name: '홍길동', phone: '010-0000-1111', type: '사전상담', product: '약속 400', region: '서울 마포구', message: '어머님 연세가 많으셔서 미리 상담받고 싶습니다. (샘플 데이터)', source: '홈페이지', status: '신규', manager: '', logs: [], createdAt: at(0, 2), updatedAt: at(0, 2) },
+      { id: 'inq_s1', no: 'Q-SAMPLE-0001', name: '홍길동', phone: '010-0000-1111', type: '사전상담', product: '존엄한 380', region: '서울 마포구', message: '어머님 연세가 많으셔서 미리 상담받고 싶습니다. (샘플 데이터)', source: '홈페이지', status: '신규', manager: '', logs: [], createdAt: at(0, 2), updatedAt: at(0, 2) },
       { id: 'inq_s2', no: 'Q-SAMPLE-0002', name: '김영희', phone: '010-0000-2222', type: '긴급접수', product: '', region: '경기 성남시', message: '샘플 데이터', source: '전화', status: '장례진행', manager: '최팀장', logs: [{ at: at(1, 3), by: '관리자', text: '의전팀장 출동 배정 (샘플)' }], createdAt: at(1, 4), updatedAt: at(1, 3) },
       { id: 'inq_s3', no: 'Q-SAMPLE-0003', name: '이철수', phone: '010-0000-3333', type: '법인제휴', product: '', region: '서울 중구', message: '임직원 복지 제휴 문의 (샘플 데이터)', source: '홈페이지', status: '상담중', manager: '김상담', logs: [], createdAt: at(3), updatedAt: at(3) },
     ],
 
     customers: [
-      { id: 'cus_s1', no: 'C00001', name: '김영희', phone: '010-0000-2222', phone2: '', email: '', address: '경기 성남시', grade: '일반', source: '전화', interest: '약속 400', status: '장례진행', memo: '샘플 고객', tags: '', createdAt: t, updatedAt: t },
+      { id: 'cus_s1', no: 'C00001', name: '김영희', phone: '010-0000-2222', phone2: '', email: '', address: '경기 성남시', grade: '일반', source: '전화', interest: '존엄한 380', status: '장례진행', memo: '샘플 고객', tags: '', createdAt: t, updatedAt: t },
     ],
 
     funerals: [
-      { id: 'fun_s1', no: 'F-SAMPLE-001', customerId: 'cus_s1', chiefMourner: '김영희', chiefPhone: '010-0000-2222', deceased: '고 김○○', deceasedAge: '87', relation: '모친', funeralHall: '○○병원 장례식장 3호실', productId: 'prd_400', productName: '약속 400', staffId: 'stf_1', staffName: '최정훈', startDate: d(-1), endDate: d(1), burial: '화장 후 봉안', status: '진행중',
-        basePrice: 3900000,
+      { id: 'fun_s1', no: 'F-SAMPLE-001', customerId: 'cus_s1', chiefMourner: '김영희', chiefPhone: '010-0000-2222', deceased: '고 김○○', deceasedAge: '87', relation: '모친', funeralHall: '○○병원 장례식장 3호실', productId: 'prd_380', productName: '존엄한 380', staffId: 'stf_1', staffName: '최정훈', startDate: d(-1), endDate: d(1), burial: '화장 후 봉안', status: '진행중',
+        basePrice: 3800000,
         customerItems: [
           { category: '의전인력', name: '장례지도사(의전팀장)', detail: '1명 / 3일 상주', qty: 1, price: 550000 }, { category: '의전인력', name: '입관보조', detail: '2명', qty: 1, price: 300000 },
           { category: '의전인력', name: '접객도우미', detail: '4명 × 1일', qty: 1, price: 520000 }, { category: '장의차량', name: '앰뷸런스', detail: '관내 1회', qty: 1, price: 0 },

@@ -18,6 +18,12 @@
     const need = { cover: d.coverImage || '/img/site/page_corporate.jpg', flower: d.suppliesImage || '/img/site/intro.jpg', closing: d.closingImage || '/img/site/hero2.jpg', logo: '/img/deck/logo_white.png' };
     for (const k of ['receipt', 'news', 'truck', 'file', 'handshake', 'bullhorn', 'phone', 'users', 'chart', 'mail', 'tel', 'globe']) need[k] = `/img/deck/${k}.png`;
     await Promise.all(Object.entries(need).map(async ([k, u]) => { img[k] = await toData(u); }));
+    // 사진은 들어갈 칸 비율에 맞춰 가운데를 잘라 넣음 (찌그러짐 방지). 관리자에서 자르기로 원하는 부분을 미리 고를 수 있음.
+    const FIT = window.IMG_FIT;
+    const BOX = { cover: [5.6, 5.625], flower: [2.8, 3.4], closing: [5.0, 5.625] };
+    if (FIT) await Promise.all(Object.entries(BOX).map(async ([k, [w, h]]) => { try { img[k] = await FIT.coverData(img[k], w / h); } catch { /* 원본 그대로 */ } }));
+    let logoSz = { w: 1.75, h: 0.47 };
+    if (FIT) { try { logoSz = await FIT.containSize(img.logo, 1.75, 0.47); } catch { /* */ } }
 
     const pres = new PptxGenJS();
     pres.layout = 'LAYOUT_16x9';
@@ -37,9 +43,9 @@
 
     // 1 표지
     let s = pres.addSlide(); s.background = { color: K.ink };
-    s.addImage({ data: img.cover, x: 4.4, y: 0, w: 5.6, h: 5.625, sizing: { type: 'cover', w: 5.6, h: 5.625 } });
+    s.addImage({ data: img.cover, x: 4.4, y: 0, w: 5.6, h: 5.625 });
     s.addShape(pres.shapes.RECTANGLE, { x: 0, y: 0, w: 5.2, h: 5.625, fill: { color: K.ink }, line: { type: 'none' } });
-    s.addImage({ data: img.logo, x: 0.6, y: 0.5, w: 1.75, h: 0.47 });
+    s.addImage({ data: img.logo, x: 0.6, y: 0.5, w: logoSz.w, h: logoSz.h });
     T(s, d.kicker, { x: 0.6, y: 1.35, w: 5.2, h: 0.35, fontSize: 12, bold: true, color: K.sand, charSpacing: 3 });
     T(s, d.title, { x: 0.6, y: 1.75, w: 4.5, h: 1.6, fontSize: 36, bold: true, color: K.white, valign: 'top' });
     T(s, d.subtitle, { x: 0.6, y: 3.4, w: 4.5, h: 0.9, fontSize: 14, color: K.beige, valign: 'top' });
@@ -82,7 +88,7 @@
     // 5 상조용품
     s = pres.addSlide({ masterName: 'CONTENT' });
     head(s, 'SUPPLIES', d.suppliesTitle);
-    s.addImage({ data: img.flower, x: 6.6, y: 1.4, w: 2.8, h: 3.4, sizing: { type: 'cover', w: 2.8, h: 3.4 } });
+    s.addImage({ data: img.flower, x: 6.6, y: 1.4, w: 2.8, h: 3.4 });
     s.addTable([
       ['품목', '구성', '정찰가'].map((t) => ({ text: t, options: { bold: true, color: K.ink, fill: { color: K.beige } } })),
       ...(d.supplies || []).slice(0, 7).map((r) => [r.item, r.comp, r.price].map((c, j) => ({ text: c || '', options: { color: j === 2 ? K.brown : K.sub, bold: j === 2, align: j === 2 ? 'right' : 'left' } }))),
@@ -99,8 +105,13 @@
       s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y: 1.5, w: cw, h: 2.9, rectRadius: 0.08, fill: { color: hl ? K.ink : K.light }, line: { type: 'none' } });
       T(s, p.subtitle || '', { x: x + 0.15, y: 1.7, w: cw - 0.3, h: 0.3, fontSize: 10, bold: true, color: hl ? K.sand : K.gold });
       T(s, p.name, { x: x + 0.15, y: 2.0, w: cw - 0.3, h: 0.45, fontSize: 16, bold: true, color: hl ? K.white : K.ink });
-      T(s, Math.round(p.price / 10000) + '만원', { x: x + 0.15, y: 2.75, w: cw - 0.3, h: 0.5, fontSize: 22, bold: true, color: hl ? K.white : K.ink });
-      if (rate) T(s, `${d.discountLabel || '할인'} ${rate}% 적용\n${Math.round(p.price * (100 - rate) / 100 / 10000)}만원`, { x: x + 0.15, y: 3.45, w: cw - 0.3, h: 0.6, fontSize: 10, color: hl ? K.beige : K.sub });
+      const won = (v) => Number(v).toLocaleString('ko-KR') + '원';
+      T(s, d.priceLabel || '비회원', { x: x + 0.15, y: 2.55, w: cw - 0.3, h: 0.22, fontSize: 9, color: hl ? K.sand : K.sub });
+      T(s, won(p.price), { x: x + 0.15, y: 2.77, w: cw - 0.3, h: 0.42, fontSize: n > 4 ? 15 : 17, bold: true, color: hl ? K.white : K.ink });
+      if (p.memberPrice) {
+        T(s, d.memberPriceLabel || '플러스회원', { x: x + 0.15, y: 3.3, w: cw - 0.3, h: 0.22, fontSize: 9, color: hl ? K.sand : K.gold });
+        T(s, won(p.memberPrice), { x: x + 0.15, y: 3.52, w: cw - 0.3, h: 0.36, fontSize: n > 4 ? 13 : 15, bold: true, color: hl ? K.sand : K.brown });
+      } else if (rate) T(s, `${d.discountLabel || '할인'} ${rate}% 적용\n${won(Math.round(p.price * (100 - rate) / 100))}`, { x: x + 0.15, y: 3.35, w: cw - 0.3, h: 0.6, fontSize: 10, color: hl ? K.beige : K.sub });
     });
     T(s, d.productsNote, { x: 0.6, y: 4.6, w: 8.8, h: 0.3, fontSize: 10, color: K.sub });
 
@@ -121,7 +132,7 @@
 
     // 8 문의
     s = pres.addSlide(); s.background = { color: K.black };
-    s.addImage({ data: img.closing, x: 5.0, y: 0, w: 5.0, h: 5.625, sizing: { type: 'cover', w: 5.0, h: 5.625 } });
+    s.addImage({ data: img.closing, x: 5.0, y: 0, w: 5.0, h: 5.625 });
     s.addShape(pres.shapes.RECTANGLE, { x: 0, y: 0, w: 5.6, h: 5.625, fill: { color: K.black }, line: { type: 'none' } });
     T(s, d.contactTitle, { x: 0.6, y: 0.9, w: 4.8, h: 0.8, fontSize: 30, bold: true, color: K.white });
     const ct = [[img.mail, '담당 이메일', d.email], [img.tel, d.tel1Label || '제휴 상담', d.tel1], [img.tel, d.tel2Label || '24시간 장례접수', d.tel2], [img.globe, '홈페이지', d.web]].filter((c) => c[2]);

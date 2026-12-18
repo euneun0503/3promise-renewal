@@ -116,6 +116,14 @@ if (!db.migrated3promise) {
   db.migrated3promise = new Date().toISOString();
   save();
 }
+// 샘플 데이터의 옛 상품명(약속 400) → 실제 상품(존엄한 380)으로 (샘플 기록만)
+if (!db.sampleProductFix) {
+  (db.inquiries || []).forEach((x) => { if (/SAMPLE/.test(x.no || '') && x.product === '약속 400') x.product = '존엄한 380'; });
+  (db.customers || []).forEach((x) => { if (x.id === 'cus_s1' && x.interest === '약속 400') x.interest = '존엄한 380'; });
+  (db.funerals || []).forEach((x) => { if (/SAMPLE/.test(x.no || '') && x.productName === '약속 400') Object.assign(x, { productId: 'prd_380', productName: '존엄한 380', basePrice: x.basePrice === 3900000 ? 3800000 : x.basePrice }); });
+  db.sampleProductFix = new Date().toISOString();
+  save();
+}
 // 기존 홈페이지 이용후기 411건 이전 (한 번만): 이용후기 게시판·게시글 추가, 샘플 후기 카드 교체, 메뉴 연결
 if (!db.boards.some((b) => b.id === 'brd_review' || b.slug === 'review')) {
   db.boards.push(REVIEW_BOARD());
