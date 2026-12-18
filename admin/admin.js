@@ -1874,6 +1874,7 @@ const vaultOpen = () => !!(VAULT.unlocked && VAULT.until > Date.now());
 const secretInput = (ph) => `<input class="inp" type="text" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other" name="x-${Date.now().toString(36)}" style="-webkit-text-security:disc;text-security:disc;font-family:monospace" placeholder="${esc(ph)}">`;
 const mmss = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); const hh = Math.floor(s / 3600); return hh ? `${hh}시간 ${Math.floor((s % 3600) / 60)}분` : `${Math.floor(s / 60)}분 ${String(s % 60).padStart(2, '0')}초`; };
 let USB = null, usbTimer = null, vaultTick = null;
+const TOUCH_DEV = /Android|iPad|iPhone|Mobile/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 async function vaultRefresh() { try { VAULT = await api('/api/admin/vault/status'); } catch { VAULT = {}; } paintVaultChip(); return VAULT; }
 /** 위쪽 막대의 잠금 표시 (모든 화면) */
 function paintVaultChip() {
@@ -1911,11 +1912,11 @@ const readKeyFile = (text) => { let j; try { j = JSON.parse(text); } catch { thr
 /** 열기 창: ① USB 열쇠 파일 고르기 → ② 휴대폰 인증번호 */
 async function openVaultDialog(after) {
   if (!VAULT.setup) await vaultRefresh();
-  const canPick = 'showOpenFilePicker' in window;
+  const canPick = 'showOpenFilePicker' in window && !TOUCH_DEV; // 태블릿·휴대폰은 파일 고르기 창으로
   const d = dialog('개인정보 열기', `<div class="vk-step1">
       <p style="margin-top:0"><b>① 내 USB의 열쇠 파일</b>을 고르면 <b>② 내 휴대폰</b>(${esc(VAULT.myPhone || '등록 안 됨')})으로 인증번호가 갑니다.</p>
       <button type="button" class="btn btn-p" data-pick style="width:100%;min-height:52px;font-size:15px">🔑 USB에서 열쇠 파일 고르기 (.3pkey)</button>
-      <p class="hint" style="margin:8px 0 0">${canPick ? '크롬·엣지: USB를 꽂아 둔 동안만 열려 있고, 빼면 바로 잠깁니다.' : '이 브라우저는 USB 확인을 못 해 30분마다 다시 열어야 합니다. 크롬·엣지를 쓰시면 USB를 꽂아 둔 동안 계속 열립니다.'}</p>
+      <p class="hint" style="margin:8px 0 0">${canPick ? '크롬·엣지: USB를 꽂아 둔 동안만 열려 있고, 빼면 바로 잠깁니다.' : (TOUCH_DEV ? '태블릿: USB(C타입)를 꽂고 → 파일 앱에서 USB → 열쇠 파일(.3pkey)을 고르세요. 태블릿은 USB를 뺐는지 알 수 없어 30분마다 다시 열어야 합니다.' : '이 브라우저는 USB 확인을 못 해 30분마다 다시 열어야 합니다. 크롬·엣지를 쓰시면 USB를 꽂아 둔 동안 계속 열립니다.')}</p>
       ${ACCESS.isMaster(ME) ? `<details style="margin-top:14px"><summary class="hint" style="cursor:pointer">마스터: 시크릿키·비상 복구키로 열기</summary><div style="display:flex;gap:6px;margin-top:8px">${secretInput('HP-… 또는 RC-…')}<button type="button" class="btn" data-text>확인</button></div></details>` : ''}
     </div>
     <div class="vk-step2" hidden><p style="margin-top:0"><b>② 인증번호</b> — <span data-to></span>(으)로 보냈습니다. 5분 안에 넣어 주세요.</p>
@@ -1930,7 +1931,7 @@ async function openVaultDialog(after) {
         const j = readKeyFile(await (await hd.getFile()).text()); picked = { hd, j };
         await send({ file: j, presence: true });
       } else {
-        const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.3pkey,application/json';
+        const inp = document.createElement('input'); inp.type = 'file'; if (!TOUCH_DEV) inp.accept = '.3pkey,application/json'; // 태블릿(아이패드·갤럭시탭)은 .3pkey 를 모르는 파일로 보고 흐리게 막아서 거름 없이 열기
         inp.onchange = async () => { try { const j = readKeyFile(await inp.files[0].text()); picked = { j }; await send({ file: j, presence: false }); } catch (e) { toast(e.message, 1); } };
         inp.click();
       }
