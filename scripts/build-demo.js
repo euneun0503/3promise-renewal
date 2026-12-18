@@ -52,7 +52,7 @@ fs.writeFileSync(path.join(dist, 'version.json'), JSON.stringify({ v: V }));
 const updater = (pre) => `<script>(function(){var V=${JSON.stringify(V)};try{fetch(${JSON.stringify(pre)}+"version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){if(!j||!j.v||j.v===V)return;var k="v_reload_"+j.v;if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,"1");var u=new URL(location.href);u.searchParams.set("_v",j.v);location.replace(u.href)}).catch(function(){})}catch(e){}})();</script>`;
 const inject = (file, src) => {
   let html = fs.readFileSync(file, 'utf8');
-  html = html.replace(/(src|href)="([^"]+\.(js|css))"/g, `$1="$2?v=${V}"`); // 배포마다 캐시 갱신
+  html = html.replace(/(src|href)="((?!https?:)[^"]+\.(js|css))"/g, `$1="$2?v=${V}"`); // 배포마다 캐시 갱신
   html = html.replace('<head>', `<head>\n${updater(src.startsWith('../') ? '../' : '')}\n<script src="${src}?v=${V}"></script>`);
   fs.writeFileSync(file, html);
 };

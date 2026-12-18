@@ -22,7 +22,7 @@ function mediaOf(p) {
       const { board, post, prev, next } = await api('/api/posts/' + encodeURIComponent(id));
       const nav = subNav(site, 'board', board.slug);
       if (!document.body.dataset.geoRendered) document.title = post.title + ' | ' + site.settings.siteName;
-      main.innerHTML = `<section class="sub-hero"><div class="wrap"><p class="crumb">HOME · ${esc(nav.parent?.label || '')} · ${esc(board.name)}</p><h1>${esc(board.name)}</h1>${board.description ? `<p>${esc(board.description)}</p>` : ''}</div></section>${nav.html}
+      main.innerHTML = `<section class="sub-hero hero-${esc(board.heroStyle || 'black')}"><div class="wrap"><p class="crumb">HOME · ${esc(nav.parent?.label || '')} · ${esc(board.name)}</p><h1>${esc(board.name)}</h1>${board.description ? `<p>${esc(board.description)}</p>` : ''}</div></section>${nav.html}
         <div class="content-area"><div class="wrap" style="max-width:960px">
           <div class="post-hd"><h2>${post.isNotice ? '<i class="tag-n">공지</i>' : ''}${esc(post.title)}</h2><div class="meta"><span>${esc(post.author || '관리자')}</span>${board.showDate !== false ? `<span>${ymd(post.createdAt)}</span>` : ''}${post.views ? `<span>조회 ${won(post.views)}</span>` : ''}</div></div>
           <div class="prose">${fixHtml(post.content)}</div>
@@ -41,7 +41,7 @@ function mediaOf(p) {
           : b.skin === 'gallery'
           ? `<div class="bgal">${d.posts.map((p) => `<a href="${link(p)}"><div class="th" style="background-image:url('${esc(asset(p.thumbnail))}')"></div><h3>${p.isNotice ? '<i class="tag-n">공지</i>' : ''}${esc(p.title)}</h3><p>${esc(p.excerpt)}</p><time>${b.showDate !== false ? ymd(p.createdAt) + ' · ' : ''}조회 ${won(p.views)}</time></a>`).join('')}</div>`
           : `<div class="blist">${d.posts.map((p, i) => `<a href="${link(p)}" class="${p.isNotice ? 'notice' : ''}"><span class="c n">${p.isNotice ? '<i class="tag-n">공지</i>' : d.total - (d.page - 1) * (b.perPage || 10) - i}</span><span class="t">${esc(p.title)}</span><span class="c">${b.showDate !== false ? ymd(p.createdAt) : ''}</span><span class="c v">${p.views ? won(p.views) : ''}</span></a>`).join('')}</div>`;
-      main.innerHTML = `<section class="sub-hero"><div class="wrap"><p class="crumb">HOME · ${esc(nav.parent?.label || '')} · ${esc(b.name)}</p><h1>${esc(b.name)}</h1>${b.description ? `<p>${esc(b.description)}</p>` : ''}</div></section>${nav.html}
+      main.innerHTML = `<section class="sub-hero hero-${esc(b.heroStyle || 'black')}"><div class="wrap"><p class="crumb">HOME · ${esc(nav.parent?.label || '')} · ${esc(b.name)}</p><h1>${esc(b.name)}</h1>${b.description ? `<p>${esc(b.description)}</p>` : ''}</div></section>${nav.html}
         <div class="content-area"><div class="wrap">
           <div class="board-tools"><span>전체 <b>${d.total}</b>건</span><form><input type="hidden" name="b" value="${esc(b.slug)}"><input name="q" value="${esc(q)}" placeholder="검색어를 입력하세요"><button class="btn btn-dark btn-sm">검색</button></form></div>
           ${list}
@@ -52,4 +52,5 @@ function mediaOf(p) {
     main.innerHTML = `<div class="wrap empty">${esc(e.message)}<br><br><a class="btn btn-line btn-sm" href="index.html">홈으로</a></div>`;
   }
   linkifyPhones();
+  pageReady();
 })();

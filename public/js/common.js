@@ -9,6 +9,15 @@ const fixHtml = (html) => String(html || '').replace(/(src|href)="(\/(?!\/)[^"]*
 const asset = (u) => (u && u.startsWith('/') && !u.startsWith('//') ? (window.BASE || '') + u : u || '');
 const tel = (n) => 'tel:' + String(n || '').replace(/[^0-9]/g, '');
 
+/* 화면 깜빡임·글자 밀림 방지: 머리·본문·글꼴이 다 준비된 뒤 한 번에 보여줌 (head 의 booting 클래스) */
+let pageShown = false;
+function pageReady() {
+  if (pageShown) return; pageShown = true;
+  const show = () => requestAnimationFrame(() => document.documentElement.classList.remove('booting'));
+  const fonts = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+  Promise.race([fonts, new Promise((r) => setTimeout(r, 700))]).then(show, show);
+}
+
 async function api(path, opts = {}) {
   const r = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts, body: opts.body && typeof opts.body !== 'string' ? JSON.stringify(opts.body) : opts.body });
   const j = await r.json().catch(() => ({}));

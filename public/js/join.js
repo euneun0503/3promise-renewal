@@ -26,7 +26,7 @@
       <div class="jr-acts"><a class="btn btn-line" href="page.html?p=membership">멤버십 안내</a>${ok ? '<a class="btn btn-accent" href="index.html">홈으로</a>' : '<a class="btn btn-accent" href="join.html">다시 가입하기</a>'}</div>
       <p class="jr-help">문의 <a class="tel-link" href="tel:${esc(String(site.settings.phoneConsult || '').replace(/[^0-9]/g, ''))}">${esc(site.settings.phoneConsult || '')}</a></p>
     </div></div></div>`;
-    linkifyPhones();
+    linkifyPhones(); pageReady();
     return;
   }
 
@@ -107,4 +107,5 @@
     btn.disabled = false;
   });
   linkifyPhones();
+  pageReady();
 })();
