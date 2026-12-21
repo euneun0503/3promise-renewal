@@ -24,8 +24,10 @@
     sans: "-apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif",
     serif: "'Noto Serif CJK KR', 'Nanum Myeongjo', 'AppleMyungjo', serif",
   };
-  const DEFAULTS = { fontBody: 'pretendard', fontTitle: 'noto-serif', fontScale: 100, fontScaleMobile: 100, titleScale: 100 };
-  const LIMITS = { fontScale: [85, 130], fontScaleMobile: [85, 130], titleScale: [80, 130] };
+  const DEFAULTS = { fontBody: 'pretendard', fontTitle: 'noto-serif', fontScale: 100, fontScaleMobile: 100, titleScale: 100, heroScale: 100, sectionScale: 100, menuScale: 100, buttonScale: 100, priceScale: 100 };
+  // 부분별 크기 (전체 크기에 한 번 더 곱함) — 관리자에서 숫자 입력·± 1% 단위
+  const PARTS = [['heroScale', '--fs-hero'], ['sectionScale', '--fs-sec'], ['menuScale', '--fs-menu'], ['buttonScale', '--fs-btn'], ['priceScale', '--fs-price']];
+  const LIMITS = { fontScale: [80, 140], fontScaleMobile: [80, 140], titleScale: [70, 150], heroScale: [70, 150], sectionScale: [70, 150], menuScale: [70, 150], buttonScale: [70, 150], priceScale: [70, 150] };
   const byKey = (k) => FONTS.find((f) => f.key === k);
   const clampNum = (v, [lo, hi], d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 
@@ -38,6 +40,7 @@
       fontScale: clampNum(s.fontScale, LIMITS.fontScale, DEFAULTS.fontScale),
       fontScaleMobile: clampNum(s.fontScaleMobile, LIMITS.fontScaleMobile, DEFAULTS.fontScaleMobile),
       titleScale: clampNum(s.titleScale, LIMITS.titleScale, DEFAULTS.titleScale),
+      ...Object.fromEntries(PARTS.map(([k]) => [k, clampNum(s[k], LIMITS[k], DEFAULTS[k])])),
     };
   }
   const stack = (f) => `${f.family}, ${FALLBACK[f.kind]}`;
@@ -53,6 +56,7 @@
     st.setProperty('--fs-pc', String(t.fontScale / 100));
     st.setProperty('--fs-mo', String(t.fontScaleMobile / 100));
     st.setProperty('--fs-h', String(t.titleScale / 100));
+    PARTS.forEach(([k, v]) => st.setProperty(v, String(t[k] / 100)));
     [body, title].forEach((f) => {
       if (!f.css || doc.querySelector(`link[data-font="${f.key}"]`)) return;
       const l = doc.createElement('link');
@@ -60,5 +64,5 @@
       doc.head.appendChild(l);
     });
   }
-  return { FONTS, DEFAULTS, LIMITS, clean, apply, byKey, stack };
+  return { FONTS, DEFAULTS, LIMITS, PARTS, clean, apply, byKey, stack };
 });

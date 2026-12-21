@@ -2122,7 +2122,8 @@ SCREENS.typography = async (root) => {
   const SAMPLE = '가장 먼저 도착하는 약속, 3일의약속 · 가나다 ABC 123';
   const loadFont = (k) => { const f = TYPO.byKey(k); if (f && f.css && !document.querySelector(`link[data-font="${k}"]`)) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = f.css; l.dataset.font = k; document.head.appendChild(l); } };
   const opts = (sel) => ['sans', 'serif'].map((kind) => `<optgroup label="${kind === 'sans' ? '고딕 (돋움) — 깔끔하고 잘 읽힘' : '명조 (바탕) — 격식 있고 차분함'}">${TYPO.FONTS.filter((f) => f.kind === kind).map((f) => `<option value="${f.key}" ${f.key === sel ? 'selected' : ''}>${esc(f.label)}</option>`).join('')}</optgroup>`).join('');
-  const range = (key, label, hint) => { const [lo, hi] = TYPO.LIMITS[key]; return `<div class="fld"><label>${label} <b class="ty-val" data-v="${key}"></b></label><div class="ty-range"><button type="button" class="btn btn-sm" data-step="${key}:-5" aria-label="작게">가−</button><input type="range" min="${lo}" max="${hi}" step="5" data-k="${key}" value="${cur[key]}"><button type="button" class="btn btn-sm" data-step="${key}:5" aria-label="크게">가＋</button></div><p class="hint">${hint}</p></div>`; };
+  // 숫자 입력 + (−/＋ 1%씩) + 밀어서 조절
+  const range = (key, label, hint) => { const [lo, hi] = TYPO.LIMITS[key]; return `<div class="fld ty-num"><label>${label}</label><div class="ty-range"><button type="button" class="btn btn-sm" data-step="${key}:-1" aria-label="${label} 1% 작게">−</button><span class="ty-box"><input class="inp" type="number" inputmode="numeric" min="${lo}" max="${hi}" step="1" data-k="${key}" value="${cur[key]}" aria-label="${label} (%)"><em>%</em></span><button type="button" class="btn btn-sm" data-step="${key}:1" aria-label="${label} 1% 크게">＋</button><input type="range" min="${lo}" max="${hi}" step="1" data-k="${key}" value="${cur[key]}" aria-label="${label} 밀어서 조절"><button type="button" class="btn btn-xs" data-one="${key}" title="100%로">100</button></div><p class="hint">${hint} (${lo}~${hi}%)</p></div>`; };
   root.innerHTML = `<p class="desc">홈페이지 전체의 글씨체와 글자 크기를 바꿉니다. 오른쪽 미리보기로 확인하고 <b>저장</b>을 누르면 홈페이지에 바로 반영됩니다. 관리자 화면 글씨는 바뀌지 않습니다.</p>
   <div class="ty-grid">
     <div class="card"><div class="card-b ty-form">
@@ -2132,7 +2133,13 @@ SCREENS.typography = async (root) => {
       <div class="sec-t">글자 크기</div>
       ${range('fontScale', '전체 글자 크기 · PC', '컴퓨터·태블릿 화면 (가로 761px 이상)')}
       ${range('fontScaleMobile', '전체 글자 크기 · 모바일', '휴대폰 화면. 어르신 고객이 많으면 105~110%를 권합니다.')}
-      ${range('titleScale', '제목 크기 (추가 배율)', '큰 제목만 따로 키우거나 줄입니다. 전체 크기에 한 번 더 곱해집니다.')}
+      ${range('titleScale', '제목 크기 (모든 제목)', '큰 제목만 따로 키우거나 줄입니다. 전체 크기에 한 번 더 곱해집니다.')}
+      <div class="sec-t">부분별 세부 크기 <span class="hint" style="display:inline;font-weight:400">(위 크기에 한 번 더 곱해집니다)</span></div>
+      ${range('heroScale', '메인 첫 화면 큰 글씨', '메인 맨 위 큰 제목·문구, 각 페이지 상단 제목')}
+      ${range('sectionScale', '섹션 제목·설명', '"정찰제 장례 상품" 같은 각 영역 제목과 그 아래 설명')}
+      ${range('priceScale', '상품 이름·가격', '상품 카드의 상품 이름과 가격 숫자')}
+      ${range('menuScale', '상단 메뉴', '맨 위 메뉴와 펼쳐지는 하위 메뉴')}
+      ${range('buttonScale', '버튼 글씨', '상담하기·자세히 보기 같은 버튼')}
       <p class="hint" style="margin-top:4px">※ 입력칸 글씨는 휴대폰에서 화면이 확대되지 않도록 16px 아래로 내려가지 않습니다.</p>
     </div>
     <div class="card-h ty-acts" style="border-top:1px solid var(--line2);border-bottom:0;gap:8px;justify-content:flex-end"><button class="btn" id="tyReset">기본값으로</button><button class="btn btn-p" id="tySave">저장</button></div></div>
@@ -2153,7 +2160,7 @@ SCREENS.typography = async (root) => {
   };
   const push = () => { try { const w = ifr.contentWindow; if (w && w.TYPO) { w.__typoPreview = true; w.TYPO.apply(w.document, cur); } } catch (e) { /* 다른 주소면 무시 */ } };
   const show = () => {
-    $$('[data-v]', root).forEach((b) => { b.textContent = cur[b.dataset.v] + '%'; });
+    $$('input[type=number][data-k]', root).forEach((x) => { if (document.activeElement !== x) x.value = cur[x.dataset.k]; });
     ['fontTitle', 'fontBody'].forEach((k) => { loadFont(cur[k]); const f = TYPO.byKey(cur[k]); const p = $(`[data-s="${k}"]`, root); p.style.fontFamily = TYPO.stack(f); });
     $$('input[type=range]', root).forEach((r) => { r.value = cur[r.dataset.k]; });
     $$('select[data-k]', root).forEach((x) => { x.value = cur[x.dataset.k]; });
@@ -2162,9 +2169,11 @@ SCREENS.typography = async (root) => {
   };
   const load = () => { const sep = $('#tyPage', root).value.includes('?') ? '&' : '?'; ifr.src = '../' + $('#tyPage', root).value + sep + 'typo-preview=1'; fit(); };
   ifr.addEventListener('load', () => { push(); setTimeout(push, 400); setTimeout(push, 1200); });
-  root.addEventListener('input', (e) => { const k = e.target.dataset.k; if (!k) return; cur = TYPO.clean({ ...cur, [k]: e.target.value }); show(); });
+  root.addEventListener('input', (e) => { const k = e.target.dataset.k; if (!k || e.target.value === '') return; cur = TYPO.clean({ ...cur, [k]: e.target.value }); show(); });
+  root.addEventListener('change', (e) => { if (e.target.type === 'number' && e.target.dataset.k) e.target.value = cur[e.target.dataset.k]; }); // 범위 밖 숫자는 끝값으로
   root.addEventListener('click', (e) => {
     const st = e.target.closest('[data-step]'); if (st) { const [k, d] = st.dataset.step.split(':'); cur = TYPO.clean({ ...cur, [k]: cur[k] + Number(d) }); show(); return; }
+    const one = e.target.closest('[data-one]'); if (one) { cur = TYPO.clean({ ...cur, [one.dataset.one]: 100 }); show(); return; }
     const d = e.target.closest('#tyDev button'); if (d) { dev = d.dataset.d; $$('#tyDev button', root).forEach((b) => b.classList.toggle('on', b === d)); fit(); }
   });
   $('#tyPage', root).addEventListener('change', load);

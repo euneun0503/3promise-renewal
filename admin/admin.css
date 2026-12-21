@@ -436,3 +436,11 @@ textarea.inp.code:focus { border-color: var(--accent); }
 .pf-body img { display: block; width: 100%; transform-origin: center center; }
 body.has-photo .drawer, body.has-photo .drawer.wide { width: 54vw; } /* 왼쪽 사진 · 오른쪽 입력 */
 @media (max-width: 760px) { .photo-float { left: 8px; right: 8px; width: auto; top: auto; bottom: 8px; height: 42vh; } body.has-photo .drawer, body.has-photo .drawer.wide { width: 100vw; } body.has-photo .drawer .db { padding-bottom: 44vh; } }
+
+/* 글자 크기: 숫자 입력 + ±1% */
+.ty-num .ty-range { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ty-num .ty-box { position: relative; display: inline-flex; align-items: center; }
+.ty-num .ty-box .inp { width: 84px; height: 40px; text-align: right; padding-right: 26px; font-size: 16px; font-weight: 700; }
+.ty-num .ty-box em { position: absolute; right: 10px; font-style: normal; color: var(--muted); pointer-events: none; }
+.ty-num .ty-range .btn-sm { min-width: 40px; height: 40px; font-size: 18px; padding: 0 10px; }
+.ty-num input[type=range] { flex: 1; min-width: 120px; }
