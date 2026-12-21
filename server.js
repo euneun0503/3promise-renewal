@@ -240,6 +240,14 @@ const publicAdmin = ({ password, totp: t, ...a }) => ({ ...a, totpOn: !!(t && t.
 /* ---------------- 앱 ---------------- */
 const app = express();
 app.set('trust proxy', 1);
+app.disable('x-powered-by');
+app.use(require('compression')()); // 글·스크립트를 압축해 보내 화면이 빨리 뜸
+// 기본 보안 머리글: 다른 사이트가 우리 화면을 몰래 띄우거나(클릭재킹) 파일 종류를 속이는 것 방지
+app.use((req, res, next) => {
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()' });
+  if (process.env.COOKIE_SECURE === '1') res.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  next();
+});
 app.use(express.json({ limit: '15mb' }));
 // 관리자 접속 제한(VPN): 관리자 화면·관리자 API 는 허용된 VPN 주소에서만
 const gate = require('./admin-gate')({ db, save, logActivity });
@@ -255,7 +263,8 @@ app.get('/page.html', (req,res)=>{const g=geo(),p=g.pages.find(x=>x.slug===req.q
 app.get('/board.html', (req,res)=>{const g=geo(),b=g.boards.find(x=>x.slug===req.query.b);if(!b)return res.status(404).set('X-Robots-Tag','noindex').send('게시판을 찾을 수 없습니다.');if(req.query.id){const p=g.posts.find(x=>x.id===req.query.id&&x.boardId===b.id);if(!p)return res.status(404).set('X-Robots-Tag','noindex').send('게시글을 찾을 수 없습니다.');return sendGeo(res,g,'board.html',g.postData(p,b));}const page=Math.max(1,parseInt(req.query.page,10)||1);return sendGeo(res,g,'board.html',g.boardData(b,String(req.query.q||''),page));});
 app.get('/robots.txt',(req,res)=>res.type('text/plain').send(geo().robots()));
 app.get('/sitemap.xml',(req,res)=>res.type('application/xml').send(geo().sitemap()));
-app.use(express.static(path.join(__dirname, 'public')));
+// 이미지·글꼴은 브라우저가 잠시 기억(빠르게), 화면(html)은 항상 새로
+app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h', setHeaders: (res, f) => { if (/\.(html?|js|css)$/.test(f) && !/[\\/]vendor[\\/]/.test(f)) res.set('Cache-Control', 'no-cache'); else if (/[\\/](vendor|fonts)[\\/]/.test(f)) res.set('Cache-Control', 'public, max-age=604800'); } }));
 
 /* ===== 공개 API ===== */
 app.get('/api/site', (req, res) => {
