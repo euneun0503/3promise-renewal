@@ -9,3 +9,4 @@ public/uploads/*
 .env
 *.log
 .DS_Store
+data/private/
