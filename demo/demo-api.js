@@ -43,7 +43,7 @@
   const dgt = (v) => String(v || '').replace(/\D/g, '');
   const isPlus = (ph) => (db.members || []).some((x) => x.status === '정상' && dgt(x.phone) && dgt(x.phone) === dgt(ph));
   const demoClassify = (it, want) => { if (it.type === '법인제휴') { it.category = '법인제휴'; it.type = '사전상담'; } else if (!['일반상담', '플러스회원', '법인제휴'].includes(it.category)) it.category = ['일반상담', '플러스회원', '법인제휴'].includes(want) ? want : '일반상담'; if (it.category === '일반상담' && isPlus(it.phone)) it.category = '플러스회원'; return it; };
-  ready.then(() => (db.inquiries || []).forEach((i) => { if (!i.category) demoClassify(i, ''); }));
+  ready.then(() => { const IM = { 신규: '접수', 계약: '장례예정', 장례진행: '장례중' }, CM = { 상담고객: '상담중', 계약고객: '장례예정', 장례진행: '장례중', 장례완료: '완료' }; (db.inquiries || []).forEach((i) => { if (!i.category) demoClassify(i, ''); if (IM[i.status]) i.status = IM[i.status]; }); (db.customers || []).forEach((c) => { if (CM[c.status]) c.status = CM[c.status]; }); });
   const act = (a, info) => { if (!info) return; db.activity = db.activity || []; db.activity.unshift({ id: uid('act_'), at: now(), adminId: a ? a.id : '', username: a ? a.username : info.username || '', name: a ? a.name || a.username : '', ip: '데모', action: info.action, menu: info.menu || '', target: String(info.target || '').slice(0, 120) }); if (db.activity.length > 5000) db.activity.length = 5000; save(); };
   const seenRead = {};
   const fileToDataUrl = (f) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); });
@@ -69,7 +69,7 @@
       if (body.type === '체크리스트' && !body.name) body.name = '체크리스트 신청';
       if (!body.name || String(body.phone || '').replace(/\D/g, '').length < 9) return err('성함과 연락처를 확인해 주세요.');
       if (!body.agree) return err('개인정보 수집·이용에 동의해 주세요.');
-      const it = { id: uid('inq_'), no: 'Q' + today().replace(/-/g, '') + '-' + String(db.inquiries.length + 1).padStart(4, '0'), name: body.name, phone: body.phone, type: body.type || '사전상담', product: body.product || '', region: body.region || '', message: body.message || '', source: body.source || '홈페이지', status: '신규', manager: '', logs: [], createdAt: now(), updatedAt: now() };
+      const it = { id: uid('inq_'), no: 'Q' + today().replace(/-/g, '') + '-' + String(db.inquiries.length + 1).padStart(4, '0'), name: body.name, phone: body.phone, type: body.type || '사전상담', product: body.product || '', region: body.region || '', message: body.message || '', source: body.source || '홈페이지', status: '접수', manager: '', logs: [], createdAt: now(), updatedAt: now() };
       demoClassify(it, body.category); db.inquiries.unshift(it); save(); return json({ ok: true, no: it.no });
     }
     if ((m = path.match(/^\/api\/boards\/([^/]+)$/))) {
@@ -168,7 +168,7 @@
       const d = today(), month = d.slice(0, 7), inq = db.inquiries, fun = db.funerals; const mf = fun.filter((f) => (f.startDate || '').startsWith(month));
       const byStatus = {}; inq.forEach((i) => (byStatus[i.status] = (byStatus[i.status] || 0) + 1));
       const trend = []; for (let i = 13; i >= 0; i--) { const dd = new Date(Date.now() + 9 * 3600e3 - i * 86400e3).toISOString().slice(0, 10); trend.push({ day: dd, count: inq.filter((x) => kst(x.createdAt) === dd).length }); }
-      return json({ todayInquiries: inq.filter((i) => kst(i.createdAt) === d).length, newInquiries: inq.filter((i) => i.status === '신규').length, ongoingFunerals: fun.filter((f) => ['진행중', '접수'].includes(f.status)).length, monthFunerals: mf.length, monthRevenue: mf.reduce((s, f) => s + (+f.totalAmount || 0), 0), unpaid: fun.filter((f) => f.payStatus !== '완납' && f.status !== '취소').reduce((s, f) => s + Math.max(0, (+f.totalAmount || 0) - (+f.paidAmount || 0)), 0), customers: db.customers.length, byStatus, trend, recentInquiries: inq.slice(0, 6), activeFunerals: fun.filter((f) => ['진행중', '접수'].includes(f.status)).slice(0, 6) });
+      return json({ todayInquiries: inq.filter((i) => kst(i.createdAt) === d).length, newInquiries: inq.filter((i) => i.status === '접수').length, ongoingFunerals: fun.filter((f) => ['진행중', '접수'].includes(f.status)).length, monthFunerals: mf.length, monthRevenue: mf.reduce((s, f) => s + (+f.totalAmount || 0), 0), unpaid: fun.filter((f) => f.payStatus !== '완납' && f.status !== '취소').reduce((s, f) => s + Math.max(0, (+f.totalAmount || 0) - (+f.paidAmount || 0)), 0), customers: db.customers.length, byStatus, trend, recentInquiries: inq.slice(0, 6), activeFunerals: fun.filter((f) => ['진행중', '접수'].includes(f.status)).slice(0, 6) });
     }
     if (path === '/api/admin/geo') { if (!window.GEOCore) return err('GEO 관리 모듈을 불러오지 못했습니다.'); if (method === 'PUT') { db.geoConfig = window.GEOCore.clean(body); save(); } return json(window.GEOCore.report(db)); }
     const demoPgOk = () => { const pg = (db.membership || {}).pg || {}, v = pg.verified; return !!(v && v.ok && v.mid === pg.mid && v.mode === pg.mode && v.keyLen === pg.keyLen && pg.merchantKey); };
@@ -293,9 +293,10 @@
     const phonesOf = (r) => [r.phone, r.phone2, r.chiefPhone, r.memberPhone, r.receiptNo].map(dg).filter((x) => x.length >= 9);
     const linkC = (c, r) => r.customerId === c.id || phonesOf(r).some((x) => phonesOf(c).includes(x));
     const LEG = /^\[(\d{4}-\d{2})(?:-\d{2})? 장례\]/gm;
-    const fState = (fs) => (fs.some((f) => ['접수', '진행중'].includes(f.status)) ? '장례진행' : fs.some((f) => f.status === '완료') ? '장례완료' : '');
+    const fState = (fs) => (fs.some((f) => ['접수', '진행중'].includes(f.status)) ? '장례중' : fs.some((f) => f.status === '완료') ? '완료' : '');
     const liveF = () => (db.funerals || []).filter((f) => f.status !== '취소');
-    const syncF = () => db.customers.forEach((c) => { if (c.status === '휴면') return; const st = fState(liveF().filter((f) => linkC(c, f))); if (st) c.status = st; });
+    const syncF = () => { db.customers.forEach((c) => { if (c.status === '휴면') return; const st = fState(liveF().filter((f) => linkC(c, f))); if (st) c.status = st; });
+      db.inquiries.forEach((i) => { const st = fState(liveF().filter((f) => (i.customerId && f.customerId === i.customerId) || phonesOf(f).some((x) => phonesOf(i).includes(x)))); if (st === '장례중' && ['접수', '상담중', '상담완료', '장례예정', '보류'].includes(i.status)) i.status = '장례중'; else if (st === '완료' && i.status === '장례중') i.status = '완료'; }); };
     if ((m = path.match(/^\/api\/admin\/customers\/([^/]+)\/(history|log)$/))) {
       const c = db.customers.find((x) => x.id === m[1]); if (!c) return err('없음', 404);
       if (m[2] === 'log') { if (!String(body.text || '').trim()) return err('상담 내용을 입력하세요.'); c.logs = [{ at: now(), by: A.name, text: String(body.text).trim() }, ...(c.logs || [])]; c.updatedAt = now(); save(); return json({ logs: c.logs }); }
@@ -319,8 +320,8 @@
       const i = db.inquiries.find((x) => x.id === m[1]); if (!i) return err('없음', 404);
       if (m[2] === 'log') { i.logs = [{ at: now(), by: A.name, text: body.text }, ...(i.logs || [])]; save(); return json(i); }
       let c = db.customers.find((x) => x.phone === i.phone);
-      if (!c) { c = { id: uid('cus_'), no: 'C' + String(db.customers.length + 1).padStart(5, '0'), name: i.name, phone: i.phone, address: i.region, grade: '일반', source: i.source, interest: i.product, status: '상담고객', memo: i.message, createdAt: now(), updatedAt: now() }; db.customers.unshift(c); }
-      i.customerId = c.id; if (i.status === '신규') i.status = '상담중'; i.logs = [{ at: now(), by: A.name, text: `고객 DB 등록 (${c.no})` }, ...(i.logs || [])]; save(); return json({ inquiry: i, customer: c });
+      if (!c) { c = { id: uid('cus_'), no: 'C' + String(db.customers.length + 1).padStart(5, '0'), name: i.name, phone: i.phone, address: i.region, grade: '일반', source: i.source, interest: i.product, status: '상담중', memo: i.message, createdAt: now(), updatedAt: now() }; db.customers.unshift(c); }
+      i.customerId = c.id; if (i.status === '접수') i.status = '상담중'; i.logs = [{ at: now(), by: A.name, text: `고객 DB 등록 (${c.no})` }, ...(i.logs || [])]; save(); return json({ inquiry: i, customer: c });
     }
     if (path === '/api/admin/retention/count') return json({ expired: 0, days: db.settings.retentionDays || 90 });
     if (path === '/api/admin/retention') return json({ days: db.settings.retentionDays || 90, targets: [], total: db.customers.length, purgeLog: [] });

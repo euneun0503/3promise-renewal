@@ -399,7 +399,7 @@ app.post('/api/inquiries', (req, res) => {
     region: String(b.region || '').slice(0, 50),
     message: String(b.message || '').slice(0, 2000),
     source: String(b.source || '홈페이지').slice(0, 30),
-    status: '신규', manager: '', logs: [],
+    status: '접수', manager: '', logs: [],
     createdAt: now(), updatedAt: now(),
   };
   classifyInquiry(item, phone, b.category);
@@ -552,7 +552,7 @@ app.get('/api/admin/dashboard', auth, (req, res) => {
   }
   res.json({
     todayInquiries: inq.filter((i) => kst(i.createdAt) === d).length,
-    newInquiries: inq.filter((i) => i.status === '신규').length,
+    newInquiries: inq.filter((i) => i.status === '접수').length,
     ongoingFunerals: fun.filter((f) => f.status === '진행중' || f.status === '접수').length,
     monthFunerals: monthFun.length,
     monthRevenue: revenue,
@@ -636,12 +636,12 @@ app.post('/api/admin/inquiries/:id/convert', auth, (req, res) => {
   const ip = i.enc ? vault.view(req, 'inquiries', i) : i;
   if (!c && ip._locked) return res.status(423).json({ error: '새 고객으로 등록하려면 열쇠(USB)와 휴대폰 인증으로 먼저 열어 주세요.', locked: true });
   if (!c) {
-    c = { id: uid('cus_'), no: 'C' + String(db.customers.length + 1).padStart(5, '0'), name: ip.name, phone: ip.phone, phone2: '', email: '', address: ip.region, grade: '일반', source: i.source, interest: i.product, status: '상담고객', memo: ip.message, tags: '', createdAt: now(), updatedAt: now() };
+    c = { id: uid('cus_'), no: 'C' + String(db.customers.length + 1).padStart(5, '0'), name: ip.name, phone: ip.phone, phone2: '', email: '', address: ip.region, grade: '일반', source: i.source, interest: i.product, status: '상담중', memo: ip.message, tags: '', createdAt: now(), updatedAt: now() };
     vault.sealGeneric('customers', c);
     db.customers.unshift(c);
   }
   i.customerId = c.id;
-  i.status = i.status === '신규' ? '상담중' : i.status;
+  i.status = i.status === '접수' ? '상담중' : i.status;
   i.logs = [{ at: now(), by: req.admin.name || req.admin.username, text: `고객 DB 등록 (${c.no})` }, ...(i.logs || [])];
   save();
   res.json({ inquiry: out('inquiries', i, req), customer: out('customers', c, req) });
@@ -651,11 +651,18 @@ app.post('/api/admin/inquiries/:id/convert', auth, (req, res) => {
 const idxOf = (col, r) => (r.phoneIdx && r.phoneIdx.length ? r.phoneIdx : (vault.SPEC[col]?.phones || []).map((k) => vault.phoneIdx(r[k])).filter(Boolean));
 const linked = (c, col, r) => (col === 'funerals' || col === 'inquiries') && r.customerId === c.id || idxOf(col, r).some((x) => idxOf('customers', c).includes(x));
 const LEGACY_RE = /^\[(\d{4}-\d{2})(?:-\d{2})? 장례\]/gm; // 옮겨 온 옛 행사 요약 줄
-const funState = (fs) => (fs.some((f) => ['접수', '진행중'].includes(f.status)) ? '장례진행' : fs.some((f) => f.status === '완료') ? '장례완료' : '');
+const funState = (fs) => (fs.some((f) => ['접수', '진행중'].includes(f.status)) ? '장례중' : fs.some((f) => f.status === '완료') ? '완료' : '');
 /** 장례가 등록·수정되면 연결된 고객의 상태를 장례진행/장례완료로 맞춤 (휴면은 그대로) */
 function syncFunState() {
   const fun = db.funerals.filter((f) => f.status !== '취소');
   db.customers.forEach((c) => { if (c.status === '휴면') return; const st = funState(fun.filter((f) => linked(c, 'funerals', f))); if (st && c.status !== st) { c.status = st; c.updatedAt = now(); } });
+  // 상담도 같이: 장례가 진행 중이면 그 사람의 진행 중 상담 → 장례중, 장례가 끝나면 장례중 상담 → 완료
+  db.inquiries.forEach((i) => {
+    const fs = fun.filter((f) => idxOf('funerals', f).some((x) => idxOf('inquiries', i).includes(x)) || (i.customerId && f.customerId === i.customerId));
+    const st = funState(fs);
+    if (st === '장례중' && OPEN_INQ.includes(i.status)) { i.status = '장례중'; i.updatedAt = now(); }
+    else if (st === '완료' && i.status === '장례중') { i.status = '완료'; i.updatedAt = now(); }
+  });
 }
 app.get('/api/admin/customers/:id/history', auth, (req, res) => {
   const c = db.customers.find((x) => x.id === req.params.id);
@@ -722,6 +729,12 @@ notifier = require('./notify')({ app, auth, db, save, DATA_DIR });
 const VAULT_KEY = (() => { const kf = path.join(DATA_DIR, 'secret.key'); if (process.env.SNS_SECRET) return crypto.createHash('sha256').update(process.env.SNS_SECRET).digest(); if (!fs.existsSync(kf)) fs.writeFileSync(kf, crypto.randomBytes(32).toString('hex'), { mode: 0o600 }); return Buffer.from(fs.readFileSync(kf, 'utf8').trim(), 'hex'); })();
 const vault = require('./vault')({ app, auth, db, save, sendSms: (to, text) => notifier.sendSms(to, text), logActivity, isMaster: ACCESS.isMaster, KEY: VAULT_KEY, DATA_DIR });
 // 예전 상담(구분 없음) 정리: 법인제휴는 구분으로 옮기고, 플러스회원 번호면 플러스회원
+// 상태 이름 정리 (접수·상담중·상담완료·장례예정·장례중·완료·보류·취소 / 고객: 상담중·장례예정·장례중·완료·휴면)
+const OPEN_INQ = ['접수', '상담중', '상담완료', '장례예정', '보류'];
+{ const IM = { 신규: '접수', 계약: '장례예정', 장례진행: '장례중' }, CM = { 상담고객: '상담중', 계약고객: '장례예정', 장례진행: '장례중', 장례완료: '완료' }; let n = 0;
+  (db.inquiries || []).forEach((i) => { if (IM[i.status]) { i.status = IM[i.status]; n++; } });
+  (db.customers || []).forEach((c) => { if (CM[c.status]) { c.status = CM[c.status]; n++; } });
+  if (n) save(); }
 { let n = 0; (db.inquiries || []).forEach((i) => { if (!i.category) { classifyInquiry(i, i.phoneIdx && i.phoneIdx.length ? i.phoneIdx : i.phone, ''); n++; } }); if (n) save(); }
 const totp = require('./totp')({ app, auth, db, save, logActivity, KEY: VAULT_KEY });
 require('./ocr')({ app, auth, logActivity }); // 정산서 사진 글자 인식 (서버 안에서, 무료)
@@ -810,7 +823,7 @@ app.post('/api/admin/:col', auth, guard, (req, res) => {
   if (col === 'funerals' && !item.no) item.no = 'F' + today().replace(/-/g, '') + '-' + String(db.funerals.length + 1).padStart(3, '0');
   if (col === 'posts') { const bd = db.boards.find((x) => x.id === item.boardId); if (!item.views) item.views = pickViews(bd); }
   if (col === 'inquiries') classifyInquiry(item, body.phone, body.category);
-  if (col === 'inquiries') { item.no = item.no || 'Q' + today().replace(/-/g, '') + '-' + String(db.inquiries.length + 1).padStart(4, '0'); item.logs = item.logs || []; item.status = item.status || '신규'; }
+  if (col === 'inquiries') { item.no = item.no || 'Q' + today().replace(/-/g, '') + '-' + String(db.inquiries.length + 1).padStart(4, '0'); item.logs = item.logs || []; item.status = item.status || '접수'; }
   if (vault.SPEC[col]) {
     delete item.enc; delete item.phoneIdx; delete item._locked;
     // 잠긴 화면에서 가린 값(김○○ 등)을 그대로 새 기록에 옮기면 원문이 사라지므로 막음

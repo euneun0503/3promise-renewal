@@ -423,14 +423,14 @@ function buildSeed(hash, initPw = 'admin1234') {
     ],
 
     inquiries: [
-      { id: 'inq_s1', no: 'Q-SAMPLE-0001', name: '홍길동', phone: '010-0000-1111', type: '사전상담', product: '존엄한 380', region: '서울 마포구', message: '어머님 연세가 많으셔서 미리 상담받고 싶습니다. (샘플 데이터)', source: '홈페이지', status: '신규', manager: '', logs: [], createdAt: at(0, 2), updatedAt: at(0, 2) },
-      { id: 'inq_s2', no: 'Q-SAMPLE-0002', name: '김영희', phone: '010-0000-2222', type: '긴급접수', product: '', region: '경기 성남시', message: '샘플 데이터', source: '전화', status: '장례진행', manager: '최팀장', logs: [{ at: at(1, 3), by: '관리자', text: '의전팀장 출동 배정 (샘플)' }], createdAt: at(1, 4), updatedAt: at(1, 3) },
+      { id: 'inq_s1', no: 'Q-SAMPLE-0001', name: '홍길동', phone: '010-0000-1111', type: '사전상담', product: '존엄한 380', region: '서울 마포구', message: '어머님 연세가 많으셔서 미리 상담받고 싶습니다. (샘플 데이터)', source: '홈페이지', status: '접수', manager: '', logs: [], createdAt: at(0, 2), updatedAt: at(0, 2) },
+      { id: 'inq_s2', no: 'Q-SAMPLE-0002', name: '김영희', phone: '010-0000-2222', type: '긴급접수', product: '', region: '경기 성남시', message: '샘플 데이터', source: '전화', status: '장례중', manager: '최팀장', logs: [{ at: at(1, 3), by: '관리자', text: '의전팀장 출동 배정 (샘플)' }], createdAt: at(1, 4), updatedAt: at(1, 3) },
       { id: 'inq_s3', no: 'Q-SAMPLE-0003', name: '이철수', phone: '010-0000-3333', type: '법인제휴', product: '', region: '서울 중구', message: '임직원 복지 제휴 문의 (샘플 데이터)', source: '홈페이지', status: '상담중', manager: '김상담', logs: [], createdAt: at(3), updatedAt: at(3) },
-      { id: 'inq_s4', no: 'Q-SAMPLE-0004', name: '최미영', phone: '010-0000-4444', type: '사전상담', category: '플러스회원', product: '정직한 259', region: '서울 송파구', message: '플러스회원 할인이 장례 때 바로 적용되는지 문의 (샘플 데이터)', source: '홈페이지', status: '신규', manager: '', logs: [], createdAt: at(0, 1), updatedAt: at(0, 1) },
+      { id: 'inq_s4', no: 'Q-SAMPLE-0004', name: '최미영', phone: '010-0000-4444', type: '사전상담', category: '플러스회원', product: '정직한 259', region: '서울 송파구', message: '플러스회원 할인이 장례 때 바로 적용되는지 문의 (샘플 데이터)', source: '홈페이지', status: '접수', manager: '', logs: [], createdAt: at(0, 1), updatedAt: at(0, 1) },
     ],
 
     customers: [
-      { id: 'cus_s1', no: 'C00001', name: '김영희', phone: '010-0000-2222', phone2: '', email: '', address: '경기 성남시', grade: '일반', source: '전화', interest: '존엄한 380', status: '장례진행', memo: '샘플 고객', tags: '', createdAt: t, updatedAt: t },
+      { id: 'cus_s1', no: 'C00001', name: '김영희', phone: '010-0000-2222', phone2: '', email: '', address: '경기 성남시', grade: '일반', source: '전화', interest: '존엄한 380', status: '장례중', memo: '샘플 고객', tags: '', createdAt: t, updatedAt: t },
     ],
 
     // 샘플: 종이 「상조서비스 비용정산서」 3장과 같은 구조·금액 (이름·번호는 가상)

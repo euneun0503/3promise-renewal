@@ -578,7 +578,8 @@ async function staffXlsxUp(reload) {
 /* ---------------- 목록 엔진 ---------------- */
 const maskP = (p = '') => String(p).replace(/(\d{2,3})-?(\d{3,4})-?(\d{4})/, '$1-****-$3');
 const pill = (v, map = {}) => `<span class="pill ${map[v] || ''}">${esc(v || '-')}</span>`;
-const ST_INQ = { 신규: 'bad', 상담중: 'warn', 계약: 'info', 장례진행: 'acc', 완료: 'ok', 보류: '', 취소: '' };
+const ST_INQ = { 접수: 'bad', 상담중: 'warn', 상담완료: 'info', 장례예정: 'acc', 장례중: 'acc', 완료: 'ok', 보류: '', 취소: '' };
+const ST_CUS = { 상담중: 'warn', 장례예정: 'acc', 장례중: 'acc', 완료: 'ok', 휴면: '' };
 const ST_FUN = { 접수: 'warn', 진행중: 'acc', 완료: 'ok', 취소: '' };
 const ST_PAY = { 미납: 'bad', 부분납: 'warn', 완납: 'ok' };
 
@@ -1020,14 +1021,14 @@ const R = {
     col: 'customers', title: '고객', csv: true, wide: true, search: ['name', 'phone', 'phone2', 'no', 'memo', 'tags', '_find'], searchLabel: '이름, 전화 뒷자리 4자리, 고인·상주 이름, 메모',
     enrich: async (rows) => { const m = await api('/api/admin/customers-summary'); return rows.map((r) => ({ ...r, _sum: m[r.id] || {}, _find: (m[r.id] || {}).find || '' })); },
     desc: '상담·계약·장례 고객을 한곳에서 관리합니다. 이름·<b>전화 뒷자리 4자리</b>·<b>고인·상주 이름</b>으로 찾을 수 있고, 행을 누르면 그 사람의 <b>상담·장례 이력</b>이 시간순으로 모여 보입니다. 장례가 등록되면 상태는 자동으로 바뀝니다.',
-    filters: [{ key: 'status', label: '상태', options: ['상담고객', '계약고객', '장례진행', '장례완료', '휴면'] }, { key: 'grade', label: '등급', options: ['일반', 'VIP', '법인'] }],
-    columns: [{ label: '고객번호', key: 'no' }, { label: '이름', render: (r) => `<span class="strong">${esc(r.name)}</span>` }, { label: '연락처', render: (r) => esc(maskP(r.phone)) }, { label: '지역', key: 'address' }, { label: '관심상품', key: 'interest' }, { label: '등급', render: (r) => pill(r.grade, { VIP: 'acc', 법인: 'info' }) }, { label: '상태', render: (r) => pill(r.status, { 계약고객: 'info', 장례진행: 'acc', 장례완료: 'ok' }) }, { label: '장례 이력', render: histFun }, { label: '상담', render: histCon }, { label: '등록일', render: (r) => day(r.createdAt) }],
-    defaults: { status: '상담고객', grade: '일반', source: '전화' },
+    filters: [{ key: 'status', label: '상태', options: ['상담중', '장례예정', '장례중', '완료', '휴면'] }, { key: 'grade', label: '등급', options: ['일반', 'VIP', '법인'] }],
+    columns: [{ label: '고객번호', key: 'no' }, { label: '이름', render: (r) => `<span class="strong">${esc(r.name)}</span>` }, { label: '연락처', render: (r) => esc(maskP(r.phone)) }, { label: '지역', key: 'address' }, { label: '관심상품', key: 'interest' }, { label: '등급', render: (r) => pill(r.grade, { VIP: 'acc', 법인: 'info' }) }, { label: '상태', render: (r) => pill(r.status, ST_CUS) }, { label: '장례 이력', render: histFun }, { label: '상담', render: histCon }, { label: '등록일', render: (r) => day(r.createdAt) }],
+    defaults: { status: '상담중', grade: '일반', source: '전화' },
     formTop: (d) => customerHistory(d),
     fields: [
       { type: 'section', label: '기본 정보' }, { key: 'name', label: '이름', type: 'text', required: true }, { key: 'phone', label: '연락처', type: 'text', required: true }, { key: 'phone2', label: '보조 연락처', type: 'text' }, { key: 'email', label: '이메일', type: 'text' }, { key: 'corpEmail', label: '기업 제휴 담당 이메일', type: 'text' },
       { key: 'address', label: '주소/지역', type: 'text', full: true },
-      { type: 'section', label: '관리 정보' }, { key: 'status', label: '상태', type: 'select', options: ['상담고객', '계약고객', '장례진행', '장례완료', '휴면'] }, { key: 'grade', label: '등급', type: 'select', options: ['일반', 'VIP', '법인'] },
+      { type: 'section', label: '관리 정보' }, { key: 'status', label: '상태', type: 'select', options: ['상담중', '장례예정', '장례중', '완료', '휴면'] }, { key: 'grade', label: '등급', type: 'select', options: ['일반', 'VIP', '법인'] },
       { key: 'source', label: '유입 경로', type: 'select', options: ['홈페이지', '홈페이지(빠른상담)', '전화', '지인소개', '법인제휴', '병원', '기타'] }, { key: 'interest', label: '관심 상품', type: 'select', options: () => ['', ...(CACHE.products || []).map((p) => p.name)] },
       { key: 'tags', label: '태그 (쉼표로 구분)', type: 'text', full: true }, { key: 'memo', label: '메모', type: 'textarea', rows: 5 },
     ],
@@ -1213,7 +1214,7 @@ async function route() {
   try {
     await loadRefs();
     [CACHE.posts, CACHE.menus, CACHE.inquiries, CACHE.funerals] = await Promise.all(['posts', 'menus', 'inquiries', 'funerals'].map(safeList));
-    paintCnt('inquiries', CACHE.inquiries.filter((i) => i.status === '신규').length);
+    paintCnt('inquiries', CACHE.inquiries.filter((i) => i.status === '접수').length);
     if (ACCESS.can(ME, 'members')) safeList('members').then((ms) => paintCnt('members', ms.filter((m) => m.seen === false).length));
     if (SCREENS[key]) await SCREENS[key](root);
     else if (R[key]) {
@@ -1234,12 +1235,12 @@ SCREENS.dashboard = async (root) => {
   const max = Math.max(1, ...d.trend.map((t) => t.count));
   const rc = await api('/api/admin/retention/count').catch(() => ({ expired: 0 }));
   root.innerHTML = (rc.expired ? `<a href="#/retention" class="card" style="display:flex;gap:10px;align-items:center;padding:14px 18px;margin-bottom:14px;border-color:#f0c4bd;background:var(--bad-bg);color:var(--bad);font-weight:600">${icon('lock')} 보관기간(${rc.days}일)이 지난 고객 ${rc.expired}명이 있습니다. 엑셀로 보관한 뒤 파기해 주세요. →</a>` : '') + `<div class="kpis">
-    <div class="kpi hl"><small>신규 상담 (미처리)</small><strong>${d.newInquiries}<em>건</em></strong></div>
+    <div class="kpi hl"><small>접수 (아직 연락 전)</small><strong>${d.newInquiries}<em>건</em></strong></div>
     <div class="kpi"><small>오늘 상담신청</small><strong>${d.todayInquiries}<em>건</em></strong></div>
     <div class="kpi"><small>진행 중 장례</small><strong>${d.ongoingFunerals}<em>건</em></strong></div>
     <div class="kpi"><small>이번 달 매출 (${d.monthFunerals}건)</small><strong>${won(d.monthRevenue)}<em>원</em></strong></div></div>
   <div class="grid2"><div class="card"><div class="card-h"><h3>최근 14일 상담신청</h3></div><div class="card-b"><div class="chart">${d.trend.map((t) => `<div class="b"><b>${t.count || ''}</b><i style="height:${(t.count / max) * 120}px"></i><span>${t.day.slice(8)}</span></div>`).join('')}</div></div></div>
-    <div class="card"><div class="card-h"><h3>상담 상태</h3></div><div class="card-b stat-rows">${['신규', '상담중', '계약', '장례진행', '완료', '보류', '취소'].map((s) => `<div><span>${pill(s, ST_INQ)}</span><b>${d.byStatus[s] || 0}건</b></div>`).join('')}<div><span>미수금 합계</span><b style="color:var(--bad)">${won(d.unpaid)}원</b></div><div><span>고객 DB</span><b>${d.customers}명</b></div></div></div></div>
+    <div class="card"><div class="card-h"><h3>상담 상태</h3></div><div class="card-b stat-rows">${Object.keys(ST_INQ).map((s) => `<div><span>${pill(s, ST_INQ)}</span><b>${d.byStatus[s] || 0}건</b></div>`).join('')}<div><span>미수금 합계</span><b style="color:var(--bad)">${won(d.unpaid)}원</b></div><div><span>고객 DB</span><b>${d.customers}명</b></div></div></div></div>
   <div class="grid2"><div class="card"><div class="card-h"><h3>최근 상담신청</h3><span class="sp"></span><a class="btn btn-sm" href="#/inquiries">전체 보기</a></div><div class="tw"><table class="t"><tbody>${d.recentInquiries.map((i) => `<tr><td>${pill(i.status, ST_INQ)}</td><td class="strong">${esc(i.name)}</td><td>${esc(i.phone)}</td><td>${esc(i.type)}</td><td class="sub">${dt(i.createdAt)}</td></tr>`).join('') || '<tr><td class="empty">없음</td></tr>'}</tbody></table></div></div>
     <div class="card"><div class="card-h"><h3>진행 중 장례</h3><span class="sp"></span><a class="btn btn-sm" href="#/funerals">전체 보기</a></div><div class="tw"><table class="t"><tbody>${d.activeFunerals.map((f) => `<tr><td>${pill(f.status, ST_FUN)}</td><td class="strong">${esc(f.deceased)}</td><td>${esc(f.funeralHall)}</td><td>${esc(f.staffName || '')}</td></tr>`).join('') || '<tr><td class="empty">없음</td></tr>'}</tbody></table></div></div></div>`;
 };
@@ -1397,7 +1398,7 @@ SCREENS.inquiries = async (root) => {
   });
 };
 function inquiryDetail(r, reload) {
-  const isNew = !r; r = r || { status: '신규', category: '일반상담', type: '사전상담', source: '전화', logs: [] };
+  const isNew = !r; r = r || { status: '접수', category: '일반상담', type: '사전상담', source: '전화', logs: [] };
   const f = buildForm([
     { key: 'name', label: '이름', type: 'text', required: true }, { key: 'phone', label: '연락처', type: 'text', required: true },
     { key: 'category', label: '구분', type: 'select', options: INQ_CATS, hint: '플러스회원 번호로 들어온 상담은 저절로 "플러스회원"이 됩니다.' }, { key: 'type', label: '접수 유형', type: 'select', options: INQ_TYPES }, { key: 'product', label: '관심 상품', type: 'select', options: ['', ...CACHE.products.map((p) => p.name)] },
@@ -1418,7 +1419,7 @@ function inquiryDetail(r, reload) {
       const conv = await api(`/api/admin/inquiries/${r.id}/convert`, { method: 'POST' });
       const prod = CACHE.products.find((p) => p.name === r.product);
       await api('/api/admin/funerals', { method: 'POST', body: { customerId: conv.customer.id, chiefMourner: r.name, chiefPhone: r.phone, productId: prod?.id || '', productName: prod?.name || '', basePrice: prod?.price || 0, totalAmount: prod?.price || 0, paidAmount: 0, payStatus: '미납', status: '접수', startDate: new Date().toISOString().slice(0, 10), extraItems: [], inquiryId: r.id } });
-      await api('/api/admin/inquiries/' + r.id, { method: 'PUT', body: { status: '장례진행' } });
+      await api('/api/admin/inquiries/' + r.id, { method: 'PUT', body: { status: '장례중' } });
       await api(`/api/admin/inquiries/${r.id}/log`, { method: 'POST', body: { text: '장례 접수 생성' } });
       toast('장례 진행에 등록했습니다'); d.close(); go('funerals');
     }));
@@ -1438,7 +1439,7 @@ function inquiryDetail(r, reload) {
 }
 
 /* ===== 고객 한 사람의 상담·행사 이력 (시간순 누적) ===== */
-function histFun(r) { const x = r._sum || {}; if (!x.funerals && !x.state) return '<span class="hint" style="margin:0">없음</span>'; return `${x.state === '장례진행' ? pill('진행중', { 진행중: 'acc' }) + ' ' : ''}⚱ ${x.funerals}회${x.lastFuneral ? `<div class="sub">최근 ${esc(x.lastFuneral)}</div>` : ''}`; }
+function histFun(r) { const x = r._sum || {}; if (!x.funerals && !x.state) return '<span class="hint" style="margin:0">없음</span>'; return `${x.state === '장례중' ? pill('장례중', ST_CUS) + ' ' : ''}⚱ ${x.funerals}회${x.lastFuneral ? `<div class="sub">최근 ${esc(x.lastFuneral)}</div>` : ''}`; }
 function histCon(r) { const x = r._sum || {}; return x.consults ? `📞 ${x.consults}회${x.lastContact ? `<div class="sub">${esc(day(x.lastContact))}</div>` : ''}` : '<span class="hint" style="margin:0">없음</span>'; }
 function customerHistory(d) {
   if (!d.id) return h('<div></div>');
@@ -1455,7 +1456,7 @@ function customerHistory(d) {
       ...H.legacy.map((x) => ({ at: x.month, ic: '⚱', t: '<b>이전 장례 (옮겨 온 기록)</b>', b: esc(x.line) })),
     ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
     $('.hist-tl', top).innerHTML = ev.map((e) => `<div class="tl"><small>${e.ic} ${esc(/T/.test(e.at) ? dt(e.at) : e.at)} · ${e.t}</small>${e.b ? `<div style="white-space:pre-wrap">${e.b}</div>` : ''}</div>`).join('') || '<span class="hint">아직 상담·행사 이력이 없습니다.</span>';
-    $('.hist-state', top).innerHTML = H.state ? pill(H.state, { 장례진행: 'acc', 장례완료: 'ok' }) : '';
+    $('.hist-state', top).innerHTML = H.state ? pill(H.state, ST_CUS) : '';
   };
   const load = () => api(`/api/admin/customers/${d.id}/history`).then(paint).catch((e) => ($('.hist-tl', top).innerHTML = `<span class="hint">${esc(e.message)}</span>`));
   $('[data-log]', top).onclick = async () => {
@@ -1694,7 +1695,7 @@ SCREENS.funerals = async (root) => {
     },
     afterSave: async (saved) => {
       if (saved.staffId && ['접수', '진행중'].includes(saved.status)) await api('/api/admin/staff/' + saved.staffId, { method: 'PUT', body: { status: '출동중' } });
-      if (saved.customerId) await api('/api/admin/customers/' + saved.customerId, { method: 'PUT', body: { status: saved.status === '완료' ? '장례완료' : '장례진행' } });
+      if (saved.customerId) await api('/api/admin/customers/' + saved.customerId, { method: 'PUT', body: { status: saved.status === '완료' ? '완료' : '장례중' } });
     },
   };
   await listScreen(root, cfg);
