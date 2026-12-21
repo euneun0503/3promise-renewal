@@ -1382,7 +1382,7 @@ const INQ_CATS = ['일반상담', '플러스회원', '법인제휴'];
 const INQ_TYPES = ['긴급접수', '사전상담', '장지상담', '체크리스트', '기타'];
 function inqCat(r) { return pill(r.category || '일반상담', { 플러스회원: 'acc', 법인제휴: 'info' }) + (r._cus && r._cus.member && r.category === '법인제휴' ? ' ' + pill('플러스회원', { 플러스회원: 'acc' }) : ''); }
 /** 상담 목록: 이 사람이 기존 고객인지·장례를 했는지 한눈에 */
-function inqCus(r) { const x = r._cus || {}; const t = []; if (x.customerNo) t.push(pill('고객 ' + x.customerNo, { ['고객 ' + x.customerNo]: 'info' })); else t.push('<span class="hint" style="margin:0">상담만</span>'); if (x.funerals) t.push(`⚱ ${x.funerals}회`); if (x.prior) t.push(`<span class="sub">이전 상담 ${x.prior}회</span>`); return t.join(' '); }
+function inqCus(r) { const x = r._cus || {}; const t = []; if (x.customerNo) t.push(`<span title="고객 DB에 등록된 사람입니다 (고객번호 ${esc(x.customerNo)})">${pill('고객DB 등록', { 고객DB등록: 'info', '고객DB 등록': 'info' })}<span class="sub" style="display:inline;margin-left:4px">${esc(x.customerNo)}</span></span>`); else t.push('<span class="hint" style="margin:0">상담만</span>'); if (x.funerals) t.push(`⚱ ${x.funerals}회`); if (x.prior) t.push(`<span class="sub">이전 상담 ${x.prior}회</span>`); return t.join(' '); }
 SCREENS.inquiries = async (root) => {
   await listScreen(root, {
     col: 'inquiries', csv: true, search: ['name', 'phone', 'message', 'no', 'region'], searchLabel: '이름, 연락처(뒷자리 4자리), 내용',

@@ -401,7 +401,10 @@ function buildSeed(hash, initPw = 'admin1234') {
 
     reviews: REVIEW_HIGHLIGHTS(),
     membership: MEMBERSHIP_CONFIG(),
-    members: [],
+    members: [
+      // 샘플: 플러스회원 (상담신청 Q-SAMPLE-0004 와 같은 번호 → 상담 목록에 "플러스회원"으로 보임)
+      { id: 'mem_s1', no: 'HP-SAMPLE-01', name: '최미영', phone: '010-0000-4444', birth: '1962-05-10', gender: '여', email: '', zip: '', address: '서울 송파구 (샘플)', addressDetail: '', status: '정상', fee: 100000, payMethod: '카드', paidAt: at(-30), usedCount: 0, marketing: false, memo: '샘플 데이터', seen: true, createdAt: at(-30), updatedAt: at(-30) },
+    ],
     memberOrders: [],
 
     faqs: [
@@ -423,6 +426,7 @@ function buildSeed(hash, initPw = 'admin1234') {
       { id: 'inq_s1', no: 'Q-SAMPLE-0001', name: '홍길동', phone: '010-0000-1111', type: '사전상담', product: '존엄한 380', region: '서울 마포구', message: '어머님 연세가 많으셔서 미리 상담받고 싶습니다. (샘플 데이터)', source: '홈페이지', status: '신규', manager: '', logs: [], createdAt: at(0, 2), updatedAt: at(0, 2) },
       { id: 'inq_s2', no: 'Q-SAMPLE-0002', name: '김영희', phone: '010-0000-2222', type: '긴급접수', product: '', region: '경기 성남시', message: '샘플 데이터', source: '전화', status: '장례진행', manager: '최팀장', logs: [{ at: at(1, 3), by: '관리자', text: '의전팀장 출동 배정 (샘플)' }], createdAt: at(1, 4), updatedAt: at(1, 3) },
       { id: 'inq_s3', no: 'Q-SAMPLE-0003', name: '이철수', phone: '010-0000-3333', type: '법인제휴', product: '', region: '서울 중구', message: '임직원 복지 제휴 문의 (샘플 데이터)', source: '홈페이지', status: '상담중', manager: '김상담', logs: [], createdAt: at(3), updatedAt: at(3) },
+      { id: 'inq_s4', no: 'Q-SAMPLE-0004', name: '최미영', phone: '010-0000-4444', type: '사전상담', category: '플러스회원', product: '정직한 259', region: '서울 송파구', message: '플러스회원 할인이 장례 때 바로 적용되는지 문의 (샘플 데이터)', source: '홈페이지', status: '신규', manager: '', logs: [], createdAt: at(0, 1), updatedAt: at(0, 1) },
     ],
 
     customers: [
