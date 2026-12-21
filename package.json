@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node tests/geo.js && node tests/smoke.js && node tests/membership.js && node tests/vault.js && node tests/vault-login.js && node tests/settlement.js",
+    "test": "node tests/geo.js && node tests/smoke.js && node tests/membership.js && node tests/vault.js && node tests/vault-login.js && node tests/settlement.js && node tests/access-log.js",
     "build:demo": "node scripts/build-demo.js"
   },
   "license": "UNLICENSED",

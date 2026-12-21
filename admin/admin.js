@@ -2019,7 +2019,18 @@ SCREENS.activity = async (root) => {
       <input class="inp" type="date" id="f0" value="${d0}" style="width:150px"> ~ <input class="inp" type="date" id="f1" value="${d1}" style="width:150px">
       <input class="inp search" id="fq" placeholder="검색 (대상, 메뉴, IP)"><span class="sp"></span><button class="btn" id="xl">엑셀 다운로드</button></div>
     <div class="card"><div class="tw"><table class="t"><thead><tr><th>일시</th><th>관리자</th><th>구분</th><th>메뉴</th><th>대상</th><th>IP</th></tr></thead><tbody id="al"></tbody></table></div>
-      <div class="toolbar" style="padding:12px 16px;margin:0"><span class="hint cnt" style="margin:0"></span><span class="sp"></span><span class="pg"></span></div></div>`;
+      <div class="toolbar" style="padding:12px 16px;margin:0"><span class="hint cnt" style="margin:0"></span><span class="sp"></span><span class="pg"></span></div></div>
+    <div class="card" style="margin-top:16px"><div class="card-h"><h3>접속기록 보관 (법정 1년 이상)</h3><span class="sp"></span><button class="btn btn-sm" id="arV">위조·변조 확인</button></div><div id="ar" style="padding:14px 16px"></div></div>`;
+  const drawArchive = async () => {
+    try {
+      const a = await api('/api/admin/activity/archive');
+      const bad = a.months.filter((m) => !m.ok);
+      $('#ar').innerHTML = `<p class="hint" style="margin:0 0 10px">모든 활동을 달마다 파일로 <b>${Math.round(a.keepDays / 365 * 10) / 10}년</b> 보관합니다. 화면 목록은 최근 5,000건이지만, 그보다 오래된 날짜를 고르면 보관 파일에서 찾아 보여 줍니다. 줄마다 앞 줄의 지문이 이어져 있어 중간을 고치거나 지우면 아래 확인에서 드러납니다.${a.backup ? ' 별도 백업 폴더에도 동시에 기록 중입니다.' : ' <b>별도 백업 폴더(LOG_BACKUP_DIR)가 아직 설정되지 않았습니다.</b>'}</p>
+        ${bad.length ? `<p style="color:var(--danger);margin:0 0 10px"><b>주의:</b> ${bad.map((m) => `${m.month} (${m.firstBad}번째 줄부터)`).join(', ')} 기록이 고쳐졌거나 손상되었습니다.</p>` : ''}
+        <div class="tw"><table class="t"><thead><tr><th>달</th><th>건수</th><th>상태</th><th></th></tr></thead><tbody>${a.months.slice().reverse().map((m) => `<tr><td>${m.month}</td><td>${m.lines.toLocaleString()}</td><td>${m.ok ? pill('정상', { 정상: 'ok' }) : pill('변조 의심', { '변조 의심': 'bad' })}</td><td style="text-align:right"><a class="btn btn-xs" href="/api/admin/activity/archive/${m.month}">원본 받기</a></td></tr>`).join('') || '<tr><td colspan="4" class="empty">아직 기록이 없습니다.</td></tr>'}</tbody></table></div>`;
+    } catch (e) { $('#ar').innerHTML = `<p class="hint">${esc(e.message)}</p>`; }
+  };
+  $('#arV').onclick = async () => { await drawArchive(); toast('확인했습니다.'); };
   const drawOnline = async () => {
     const ol = await api('/api/admin/online');
     $('#ol').innerHTML = ol.map((o) => `<tr><td class="strong">${esc(o.name || o.username)} <span class="hint" style="margin:0">${esc(o.username)}</span>${o.me ? ' ' + pill('나', { 나: 'info' }) : ''}</td><td>${pill(o.role === 'super' ? '마스터' : '일반 관리자', { 마스터: 'acc' })}</td><td>${dt(o.loginAt)}</td><td>${dt(o.lastSeen)}</td><td>${esc(o.ip || '')}</td><td>${esc(uaShort(o.ua))}</td><td class="acts">${o.me ? '' : `<button class="btn btn-xs btn-d" data-kick="${o.sid}">접속 끊기</button>`}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">접속 중인 관리자가 없습니다.</td></tr>';
@@ -2035,13 +2046,13 @@ SCREENS.activity = async (root) => {
   };
   const load = async () => {
     const q = new URLSearchParams({ admin: $('#fa').value, action: $('#ft').value, from: $('#f0').value, to: $('#f1').value, q: $('#fq').value.trim() });
-    const r = await api('/api/admin/activity?' + q); items = r.items; page = 1; draw();
+    const r = await api('/api/admin/activity?' + q); items = r.items; page = 1; draw(); if (r.archive) $('.cnt', root).textContent += ` (보관 파일에서 찾음${r.total > items.length ? ` · 앞의 ${items.length.toLocaleString()}건만 표시` : ''})`;
   };
   $('.pg', root).onclick = (e) => { const b = e.target.closest('[data-pg]'); if (b) { page = +b.dataset.pg; draw(); } };
   ['#fa', '#ft', '#f0', '#f1'].forEach((s) => ($(s).onchange = load));
   let qt; $('#fq').oninput = () => { clearTimeout(qt); qt = setTimeout(load, 250); };
   $('#xl').onclick = () => xlSave(`3일의약속_활동기록_${$('#f0').value}_${$('#f1').value}`, (wb) => xlSheet(wb, '활동 기록', [{ key: 'at', label: '일시', kind: 'dt' }, { key: 'name', label: '관리자' }, { key: 'username', label: '아이디' }, { key: 'action', label: '구분' }, { key: 'menu', label: '메뉴' }, { key: 'target', label: '대상', width: 46 }, { key: 'ip', label: 'IP' }], items), items.length);
-  await Promise.all([drawOnline(), load()]);
+  await Promise.all([drawOnline(), load(), drawArchive()]);
 };
 
 /* 상담 알림 (메일·문자) */

@@ -190,6 +190,7 @@ function parseCookies(req) {
   return out;
 }
 /* 활동 기록: 최근 5,000건 보관 */
+const accessLog = require('./access-log')({ DATA_DIR });
 function logActivity(req, admin, info) {
   if (!info) return;
   db.activity.unshift({
@@ -197,6 +198,7 @@ function logActivity(req, admin, info) {
     adminId: admin ? admin.id : '', username: admin ? admin.username : String(info.username || ''), name: admin ? admin.name || admin.username : '',
     ip: (req.ip || '').replace(/^::ffff:/, ''), action: info.action, menu: info.menu || '', target: String(info.target || '').slice(0, 120),
   });
+  accessLog.append(db.activity[0]); // 화면용 5,000건과 별개로 파일에 2년 보관
   if (db.activity.length > 5000) db.activity.length = 5000;
   save();
 }
@@ -654,7 +656,25 @@ app.get('/api/admin/activity', auth, (req, res) => {
   const { admin = '', action = '', from = '', to = '', q = '' } = req.query;
   const kst = (iso) => new Date(new Date(iso).getTime() + 9 * 3600e3).toISOString().slice(0, 10);
   const list = db.activity.filter((x) => (!admin || x.adminId === admin || x.username === admin) && (!action || x.action.includes(action)) && (!from || kst(x.at) >= from) && (!to || kst(x.at) <= to) && (!q || `${x.name} ${x.username} ${x.menu} ${x.target} ${x.ip}`.includes(q)));
+  // 화면 기록(최근 5,000건)보다 오래된 기간을 찾으면 보관 파일에서 검색
+  const oldest = db.activity.length ? kst(db.activity[db.activity.length - 1].at) : '9999-99-99';
+  if (from && from < oldest && db.activity.length >= 5000) {
+    const r = accessLog.search({ from, to, filter: (x) => (!admin || x.adminId === admin || x.username === admin) && (!action || String(x.action).includes(action)) && (!q || `${x.name} ${x.username} ${x.target} ${x.menu} ${x.ip}`.includes(q)) && (!from || kst(x.at) >= from) && (!to || kst(x.at) <= to) });
+    return res.json({ ...r, archive: true });
+  }
   res.json({ total: list.length, items: list.slice(0, 3000) });
+});
+// 접속기록 보관 현황·무결성 확인·달별 원본 내려받기 (마스터)
+app.get('/api/admin/activity/archive', auth, (req, res) => {
+  if (req.admin.role !== 'super') return res.status(403).json({ error: '마스터만 볼 수 있습니다.' });
+  res.json({ keepDays: accessLog.keepDays, backup: accessLog.backup, months: accessLog.verify() });
+});
+app.get('/api/admin/activity/archive/:month', auth, (req, res) => {
+  if (req.admin.role !== 'super') return res.status(403).json({ error: '마스터만 받을 수 있습니다.' });
+  const f = /^\d{4}-\d{2}$/.test(req.params.month) && accessLog.file(req.params.month);
+  if (!f) return res.status(404).json({ error: '그 달의 기록이 없습니다.' });
+  logActivity(req, req.admin, { action: '접속기록 내려받기', menu: 'activity', target: req.params.month });
+  res.download(f, `접속기록-${req.params.month}.jsonl`);
 });
 app.post('/api/admin/track', auth, (req, res) => {
   const b = req.body || {};

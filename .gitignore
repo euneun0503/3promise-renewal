@@ -10,3 +10,4 @@ public/uploads/*
 *.log
 .DS_Store
 data/private/
+data/logs/
