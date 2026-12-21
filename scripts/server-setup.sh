@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# 3일의약속 서버 한 번에 설치 (카페24 Node.js VPS · Ubuntu)
+# 사용: sudo bash setup.sh        ← 여러 번 실행해도 괜찮습니다 (있는 건 건너뜀, 데이터는 그대로)
+set -euo pipefail
+
+REPO="https://github.com/euneun0503/3promise-renewal.git"
+APP_DIR="${APP_DIR:-/opt/3promise}"
+PORT="${PORT:-3100}"
+BACKUP_DIR="/var/backups/3promise"
+say() { printf '\n\033[1;32m▶ %s\033[0m\n' "$*"; }
+warn() { printf '\033[1;33m※ %s\033[0m\n' "$*"; }
+[ "$(id -u)" = 0 ] || { echo "root 로 실행하세요: sudo bash setup.sh"; exit 1; }
+
+# ── 0. 물어볼 것 ──────────────────────────────────────────
+PUBIP=$(curl -fsS4 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')
+read -rp "홈페이지 도메인 (예: 3promise.com, 없으면 엔터): " DOMAIN
+read -rp "서버 공인 IP [$PUBIP]: " IN; PUBIP="${IN:-$PUBIP}"
+if [ ! -f /opt/wg-easy/.pw ]; then
+  read -rsp "VPN 관리 화면 비밀번호 (새로 정하기, 화면에 안 보임): " VPNPW; echo
+fi
+
+# ── 1. 프로그램 ───────────────────────────────────────────
+say "1/7 필요한 프로그램 설치"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -y
+apt-get install -y git curl nginx certbot python3-certbot-nginx tesseract-ocr tesseract-ocr-kor
+if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 20 ]; then
+  curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && apt-get install -y nodejs
+fi
+command -v pm2 >/dev/null || npm i -g pm2
+command -v docker >/dev/null || curl -fsSL https://get.docker.com | sh
+
+# ── 2. 코드 ───────────────────────────────────────────────
+say "2/7 코드 받기 ($APP_DIR)"
+if [ -d "$APP_DIR/.git" ]; then git -C "$APP_DIR" pull --ff-only; else git clone "$REPO" "$APP_DIR"; fi
+cd "$APP_DIR" && npm ci --omit=dev
+
+# ── 3. 서버 설정 파일 (비밀 값은 여기에만) ─────────────────
+say "3/7 서버 설정 파일"
+mkdir -p "$BACKUP_DIR/logs"; chmod 700 "$BACKUP_DIR"
+if [ ! -f ecosystem.config.js ]; then
+  VAULT_KEY=$(openssl rand -base64 48 | tr -d '\n')
+  cat > ecosystem.config.js <<EOF
+module.exports = { apps: [{ name: '3promise', script: 'server.js', cwd: '$APP_DIR',
+  env: {
+    PORT: '$PORT',
+    BEHIND_PROXY: '1',
+    COOKIE_SECURE: '$([ -n "$DOMAIN" ] && echo 1 || echo 0)',
+    ADMIN_ALLOW_IPS: '10.8.0.0/24',
+    VAULT_KEY: '$VAULT_KEY',
+    LOG_BACKUP_DIR: '$BACKUP_DIR/logs',
+  } }] };
+EOF
+  chmod 600 ecosystem.config.js
+else warn "설정 파일이 이미 있어 그대로 둡니다 (서버 열쇠 유지)"; fi
+
+# ── 4. 실행 (재부팅해도 자동) ─────────────────────────────
+say "4/7 홈페이지 켜기"
+pm2 startOrReload ecosystem.config.js && pm2 save
+pm2 startup systemd -u root --hp /root >/dev/null 2>&1 || true
+sleep 3; curl -fsS -o /dev/null "http://127.0.0.1:$PORT/" && echo "홈페이지 응답 OK" || warn "홈페이지 응답이 없습니다: pm2 logs 3promise"
+
+# ── 5. nginx + HTTPS ─────────────────────────────────────
+say "5/7 nginx 연결"
+NAME="${DOMAIN:+$DOMAIN www.$DOMAIN}"; NAME="${NAME:-_}"
+cat > /etc/nginx/conf.d/3promise.conf <<EOF
+server {
+  listen 80;
+  server_name $NAME;
+  client_max_body_size 20m;
+  location / {
+    proxy_pass http://127.0.0.1:$PORT;
+    proxy_set_header Host \$host;
+    proxy_set_header X-Forwarded-For \$remote_addr;
+    proxy_set_header X-Forwarded-Proto \$scheme;
+  }
+}
+EOF
+nginx -t && systemctl reload nginx
+if [ -n "$DOMAIN" ]; then
+  certbot --nginx --non-interactive --agree-tos --register-unsafely-without-email --redirect -d "$DOMAIN" -d "www.$DOMAIN" \
+    || warn "HTTPS 발급 실패: 도메인이 이 서버 IP를 가리키는지 확인 후 다시 실행하세요"
+fi
+
+# ── 6. VPN (WireGuard + wg-easy) ─────────────────────────
+say "6/7 VPN 설치"
+mkdir -p /opt/wg-easy
+if [ -n "${VPNPW:-}" ]; then
+  docker run --rm ghcr.io/wg-easy/wg-easy:14 wgpw "$VPNPW" | sed -E "s/^PASSWORD_HASH='(.*)'$/\1/" > /opt/wg-easy/.pw
+  chmod 600 /opt/wg-easy/.pw
+fi
+docker rm -f wg-easy >/dev/null 2>&1 || true
+docker run -d --name wg-easy --restart unless-stopped --network host \
+  -e WG_HOST="$PUBIP" -e WG_DEFAULT_ADDRESS=10.8.0.x \
+  -e WG_ALLOWED_IPS="10.8.0.0/24,$PUBIP/32" \
+  -e WEBUI_HOST=127.0.0.1 -e PASSWORD_HASH="$(cat /opt/wg-easy/.pw)" \
+  -v /opt/wg-easy:/etc/wireguard --cap-add NET_ADMIN --cap-add SYS_MODULE \
+  ghcr.io/wg-easy/wg-easy:14 >/dev/null
+sysctl -qw net.ipv4.ip_forward=1
+if command -v ufw >/dev/null && grep -q "Status: active" <<<"$(ufw status)"; then ufw allow 51820/udp >/dev/null; fi
+
+# ── 7. 매일 백업 ──────────────────────────────────────────
+say "7/7 매일 새벽 3시 30분 백업 (30일 보관)"
+cat > /etc/cron.d/3promise-backup <<EOF
+30 3 * * * root tar czf $BACKUP_DIR/data-\$(date +\%F).tgz -C $APP_DIR data && find $BACKUP_DIR -name 'data-*.tgz' -mtime +30 -delete
+EOF
+
+cat <<EOF
+
+==================== 설치 끝 ====================
+홈페이지 : ${DOMAIN:+https://$DOMAIN}${DOMAIN:-http://$PUBIP}
+관리자   : 위 주소 + /admin  (VPN을 켠 기기에서만 열립니다)
+
+남은 일 (사람이 직접):
+ 1) 카페24 방화벽에서 UDP 51820 열기 (VPN)
+ 2) 내 PC 파워셸에서:  ssh -L 51821:127.0.0.1:51821 root@$PUBIP
+    → 브라우저에서 http://localhost:51821  (VPN 관리 화면, 방금 정한 비밀번호)
+    → 관리자마다 기기 추가 → 휴대폰 WireGuard 앱으로 QR 찍기
+ 3) VPN 켜고 관리자 로그인 admin / admin1234 → 새 비밀번호 → 구글 OTP 등록
+ 4) 설정 > 회원정보 금고 켜기 → 시크릿키·복구키를 종이에 적어 두 곳에 보관
+ 5) 샘플 데이터·데모 manager 계정 지우기, 결제·문자·메일·정산서 입금 계좌 입력
+
+업데이트할 때:  sudo bash $APP_DIR/scripts/server-setup.sh   (데이터·서버 열쇠는 그대로)
+급할 때 VPN 제한 풀기:  ecosystem.config.js 에 ADMIN_GATE_OFF: '1' 추가 → pm2 reload 3promise
+=================================================
+EOF
