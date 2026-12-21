@@ -283,6 +283,33 @@
     if (path === '/api/admin/main-sections') { if (method === 'PUT') { db.mainSections = body; save(); } return json(db.mainSections); }
     if (path === '/api/admin/upload-file') { const f = body.get('file'); if (!f) return err('파일을 선택하세요.'); if (f.size > 8e6) return err('데모에서는 8MB 이하 파일만 올릴 수 있습니다.'); return json({ url: await fileToDataUrl(f) }); }
     if (path === '/api/admin/upload') { const f = body.get('file'); if (!f || !f.type.startsWith('image/')) return err('이미지 파일만 올릴 수 있습니다.'); if (f.size > 3e6) return err('데모에서는 3MB 이하 이미지만 올릴 수 있습니다.'); return json({ url: await fileToDataUrl(f) }); }
+    /* 고객 상담·행사 이력 (서버와 같은 규칙: 고객번호 연결 또는 같은 전화번호) */
+    const dg = (v) => String(v || '').replace(/\D/g, '');
+    const phonesOf = (r) => [r.phone, r.phone2, r.chiefPhone, r.memberPhone, r.receiptNo].map(dg).filter((x) => x.length >= 9);
+    const linkC = (c, r) => r.customerId === c.id || phonesOf(r).some((x) => phonesOf(c).includes(x));
+    const LEG = /^\[(\d{4}-\d{2})(?:-\d{2})? 장례\]/gm;
+    const fState = (fs) => (fs.some((f) => ['접수', '진행중'].includes(f.status)) ? '장례진행' : fs.some((f) => f.status === '완료') ? '장례완료' : '');
+    const liveF = () => (db.funerals || []).filter((f) => f.status !== '취소');
+    const syncF = () => db.customers.forEach((c) => { if (c.status === '휴면') return; const st = fState(liveF().filter((f) => linkC(c, f))); if (st) c.status = st; });
+    if ((m = path.match(/^\/api\/admin\/customers\/([^/]+)\/(history|log)$/))) {
+      const c = db.customers.find((x) => x.id === m[1]); if (!c) return err('없음', 404);
+      if (m[2] === 'log') { if (!String(body.text || '').trim()) return err('상담 내용을 입력하세요.'); c.logs = [{ at: now(), by: A.name, text: String(body.text).trim() }, ...(c.logs || [])]; c.updatedAt = now(); save(); return json({ logs: c.logs }); }
+      const fs = liveF().filter((f) => linkC(c, f));
+      return json({ logs: c.logs || [], inquiries: db.inquiries.filter((i) => linkC(c, i)).map((i) => ({ id: i.id, no: i.no, at: i.createdAt, type: i.type, status: i.status, product: i.product, message: i.message, logs: i.logs || [] })),
+        funerals: fs.map((f) => ({ id: f.id, no: f.no, start: f.startDate, end: f.endDate, status: f.status, deceased: f.deceased, chief: f.chiefMourner, hall: f.funeralHall, product: f.productName, total: f.totalAmount, staff: f.staffName })),
+        legacy: [...String(c.memo || '').matchAll(LEG)].map((x) => ({ month: x[1], line: String(c.memo).slice(x.index).split('\n')[0] })), state: fState(fs) });
+    }
+    if (path === '/api/admin/customers-summary') {
+      const o = {}; db.customers.forEach((c) => { const fs = liveF().filter((f) => linkC(c, f)), iq = db.inquiries.filter((i) => linkC(c, i)); const leg = [...String(c.memo || '').matchAll(LEG)].map((x) => x[1]);
+        const ds = [...fs.map((f) => (f.startDate || '').slice(0, 7)), ...leg].filter(Boolean).sort(); const cs = [...iq.map((i) => i.createdAt), ...iq.flatMap((i) => (i.logs || []).map((l) => l.at)), ...(c.logs || []).map((l) => l.at)].filter(Boolean).sort();
+        o[c.id] = { funerals: fs.length + leg.length, lastFuneral: ds[ds.length - 1] || '', state: fState(fs), consults: iq.length + (c.logs || []).length, lastContact: cs[cs.length - 1] || '', find: fs.map((f) => `${f.deceased || ''} ${f.chiefMourner || ''} ${f.memberName || ''} ${f.chiefPhone || ''} ${f.memberPhone || ''}`).join(' ') }; });
+      return json(o);
+    }
+    if (path === '/api/admin/inquiries-summary') {
+      const o = {}; db.inquiries.forEach((i) => { const c = db.customers.find((x) => x.id === i.customerId) || db.customers.find((x) => linkC(x, i)); const fs = liveF().filter((f) => (c && linkC(c, f)) || phonesOf(f).some((x) => phonesOf(i).includes(x)));
+        o[i.id] = { customerId: c ? c.id : '', customerNo: c ? c.no : '', funerals: fs.length, state: fState(fs), prior: db.inquiries.filter((j) => j !== i && phonesOf(j).some((x) => phonesOf(i).includes(x))).length }; });
+      return json(o);
+    }
     if ((m = path.match(/^\/api\/admin\/inquiries\/([^/]+)\/(log|convert)$/))) {
       const i = db.inquiries.find((x) => x.id === m[1]); if (!i) return err('없음', 404);
       if (m[2] === 'log') { i.logs = [{ at: now(), by: A.name, text: body.text }, ...(i.logs || [])]; save(); return json(i); }
@@ -326,10 +353,10 @@
         if (col === 'funerals' && !it.no) it.no = 'F' + today().replace(/-/g, '') + '-' + String(db.funerals.length + 1).padStart(3, '0');
         if (col === 'posts') { const bd = db.boards.find((x) => x.id === it.boardId); const lo = Number(bd && bd.viewStart) || 230, hi = Math.max(lo, Number(bd && bd.viewEnd) || lo + 70); if (!it.views) it.views = lo + Math.floor(Math.random() * (hi - lo + 1)); }
         if (col === 'inquiries') { it.no = it.no || 'Q' + today().replace(/-/g, '') + '-' + String(db.inquiries.length + 1).padStart(4, '0'); it.logs = it.logs || []; }
-        db[col].unshift(it); save(); return json(gView(col, strip2(it)));
+        db[col].unshift(it); if (col === 'funerals') syncF(); save(); return json(gView(col, strip2(it)));
       }
       const i = db[col].findIndex((x) => x.id === id); if (i < 0) return err('없음', 404);
-      if (method === 'PUT') { const b = { ...body }; delete b.id; if (col === 'admins' && !b.password) delete b.password; if (col === 'admins') { const t = db[col][i]; const ms = db.admins.filter((a) => a.role === 'super' && a.active !== false); if (t.role === 'super' && ((b.role && b.role !== 'super') || b.active === false) && ms.length <= 1) return err('마스터는 최소 한 명 있어야 합니다.'); if (t.id === A.id && (b.active === false || (b.role && b.role !== 'super'))) return err('내 계정의 마스터 권한이나 사용 여부는 직접 바꿀 수 없습니다.'); } delete b._locked; if (SPEC[col] && V && !vOpen()) SPEC[col].f.forEach((k) => delete b[k]); db[col][i] = { ...db[col][i], ...b, updatedAt: now() }; save(); return json(gView(col, strip2(db[col][i]))); }
+      if (method === 'PUT') { const b = { ...body }; delete b.id; if (col === 'admins' && !b.password) delete b.password; if (col === 'admins') { const t = db[col][i]; const ms = db.admins.filter((a) => a.role === 'super' && a.active !== false); if (t.role === 'super' && ((b.role && b.role !== 'super') || b.active === false) && ms.length <= 1) return err('마스터는 최소 한 명 있어야 합니다.'); if (t.id === A.id && (b.active === false || (b.role && b.role !== 'super'))) return err('내 계정의 마스터 권한이나 사용 여부는 직접 바꿀 수 없습니다.'); } delete b._locked; if (SPEC[col] && V && !vOpen()) SPEC[col].f.forEach((k) => delete b[k]); db[col][i] = { ...db[col][i], ...b, updatedAt: now() }; if (col === 'funerals') syncF(); save(); return json(gView(col, strip2(db[col][i]))); }
       if (method === 'DELETE') { db[col].splice(i, 1); save(); return json({ ok: true }); }
     }
     return err('데모에서 지원하지 않는 기능입니다.', 404);

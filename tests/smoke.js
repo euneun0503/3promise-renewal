@@ -30,6 +30,23 @@ const srv = app.listen(0, async () => {
     assert.equal((await call('/api/admin/login', { method: 'POST', body: JSON.stringify({ username: 'admin', password: 'admin1234' }) })).status, 200);
     for (const col of ['banners', 'popups', 'products', 'menus', 'boards', 'posts', 'pages', 'inquiries', 'customers', 'funerals']) assert.equal((await call('/api/admin/' + col)).status, 200, col);
     assert.equal((await call('/api/admin/dashboard')).status, 200);
+    // 고객 한 사람의 상담·행사 이력: 같은 전화번호로 상담·장례·옛 기록이 묶이는지
+    const cu = await call('/api/admin/customers', { method: 'POST', body: JSON.stringify({ name: '테스트', phone: '010-1234-5678', status: '상담고객', memo: '[2018-03 장례] 고인 옛고인 · 정직한 259' }) });
+    assert.equal(cu.status, 200);
+    await call('/api/admin/funerals', { method: 'POST', body: JSON.stringify({ memberName: '테스트', memberPhone: '01012345678', deceased: '고인테스트', chiefMourner: '상주테스트', status: '진행중', startDate: '2026-12-01' }) });
+const lg = await call(`/api/admin/customers/${cu.body.id}/log`, { method: 'POST', body: JSON.stringify({ text: '첫 통화' }) });
+    assert.equal(lg.status, 200); assert.equal(lg.body.logs[0].text, '첫 통화');
+    await call(`/api/admin/customers/${cu.body.id}/log`, { method: 'POST', body: JSON.stringify({ text: '두번째 통화' }) });
+    const hs = await call(`/api/admin/customers/${cu.body.id}/history`);
+    assert.equal(hs.status, 200); assert.equal(hs.body.logs.length, 2, '상담 기록이 쌓임'); assert.equal(hs.body.logs[0].text, '두번째 통화');
+    assert.ok(hs.body.inquiries.length >= 1, '같은 번호 상담신청이 묶임'); assert.equal(hs.body.funerals.length, 1, '같은 번호 장례가 묶임');
+    assert.equal(hs.body.legacy.length, 1, '옛 장례 요약 줄'); assert.equal(hs.body.state, '장례진행');
+    assert.equal((await call('/api/admin/customers')).body.find((x) => x.id === cu.body.id).status, '장례진행', '장례 등록하면 고객 상태 자동');
+    const sm = (await call('/api/admin/customers-summary')).body[cu.body.id];
+    assert.equal(sm.funerals, 2); assert.equal(sm.state, '장례진행'); assert.ok(sm.consults >= 3); assert.match(sm.find, /고인테스트/); assert.equal(sm.lastFuneral, '2026-12');
+    const isum = await call('/api/admin/inquiries-summary'); assert.equal(isum.status, 200);
+    assert.ok(Object.values(isum.body).some((x) => x.customerId === cu.body.id && x.funerals === 1), '상담 목록에 기존 고객·장례 표시');
+    assert.equal((await call(`/api/admin/customers/${cu.body.id}/log`, { method: 'POST', body: JSON.stringify({ text: ' ' }) })).status, 400);
     assert.equal((await call('/api/admin/retention')).status, 200);
     const geo=await call('/api/admin/geo');assert.equal(geo.status,200);assert.ok(geo.body.targets.length);
     const settings=await call('/api/admin/geo',{method:'PUT',body:JSON.stringify({targets:[{id:'goal_test',keyword:'PRIVATE_GEO_TEST',question:'PRIVATE_QUESTION_TEST',target:'home'}],meta:{'page:jangji':{title:'장지 안내 검증',description:'장지 비교 안내'}}})});

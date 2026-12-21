@@ -62,6 +62,8 @@
       return ['sns-studio', 'sns-accounts', 'sns-history'];
     }
     if (a === 'inquiries' && (c === 'log' || c === 'convert')) return ['inquiries'];
+    if (a === 'customers' && c === 'log') return ['customers', 'inquiries'];
+    if (a === 'customers-summary' || a === 'inquiries-summary') return ['customers', 'inquiries'];
     // 범용 목록
     if (read && SHARED_READ.includes(a)) return null;
     if (a === 'customers') return read ? ['customers', 'funerals', 'retention'] : ['customers', 'funerals', 'inquiries'];

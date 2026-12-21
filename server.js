@@ -636,6 +636,73 @@ app.post('/api/admin/inquiries/:id/convert', auth, (req, res) => {
   res.json({ inquiry: out('inquiries', i, req), customer: out('customers', c, req) });
 });
 
+/* ===== 고객 한 사람의 상담·행사 이력 (상담만 한 사람 / 고객이 된 사람 모두 연락처로 묶음) ===== */
+const idxOf = (col, r) => (r.phoneIdx && r.phoneIdx.length ? r.phoneIdx : (vault.SPEC[col]?.phones || []).map((k) => vault.phoneIdx(r[k])).filter(Boolean));
+const linked = (c, col, r) => (col === 'funerals' || col === 'inquiries') && r.customerId === c.id || idxOf(col, r).some((x) => idxOf('customers', c).includes(x));
+const LEGACY_RE = /^\[(\d{4}-\d{2})(?:-\d{2})? 장례\]/gm; // 옮겨 온 옛 행사 요약 줄
+const funState = (fs) => (fs.some((f) => ['접수', '진행중'].includes(f.status)) ? '장례진행' : fs.some((f) => f.status === '완료') ? '장례완료' : '');
+/** 장례가 등록·수정되면 연결된 고객의 상태를 장례진행/장례완료로 맞춤 (휴면은 그대로) */
+function syncFunState() {
+  const fun = db.funerals.filter((f) => f.status !== '취소');
+  db.customers.forEach((c) => { if (c.status === '휴면') return; const st = funState(fun.filter((f) => linked(c, 'funerals', f))); if (st && c.status !== st) { c.status = st; c.updatedAt = now(); } });
+}
+app.get('/api/admin/customers/:id/history', auth, (req, res) => {
+  const c = db.customers.find((x) => x.id === req.params.id);
+  if (!c) return res.status(404).json({ error: '없음' });
+  const cv = out('customers', c, req);
+  const inq = db.inquiries.filter((i) => linked(c, 'inquiries', i)).map((i) => out('inquiries', i, req));
+  const fun = db.funerals.filter((f) => f.status !== '취소' && linked(c, 'funerals', f)).map((f) => out('funerals', f, req));
+  const legacy = [...String(cv.memo || '').matchAll(LEGACY_RE)].map((m) => ({ month: m[1], line: String(cv.memo).slice(m.index).split('\n')[0] }));
+  res.json({
+    logs: c.logs || [],
+    inquiries: inq.map((i) => ({ id: i.id, no: i.no, at: i.createdAt, type: i.type, status: i.status, product: i.product, message: i.message, logs: i.logs || [] })),
+    funerals: fun.map((f) => ({ id: f.id, no: f.no, start: f.startDate, end: f.endDate, status: f.status, deceased: f.deceased, chief: f.chiefMourner, hall: f.funeralHall, product: f.productName, total: f.totalAmount, staff: f.staffName })),
+    legacy, state: funState(fun),
+  });
+});
+app.post('/api/admin/customers/:id/log', auth, (req, res) => {
+  const c = db.customers.find((x) => x.id === req.params.id);
+  if (!c) return res.status(404).json({ error: '없음' });
+  const text = String(req.body?.text || '').trim().slice(0, 2000);
+  if (!text) return res.status(400).json({ error: '상담 내용을 입력하세요.' });
+  c.logs = [{ at: now(), by: req.admin.name || req.admin.username, text }, ...(c.logs || [])];
+  c.lastContactAt = now(); c.updatedAt = now();
+  save();
+  logActivity(req, req.admin, { action: '수정', menu: 'customers', target: `${c.no} 상담 기록` });
+  res.json({ logs: c.logs });
+});
+// 고객 목록용 요약: 상담·장례 횟수, 장례 진행 여부, 고인·상주 이름(검색용)
+app.get('/api/admin/customers-summary', auth, (req, res) => {
+  const out2 = {};
+  const fun = db.funerals.filter((f) => f.status !== '취소');
+  db.customers.forEach((c) => {
+    const fs = fun.filter((f) => linked(c, 'funerals', f)), iq = db.inquiries.filter((i) => linked(c, 'inquiries', i));
+    const memo = String(out('customers', c, req).memo || '');
+    const legacy = [...memo.matchAll(LEGACY_RE)].map((m) => m[1]);
+    const fv = fs.map((f) => out('funerals', f, req));
+    const dates = [...fv.map((f) => (f.startDate || '').slice(0, 7)), ...legacy].filter(Boolean).sort();
+    const contacts = [...iq.map((i) => i.createdAt), ...(iq.flatMap((i) => (i.logs || []).map((l) => l.at))), ...(c.logs || []).map((l) => l.at)].filter(Boolean).sort();
+    out2[c.id] = {
+      funerals: fs.length + legacy.length, lastFuneral: dates[dates.length - 1] || '', state: funState(fs),
+      consults: iq.length + (c.logs || []).length, lastContact: contacts[contacts.length - 1] || '',
+      find: fv.map((f) => `${f.deceased || ''} ${f.chiefMourner || ''} ${f.memberName || ''} ${f.chiefPhone || ''} ${f.memberPhone || ''}`).join(' '),
+    };
+  });
+  res.json(out2);
+});
+
+// 상담 목록용: 이 상담이 기존 고객인지(고객 DB·장례 이력) 연락처로 확인
+app.get('/api/admin/inquiries-summary', auth, (req, res) => {
+  const fun = db.funerals.filter((f) => f.status !== '취소'), r = {};
+  db.inquiries.forEach((i) => {
+    const c = db.customers.find((x) => x.id === i.customerId) || db.customers.find((x) => linked(x, 'inquiries', i));
+    const fs = fun.filter((f) => (c && linked(c, 'funerals', f)) || idxOf('funerals', f).some((x) => idxOf('inquiries', i).includes(x)));
+    const others = db.inquiries.filter((j) => j !== i && idxOf('inquiries', j).some((x) => idxOf('inquiries', i).includes(x))).length;
+    r[i.id] = { customerId: c ? c.id : '', customerNo: c ? c.no : '', funerals: fs.length, state: funState(fs), prior: others };
+  });
+  res.json(r);
+});
+
 /* ===== SNS 관리 ===== */
 require('./sns')({ app, auth, db, save, uid, now, DATA_DIR, UPLOAD_DIR });
 require('./kakao')({ app, db });
@@ -736,6 +803,7 @@ app.post('/api/admin/:col', auth, guard, (req, res) => {
     vault.sealGeneric(col, item);
   }
   db[col].unshift(item);
+  if (col === 'funerals') syncFunState();
   save();
   res.json(out(col, item, req));
 });
@@ -759,6 +827,7 @@ app.put('/api/admin/:col/:id', auth, guard, (req, res) => {
   }
   if (vault.SPEC[col]) { vault.applyUpdate(req, col, db[col][i], body); db[col][i].updatedAt = now(); }
   else db[col][i] = { ...db[col][i], ...body, updatedAt: now() };
+  if (col === 'funerals') syncFunState();
   save();
   res.json(out(col, db[col][i], req));
 });

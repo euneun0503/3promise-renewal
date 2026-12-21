@@ -637,7 +637,7 @@ async function listScreen(root, cfg) {
     $('.pg', card).innerHTML = pages > 1 ? Array.from({ length: pages }, (_, i) => `<button class="btn btn-xs ${i + 1 === page ? 'btn-p' : ''}" data-pg="${i + 1}">${i + 1}</button>`).join(' ') : '';
     syncSel();
   };
-  const reload = async () => { rows = await api('/api/admin/' + cfg.col); if (cfg.transform) rows = cfg.transform(rows); paintTabs(); draw(); cfg.onLoad?.(rows); };
+  const reload = async () => { rows = await api('/api/admin/' + cfg.col); if (cfg.transform) rows = cfg.transform(rows); if (cfg.enrich) rows = await cfg.enrich(rows).catch(() => rows); paintTabs(); draw(); cfg.onLoad?.(rows); };
   if (ck) card.addEventListener('change', (e) => {
     if (e.target.matches('[data-ckall]')) { $$('[data-ck]', card).forEach((b) => { b.checked = e.target.checked; const id = b.closest('tr').dataset.id; e.target.checked ? sel.add(id) : sel.delete(id); }); return syncSel(); }
     if (e.target.matches('[data-ck]')) { const id = e.target.closest('tr').dataset.id; e.target.checked ? sel.add(id) : sel.delete(id); syncSel(); }
@@ -1017,12 +1017,13 @@ const R = {
     ],
   },
   customers: {
-    col: 'customers', title: '고객', csv: true, wide: true, search: ['name', 'phone', 'no', 'memo', 'tags'], searchLabel: '이름, 연락처, 고객번호, 메모',
-    desc: '상담·계약·장례 고객을 한곳에서 관리합니다. 상담신청에서 "고객 DB 등록"을 누르면 자동으로 등록됩니다.',
+    col: 'customers', title: '고객', csv: true, wide: true, search: ['name', 'phone', 'phone2', 'no', 'memo', 'tags', '_find'], searchLabel: '이름, 전화 뒷자리 4자리, 고인·상주 이름, 메모',
+    enrich: async (rows) => { const m = await api('/api/admin/customers-summary'); return rows.map((r) => ({ ...r, _sum: m[r.id] || {}, _find: (m[r.id] || {}).find || '' })); },
+    desc: '상담·계약·장례 고객을 한곳에서 관리합니다. 이름·<b>전화 뒷자리 4자리</b>·<b>고인·상주 이름</b>으로 찾을 수 있고, 행을 누르면 그 사람의 <b>상담·장례 이력</b>이 시간순으로 모여 보입니다. 장례가 등록되면 상태는 자동으로 바뀝니다.',
     filters: [{ key: 'status', label: '상태', options: ['상담고객', '계약고객', '장례진행', '장례완료', '휴면'] }, { key: 'grade', label: '등급', options: ['일반', 'VIP', '법인'] }],
-    columns: [{ label: '고객번호', key: 'no' }, { label: '이름', render: (r) => `<span class="strong">${esc(r.name)}</span>` }, { label: '연락처', render: (r) => esc(maskP(r.phone)) }, { label: '지역', key: 'address' }, { label: '관심상품', key: 'interest' }, { label: '등급', render: (r) => pill(r.grade, { VIP: 'acc', 법인: 'info' }) }, { label: '상태', render: (r) => pill(r.status, { 계약고객: 'info', 장례진행: 'acc', 장례완료: 'ok' }) }, { label: '등록일', render: (r) => day(r.createdAt) }],
+    columns: [{ label: '고객번호', key: 'no' }, { label: '이름', render: (r) => `<span class="strong">${esc(r.name)}</span>` }, { label: '연락처', render: (r) => esc(maskP(r.phone)) }, { label: '지역', key: 'address' }, { label: '관심상품', key: 'interest' }, { label: '등급', render: (r) => pill(r.grade, { VIP: 'acc', 법인: 'info' }) }, { label: '상태', render: (r) => pill(r.status, { 계약고객: 'info', 장례진행: 'acc', 장례완료: 'ok' }) }, { label: '장례 이력', render: histFun }, { label: '상담', render: histCon }, { label: '등록일', render: (r) => day(r.createdAt) }],
     defaults: { status: '상담고객', grade: '일반', source: '전화' },
-    formTop: (d) => { if (!d.id) return h('<div></div>'); const fs = (CACHE.funerals || []).filter((f) => f.customerId === d.id); const iq = (CACHE.inquiries || []).filter((i) => i.phone === d.phone); const top = h(`<div class="card" style="margin-bottom:16px"><div class="card-b"><div class="sec-t">이력 <span style="flex:1"></span><button class="btn btn-sm" data-xl>엑셀 다운로드 (암호화)</button></div>${iq.map((i) => `<div>📞 ${day(i.createdAt)} 상담신청 ${esc(i.type)} · ${pill(i.status, ST_INQ)}</div>`).join('')}${fs.map((f) => `<div>⚱ ${esc(f.startDate)} 장례 ${esc(f.productName)} · ${won(f.totalAmount)}원 ${pill(f.payStatus, ST_PAY)}</div>`).join('') || (iq.length ? '' : '<span class="hint">이력 없음</span>')}</div></div>`); $('[data-xl]', top).onclick = () => exportCustomers(['c:' + d.id]); return top; },
+    formTop: (d) => customerHistory(d),
     fields: [
       { type: 'section', label: '기본 정보' }, { key: 'name', label: '이름', type: 'text', required: true }, { key: 'phone', label: '연락처', type: 'text', required: true }, { key: 'phone2', label: '보조 연락처', type: 'text' }, { key: 'email', label: '이메일', type: 'text' }, { key: 'corpEmail', label: '기업 제휴 담당 이메일', type: 'text' },
       { key: 'address', label: '주소/지역', type: 'text', full: true },
@@ -1377,13 +1378,16 @@ SCREENS.content = async (root) => {
 };
 
 /* 상담신청 */
+/** 상담 목록: 이 사람이 기존 고객인지·장례를 했는지 한눈에 */
+function inqCus(r) { const x = r._cus || {}; const t = []; if (x.customerNo) t.push(pill('고객 ' + x.customerNo, { ['고객 ' + x.customerNo]: 'info' })); else t.push('<span class="hint" style="margin:0">상담만</span>'); if (x.funerals) t.push(`⚱ ${x.funerals}회`); if (x.prior) t.push(`<span class="sub">이전 상담 ${x.prior}회</span>`); return t.join(' '); }
 SCREENS.inquiries = async (root) => {
   await listScreen(root, {
-    col: 'inquiries', csv: true, search: ['name', 'phone', 'message', 'no', 'region'], searchLabel: '이름, 연락처, 내용',
+    col: 'inquiries', csv: true, search: ['name', 'phone', 'message', 'no', 'region'], searchLabel: '이름, 연락처(뒷자리 4자리), 내용',
+    enrich: async (rows) => { const m = await api('/api/admin/inquiries-summary'); return rows.map((r) => ({ ...r, _cus: m[r.id] || {} })); },
     desc: '홈페이지·전화로 들어온 상담입니다. 행을 누르면 상세·상담 메모·고객 등록·장례 접수를 할 수 있습니다.',
     filters: [{ key: 'status', label: '상태', options: Object.keys(ST_INQ) }, { key: 'type', label: '유형', options: ['사전상담', '긴급접수', '장지상담', '법인제휴', '체크리스트', '기타'] }],
     sort: (a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''),
-    columns: [{ label: '상태', render: (r) => pill(r.status, ST_INQ) }, { label: '접수번호', key: 'no' }, { label: '이름', render: (r) => `<span class="strong">${esc(r.name)}</span>` }, { label: '연락처', render: (r) => esc(maskP(r.phone)) }, { label: '유형', key: 'type' }, { label: '관심상품', key: 'product' }, { label: '지역', key: 'region' }, { label: '담당', key: 'manager' }, { label: '접수일시', render: (r) => dt(r.createdAt) }],
+    columns: [{ label: '상태', render: (r) => pill(r.status, ST_INQ) }, { label: '접수번호', key: 'no' }, { label: '이름', render: (r) => `<span class="strong">${esc(r.name)}</span>` }, { label: '연락처', render: (r) => esc(maskP(r.phone)) }, { label: '고객 여부', render: inqCus }, { label: '유형', key: 'type' }, { label: '관심상품', key: 'product' }, { label: '지역', key: 'region' }, { label: '담당', key: 'manager' }, { label: '접수일시', render: (r) => dt(r.createdAt) }],
     tools: [{ label: '＋ 전화 상담 등록', cls: 'btn-p', fn: (reload) => inquiryDetail(null, reload) }],
     onRow: (r, reload) => inquiryDetail(r, reload),
   });
@@ -1429,6 +1433,34 @@ function inquiryDetail(r, reload) {
   }
 }
 
+/* ===== 고객 한 사람의 상담·행사 이력 (시간순 누적) ===== */
+function histFun(r) { const x = r._sum || {}; if (!x.funerals && !x.state) return '<span class="hint" style="margin:0">없음</span>'; return `${x.state === '장례진행' ? pill('진행중', { 진행중: 'acc' }) + ' ' : ''}⚱ ${x.funerals}회${x.lastFuneral ? `<div class="sub">최근 ${esc(x.lastFuneral)}</div>` : ''}`; }
+function histCon(r) { const x = r._sum || {}; return x.consults ? `📞 ${x.consults}회${x.lastContact ? `<div class="sub">${esc(day(x.lastContact))}</div>` : ''}` : '<span class="hint" style="margin:0">없음</span>'; }
+function customerHistory(d) {
+  if (!d.id) return h('<div></div>');
+  const top = h(`<div class="card" style="margin-bottom:16px"><div class="card-b"><div class="sec-t">상담·행사 이력 <span class="hist-state"></span><span style="flex:1"></span><button type="button" class="btn btn-sm" data-xl>엑셀 다운로드 (암호화)</button></div>
+    <div class="row" style="display:flex;gap:8px;margin:8px 0 14px"><textarea class="inp" rows="2" placeholder="상담 내용을 적고 [기록]을 누르세요. 날짜·시간·담당자와 함께 쌓입니다." style="flex:1;min-height:52px"></textarea><button type="button" class="btn btn-p" data-log style="align-self:stretch">기록</button></div>
+    <div class="timeline hist-tl"><span class="hint">불러오는 중…</span></div></div></div>`);
+  $('[data-xl]', top).onclick = () => exportCustomers(['c:' + d.id]);
+  const paint = (H) => {
+    const ev = [
+      ...H.logs.map((l) => ({ at: l.at, ic: '💬', t: `<b>상담 기록</b> · ${esc(l.by || '')}`, b: esc(l.text) })),
+      ...H.inquiries.flatMap((i) => [{ at: i.at, ic: '📞', t: `<b>상담신청</b> ${esc(i.no || '')} · ${esc(i.type || '')} ${pill(i.status, ST_INQ)}`, b: esc([i.product, i.message].filter(Boolean).join(' · ')) },
+        ...(i.logs || []).map((l) => ({ at: l.at, ic: '💬', t: `<b>상담 메모</b> (${esc(i.no || '상담')}) · ${esc(l.by || '')}`, b: esc(l.text) }))]),
+      ...H.funerals.map((f) => ({ at: f.start || '', ic: '⚱', t: `<b>장례</b> ${esc(f.no || '')} ${pill(f.status, ST_FUN)}`, b: esc([f.deceased && '고인 ' + f.deceased, f.chief && '상주 ' + f.chief, f.product, f.hall, f.staff && '의전 ' + f.staff, f.total ? won(f.total) + '원' : ''].filter(Boolean).join(' · ')) })),
+      ...H.legacy.map((x) => ({ at: x.month, ic: '⚱', t: '<b>이전 장례 (옮겨 온 기록)</b>', b: esc(x.line) })),
+    ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    $('.hist-tl', top).innerHTML = ev.map((e) => `<div class="tl"><small>${e.ic} ${esc(/T/.test(e.at) ? dt(e.at) : e.at)} · ${e.t}</small>${e.b ? `<div style="white-space:pre-wrap">${e.b}</div>` : ''}</div>`).join('') || '<span class="hint">아직 상담·행사 이력이 없습니다.</span>';
+    $('.hist-state', top).innerHTML = H.state ? pill(H.state, { 장례진행: 'acc', 장례완료: 'ok' }) : '';
+  };
+  const load = () => api(`/api/admin/customers/${d.id}/history`).then(paint).catch((e) => ($('.hist-tl', top).innerHTML = `<span class="hint">${esc(e.message)}</span>`));
+  $('[data-log]', top).onclick = async () => {
+    const ta = $('textarea', top), v = ta.value.trim(); if (!v) return toast('상담 내용을 입력하세요', 1);
+    try { await api(`/api/admin/customers/${d.id}/log`, { method: 'POST', body: { text: v } }); ta.value = ''; toast('상담 내용을 기록했습니다'); load(); } catch (e) { toast(e.message, 1); }
+  };
+  load();
+  return top;
+}
 /* 장례 진행 */
 const lineAmt = (r) => (Number(r.qty) || 0) * (Number(r.price) || 0);
 /** 의전팀장 지급: 고객이 헬스조선에 낸 금액(고객 정산 합계)에서 행사별 수수료를 빼고 지급 */
