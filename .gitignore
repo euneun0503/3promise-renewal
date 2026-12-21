@@ -3,6 +3,7 @@ dist/
 data/db.json
 data/db.json.tmp
 data/secret.key
+data/vault.key
 public/uploads/*
 !public/uploads/.gitkeep
 .env

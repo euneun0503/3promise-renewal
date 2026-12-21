@@ -1,0 +1,134 @@
+/* 자동 점검: '로그인 휴대폰 인증' 방식 개인정보 금고
+ *  - 아이디·비밀번호 → 본인 휴대폰 인증번호 → 로그인 (휴대폰 인증한 접속만 개인정보가 풀림)
+ *  - DB 에는 암호문만 · 휴대폰 없이 들어온 접속은 가린 값 · 로그아웃하면 잠김 · USB 방식으로 바꿨다가 되돌리기
+ * 문자 발송은 VAULT_TEST_OTP=1 로 건너뛰고 인증번호를 응답으로 받습니다(점검 전용). */
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+process.env.PORT = 0;
+process.env.VAULT_TEST_OTP = '1';
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), '3pvl-'));
+const dataDir = path.join(__dirname, '..', 'data');
+const dbFile = path.join(dataDir, 'db.json'), keyFile = path.join(dataDir, 'vault.key');
+const had = fs.existsSync(dbFile), hadKey = fs.existsSync(keyFile);
+if (had) { fs.copyFileSync(dbFile, path.join(tmp, 'db.json')); fs.rmSync(dbFile); }
+if (hadKey) { fs.copyFileSync(keyFile, path.join(tmp, 'vault.key')); fs.rmSync(keyFile); }
+
+const app = require('../server');
+let passed = 0;
+const ok = (c, m) => { assert.ok(c, m); passed++; };
+const eq = (a, b, m) => { assert.equal(a, b, m); passed++; };
+const flush = () => new Promise((r) => setTimeout(r, 700));
+const fileText = () => fs.readFileSync(dbFile, 'utf8');
+
+const srv = app.listen(0, async () => {
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  let cookie = '';
+  const call = async (p, opt = {}) => {
+    const r = await fetch(base + p, { ...opt, headers: { 'Content-Type': 'application/json', cookie, ...(opt.headers || {}) } });
+    const sc = r.headers.get('set-cookie'); if (sc) cookie = sc.split(';')[0];
+    return { status: r.status, body: await r.json().catch(() => null) };
+  };
+  const post = (p, b) => call(p, { method: 'POST', body: JSON.stringify(b || {}) });
+  const put = (p, b) => call(p, { method: 'PUT', body: JSON.stringify(b || {}) });
+  const logout = async () => { await post('/api/admin/logout'); cookie = ''; };
+  try {
+    /* 1. 휴대폰 없는 마스터: 비밀번호만으로 로그인 (안내 문구) → 금고 만들기 */
+    await logout();
+    let r = await post('/api/admin/login', { username: 'admin', password: 'admin1234' });
+    eq(r.status, 200); ok(!r.body.otp && /휴대폰 번호가 등록되지/.test(r.body.notice), '휴대폰 없으면 인증 없이 로그인 + 안내');
+    const setup = await post('/api/admin/vault/setup', { mode: 'login' });
+    eq(setup.status, 200);
+    let st = (await call('/api/admin/vault/status')).body;
+    eq(st.vaultMode, 'login', '로그인 휴대폰 인증 방식'); eq(st.unlocked, true, '만든 접속은 열림');
+    ok(fs.existsSync(keyFile), '서버 열쇠는 DB와 다른 파일(data/vault.key)');
+    await flush(); ok(!fileText().includes(fs.readFileSync(keyFile, 'utf8').trim()), 'DB 안에 서버 열쇠 없음');
+
+    /* 2. 상담 접수 → DB 에는 암호문만 */
+    const q = await post('/api/inquiries', { name: '최로그', phone: '010-5151-6262', region: '인천 연수구', message: '아버지 상담', agree: true });
+    eq(q.status, 200);
+    await flush(); let f = fileText();
+    ok(!f.includes('최로그') && !f.includes('5151-6262') && !f.includes('연수구'), 'DB에 평문 없음');
+
+    /* 3. 휴대폰 인증 없이 들어온 접속은 가린 값 */
+    await logout();
+    eq((await post('/api/admin/login', { username: 'admin', password: 'admin1234' })).status, 200);
+    let iq = (await call('/api/admin/inquiries')).body.find((x) => x.no === q.body.no);
+    ok(iq.name === '최○그' && iq._locked, '인증 없는 접속은 가린 값');
+    const me = (await call('/api/admin/admins')).body.find((a) => a.username === 'admin');
+    await put('/api/admin/admins/' + me.id, { phone: '010-9999-1111' });
+
+    /* 4. 휴대폰 등록 후: 비밀번호 → 인증번호 → 로그인, 바로 열림 */
+    await logout();
+    r = await post('/api/admin/login', { username: 'admin', password: 'admin1234' });
+    eq(r.status, 200); eq(r.body.otp, true, '휴대폰 있으면 인증번호 단계'); eq(r.body.to, '010-****-1111');
+    eq((await call('/api/admin/inquiries')).status, 401, '인증번호 전에는 로그인 안 됨');
+    eq((await post('/api/admin/login/verify', { ticket: r.body.ticket, code: r.body.testCode === '000000' ? '111111' : '000000' })).status, 400, '틀린 인증번호');
+    const v = await post('/api/admin/login/verify', { ticket: r.body.ticket, code: r.body.testCode });
+    eq(v.status, 200); eq(v.body.piiOpen, true, '휴대폰 인증 로그인 → 개인정보 열림');
+    eq((await post('/api/admin/login/verify', { ticket: r.body.ticket, code: r.body.testCode })).status, 400, '같은 인증번호 재사용 불가');
+    iq = (await call('/api/admin/inquiries')).body.find((x) => x.no === q.body.no);
+    eq(iq.name, '최로그', '원문으로 보임'); eq(iq.phone, '010-5151-6262');
+    r = await put('/api/admin/inquiries/' + iq.id, { region: '인천 남동구 새주소' });
+    eq(r.body.region, '인천 남동구 새주소');
+    await flush(); f = fileText(); ok(!f.includes('남동구') && !f.includes('최로그'), '고친 내용도 암호화 저장');
+    ok(JSON.stringify((await call('/api/admin/activity')).body).includes('휴대폰 인증'), '로그인 기록에 휴대폰 인증');
+
+    /* 5. 다른 직원: 같은 방식 · 권한 */
+    eq((await post('/api/admin/admins', { username: 'l_staff', password: 'pw-1234', name: '직원', role: 'staff', perms: ['inquiries'], phone: '010-2222-3333' })).status, 200);
+    await logout();
+    r = await post('/api/admin/login', { username: 'l_staff', password: 'pw-1234' });
+    eq(r.body.to, '010-****-3333', '본인 번호로만');
+    eq((await post('/api/admin/login/verify', { ticket: r.body.ticket, code: r.body.testCode })).body.piiOpen, true);
+    eq((await call('/api/admin/inquiries')).body.find((x) => x.no === q.body.no).name, '최로그', '직원도 휴대폰 인증 후 열람');
+    eq((await post('/api/admin/vault/mode', { mode: 'usb' })).status, 403, '방식 바꾸기는 마스터만');
+    eq((await post('/api/admin/vault/lock')).status, 403, '모두 잠그기는 마스터만');
+
+    /* 6. 로그아웃하면 잠김 (새 접속 + 인증 없음 = 가림) · 모두 잠그기 후 휴대폰으로 다시 열기 */
+    const old = cookie; await logout();
+    cookie = old; eq((await call('/api/admin/inquiries')).status, 401, '로그아웃한 접속은 못 씀');
+    cookie = '';
+    r = await post('/api/admin/login', { username: 'admin', password: 'admin1234' });
+    await post('/api/admin/login/verify', { ticket: r.body.ticket, code: r.body.testCode });
+    eq((await post('/api/admin/vault/lock')).status, 200);
+    ok((await call('/api/admin/inquiries')).body.find((x) => x.no === q.body.no)._locked, '모두 잠그기 → 가림');
+    const k = await post('/api/admin/vault/key', {});
+    eq(k.status, 200, '휴대폰 인증만으로 다시 열기');
+    eq((await post('/api/admin/vault/verify', { code: k.body.testCode })).body.mode, 'login');
+    eq((await call('/api/admin/inquiries')).body.find((x) => x.no === q.body.no).name, '최로그');
+
+    /* 7. USB 방식으로 바꾸면 휴대폰 인증 로그인만으로는 안 열림 → 다시 되돌리기 */
+    eq((await post('/api/admin/vault/mode', { mode: 'usb' })).status, 200);
+    await flush(); ok(!JSON.parse(fileText()).vault.wrapServer, 'USB 방식: 서버 보관 열쇠 지움');
+    await logout();
+    r = await post('/api/admin/login', { username: 'admin', password: 'admin1234' });
+    eq((await post('/api/admin/login/verify', { ticket: r.body.ticket, code: r.body.testCode })).body.piiOpen, false, 'USB 방식에선 로그인만으로 안 열림');
+    const o = await post('/api/admin/vault/key', { key: setup.body.secretKey });
+    await post('/api/admin/vault/verify', { code: o.body.testCode });
+    eq((await post('/api/admin/vault/mode', { mode: 'login' })).status, 200, '되돌리기 (데이터 그대로)');
+    await logout();
+    r = await post('/api/admin/login', { username: 'admin', password: 'admin1234' });
+    eq((await post('/api/admin/login/verify', { ticket: r.body.ticket, code: r.body.testCode })).body.piiOpen, true);
+    eq((await call('/api/admin/inquiries')).body.find((x) => x.no === q.body.no).name, '최로그', '되돌린 뒤에도 같은 데이터');
+
+    /* 8. 비밀번호 10번 틀리면 잠시 막힘 */
+    await logout();
+    for (let i = 0; i < 10; i++) await post('/api/admin/login', { username: 'l_staff', password: 'wrong' });
+    eq((await post('/api/admin/login', { username: 'l_staff', password: 'pw-1234' })).status, 429, '10번 틀리면 10분 막힘');
+
+    console.log(`✅ 로그인 휴대폰 인증 금고 점검 ${passed}건 통과`);
+  } catch (e) {
+    console.error('❌ 로그인 휴대폰 인증 금고 점검 실패:', e.message);
+    process.exitCode = 1;
+  } finally {
+    srv.close();
+    setTimeout(() => {
+      if (fs.existsSync(dbFile)) fs.rmSync(dbFile);
+      if (fs.existsSync(keyFile)) fs.rmSync(keyFile);
+      if (had) fs.copyFileSync(path.join(tmp, 'db.json'), dbFile);
+      if (hadKey) fs.copyFileSync(path.join(tmp, 'vault.key'), keyFile);
+      process.exit(process.exitCode || 0);
+    }, 1200);
+  }
+});

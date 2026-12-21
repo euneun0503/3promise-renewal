@@ -28,7 +28,7 @@ const srv = app.listen(0, async () => {
   };
   const post = (p, b) => call(p, { method: 'POST', body: JSON.stringify(b || {}) });
   const put = (p, b) => call(p, { method: 'PUT', body: JSON.stringify(b || {}) });
-  const login = async (u, pw) => { await post('/api/admin/logout'); cookie = ''; return (await post('/api/admin/login', { username: u, password: pw })).status; };
+  const login = async (u, pw) => { await post('/api/admin/logout'); cookie = ''; const r = await post('/api/admin/login', { username: u, password: pw }); if (r.body && r.body.otp) return (await post('/api/admin/login/verify', { ticket: r.body.ticket, code: r.body.testCode })).status; return r.status; };
   const person = (name, phone) => ({ name, phone, birth: '19600101', gender: '여', email: 'kim@example.com', zip: '04519', address: '경기 수원시 장안구 정자로 77', addressDetail: '101호', agrees: { terms: true, privacy: true, marketing: false } });
   try {
     /* 1. 금고 설정 전 가입(평문) */
@@ -41,10 +41,10 @@ const srv = app.listen(0, async () => {
     ok(list.some((m) => m.nameMask === '김○문'), '목록에 가린 이름');
 
     /* 2. 설정 → 키 한 번만, 기존 기록까지 암호화, 파일에 평문·키 없음 */
-    const setup = await post('/api/admin/vault/setup');
+    const setup = await post('/api/admin/vault/setup', { mode: 'usb' });
     eq(setup.status, 200); ok(/^HP-/.test(setup.body.secretKey) && /^RC-/.test(setup.body.recoveryKey), '시크릿키·복구키 발급');
     eq(setup.body.sealed >= 2, true, '기존 회원·신청서 암호화');
-    eq((await post('/api/admin/vault/setup')).status, 400, '두 번 설정 불가');
+    eq((await post('/api/admin/vault/setup', { mode: 'usb' })).status, 400, '두 번 설정 불가');
     await flush();
     let f = fileText();
     for (const w of ['김평문', '010-1111-2222', '정자로 77']) if (f.includes(w)) { const j = JSON.parse(f); for (const [k, v] of Object.entries(j)) if (JSON.stringify(v).includes(w)) console.log('평문 위치:', w, k, JSON.stringify(v).slice(Math.max(0, JSON.stringify(v).indexOf(w) - 150), JSON.stringify(v).indexOf(w) + 40)); }

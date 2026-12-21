@@ -82,9 +82,22 @@
 
     /* ---- 관리자 ---- */
     if (path === '/api/admin/session') { await ready; if (!logged()) return json({ loggedIn: false }); const { password, ...a } = admin(); return json({ loggedIn: true, admin: { ...a, mustChange: false } }); }
+    if (path === '/api/admin/login/verify') {
+      const p = window.__loginOtp; if (!p) return err('인증번호가 만료되었습니다. 처음부터 다시 로그인하세요.');
+      if (String(body.code || '').replace(/\D/g, '') !== p.code) return err('인증번호가 맞지 않습니다.');
+      window.__loginOtp = null; const a = db.admins.find((x) => x.id === p.id);
+      localStorage.setItem('demo_login', a.id); localStorage.setItem('demo_login_at', now()); a.lastLogin = now(); a.lastLoginIp = '데모(이 브라우저)'; a.loginHistory = [{ at: a.lastLogin, ip: '데모(이 브라우저)', device: 'PC · 휴대폰 인증' }, ...(a.loginHistory || [])].slice(0, 20); save(); act(a, { action: '로그인', menu: '로그인', target: '휴대폰 인증' });
+      const open = !!(db.vaultDemo && db.vaultDemo.mode !== 'usb'); if (open) { const t = Date.now(); window.__vaultMode = 'login'; window.__vaultHard = t + 8 * 3600e3; window.__vaultUntil = t + 8 * 3600e3; }
+      return json({ ok: true, otp: true, piiOpen: open });
+    }
     if (path === '/api/admin/login') {
       const a = db.admins.find((x) => x.username === body.username && x.active !== false);
-      if (a && DEMO_PW[a.username] === body.password) { localStorage.setItem('demo_login', a.id); localStorage.setItem('demo_login_at', now()); a.lastLogin = now(); a.lastLoginIp = '데모(이 브라우저)'; a.loginHistory = [{ at: a.lastLogin, ip: '데모(이 브라우저)', device: /Mobile/i.test(navigator.userAgent) ? '휴대폰' : 'PC' }, ...(a.loginHistory || [])].slice(0, 20); save(); act(a, { action: '로그인', menu: '로그인' }); return json({ ok: true }); }
+      const finish = (a, otp) => { window.__vaultUntil = 0; if (otp && db.vaultDemo && db.vaultDemo.mode !== 'usb') { const t = Date.now(); window.__vaultMode = 'login'; window.__vaultHard = t + 8 * 3600e3; window.__vaultUntil = t + 8 * 3600e3; } };
+      if (a && DEMO_PW[a.username] === body.password && /^01\d{8,9}$/.test(String(a.phone || '').replace(/\D/g, ''))) {
+        const code = String(Math.floor(Math.random() * 1e6)).padStart(6, '0'); window.__loginOtp = { id: a.id, code };
+        return json({ otp: true, ticket: 'demo', to: String(a.phone).replace(/(\d{2,3})-?(\d{3,4})-?(\d{4})/, '$1-****-$3'), testCode: code });
+      }
+      if (a && DEMO_PW[a.username] === body.password) { finish(a, false); localStorage.setItem('demo_login', a.id); localStorage.setItem('demo_login_at', now()); a.lastLogin = now(); a.lastLoginIp = '데모(이 브라우저)'; a.loginHistory = [{ at: a.lastLogin, ip: '데모(이 브라우저)', device: /Mobile/i.test(navigator.userAgent) ? '휴대폰' : 'PC' }, ...(a.loginHistory || [])].slice(0, 20); save(); act(a, { action: '로그인', menu: '로그인' }); return json({ ok: true, notice: '휴대폰 번호가 등록되지 않아 인증 없이 로그인했습니다. 고객 개인정보는 잠긴 채로 보입니다. 관리자·권한에서 내 휴대폰 번호를 등록한 뒤 다시 로그인하세요.' }); }
       act(null, { action: '로그인 실패', menu: '로그인', username: body.username }); return err('데모 계정: 마스터 admin / admin1234 · 일반 manager / manager1234', 401);
     }
     /* 헬스플러스 가입 (데모: 실제 결제 없이 완료 처리) */
@@ -118,7 +131,7 @@
     if (!path.startsWith('/api/admin/')) return err('없는 경로', 404);
     if (!logged()) return err('로그인이 필요합니다.', 401);
     const A = admin();
-    if (path === '/api/admin/logout') { act(A, { action: '로그아웃', menu: '로그인' }); localStorage.removeItem('demo_login'); return json({ ok: true }); }
+    if (path === '/api/admin/logout') { window.__vaultUntil = 0; act(A, { action: '로그아웃', menu: '로그인' }); localStorage.removeItem('demo_login'); return json({ ok: true }); }
     const AC = window.ACCESS;
     if (AC && !AC.allowed(A, method, path)) { act(A, { action: '권한 없음 시도', menu: '', target: method + ' ' + path }); return err('이 메뉴를 쓸 권한이 없습니다. 마스터에게 요청하세요.', 403); }
     if (AC) { const mm = path.match(/^\/api\/admin\/(\w+)\/([^/]+)/); const before = mm && Array.isArray(db[mm[1]]) ? db[mm[1]].find((x) => x.id === mm[2]) : null; const info = AC.describe(method, path, body, before); if (info) { const k = A.id + info.target; if (method !== 'GET' || !seenRead[k] || Date.now() - seenRead[k] > 600e3) { seenRead[k] = Date.now(); act(A, info); } } }
@@ -185,21 +198,23 @@
       const mk = (p) => p + '-' + Array.from({ length: 5 }, () => Math.random().toString(36).slice(2, 6).toUpperCase().padEnd(4, 'X')).join('-');
       const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
       const isM = me.role === 'super';
-      if (a === 'status') return json({ setup: !!V, unlocked: vOpen(), mode: vOpen() ? window.__vaultMode : '', until: vOpen() ? window.__vaultUntil : 0, hard: vOpen() ? window.__vaultHard : 0, createdAt: V ? V.createdAt : '', rotatedAt: V ? V.rotatedAt || '' : '', fingerprint: V ? 'demo' : '', myPhone: me.phone ? mPhone(me.phone) : '', plain: V ? 0 : db.members.length, master: isM, openSessions: vOpen() ? 1 : 0, phonesMissing: db.admins.filter((x) => x.active !== false && !x.phone).map((x) => x.name || x.username), demo: true });
-      const openNow = (mode) => { const t = Date.now(); window.__vaultMode = mode; window.__vaultHard = t + 8 * 3600e3; window.__vaultUntil = t + (mode === 'usb' ? 90e3 : mode === 'file' ? 4 * 3600e3 : 30 * 60e3); };
-      if (a === 'setup') { if (V) return err('이미 설정되어 있습니다.'); const s = mk('HP'), r = mk('RC'); db.vaultDemo = { s: norm(s), r: norm(r), keys: {}, createdAt: now() }; save(); openNow('text'); return json({ ok: true, secretKey: s, recoveryKey: r, sealed: db.members.length }); }
+      if (a === 'status') return json({ vaultMode: V ? (V.mode === 'usb' ? 'usb' : 'login') : '', keyWhere: V && V.mode !== 'usb' ? '데모: 이 브라우저' : undefined, setup: !!V, unlocked: vOpen(), mode: vOpen() ? window.__vaultMode : '', until: vOpen() ? window.__vaultUntil : 0, hard: vOpen() ? window.__vaultHard : 0, createdAt: V ? V.createdAt : '', rotatedAt: V ? V.rotatedAt || '' : '', fingerprint: V ? 'demo' : '', myPhone: me.phone ? mPhone(me.phone) : '', plain: V ? 0 : db.members.length, master: isM, openSessions: vOpen() ? 1 : 0, phonesMissing: db.admins.filter((x) => x.active !== false && !x.phone).map((x) => x.name || x.username), demo: true });
+      const openNow = (mode) => { const t = Date.now(); window.__vaultMode = mode; window.__vaultHard = t + 8 * 3600e3; window.__vaultUntil = t + (mode === 'usb' ? 90e3 : mode === 'login' ? 8 * 3600e3 : mode === 'file' ? 4 * 3600e3 : 30 * 60e3); };
+      if (a === 'setup') { if (V) return err('이미 설정되어 있습니다.'); const s = mk('HP'), r = mk('RC'); db.vaultDemo = { s: norm(s), r: norm(r), keys: {}, mode: body.mode === 'usb' ? 'usb' : 'login', createdAt: now() }; save(); openNow(db.vaultDemo.mode === 'login' ? 'login' : 'text'); return json({ ok: true, secretKey: s, recoveryKey: r, sealed: db.members.length }); }
       if (!V) return err('아직 설정되지 않았습니다.');
       V.keys = V.keys || {};
       if (a === 'keys' && method === 'GET') return json(Object.entries(V.keys).map(([kid, k]) => { const ad = db.admins.find((x) => x.id === k.adminId); return { kid, adminId: k.adminId, admin: ad ? `${ad.name || ad.username} (${ad.username})` : '(삭제된 계정)', label: k.label, createdAt: k.createdAt, lastUsed: k.lastUsed || '', revokedAt: k.revokedAt || '' }; }));
       if (a === 'keys' && method === 'POST') { if (!isM) return err('마스터만 할 수 있습니다.', 403); if (!vOpen()) return err('먼저 금고를 여세요.', 423); const ad = db.admins.find((x) => x.id === body.adminId); if (!ad) return err('관리자를 골라 주세요.'); const kid = 'k' + Math.random().toString(16).slice(2, 14), secret = btoa(String(Math.random()) + Date.now()); V.keys[kid] = { adminId: ad.id, label: body.label || 'USB', s: secret, createdAt: now() }; save(); return json({ ok: true, kid, file: { type: '3promise-key', v: 1, kid, fp: 'demo', admin: ad.username, name: ad.name || ad.username, issuedAt: now(), secret } }); }
       if (a.startsWith('keys/') && method === 'DELETE') { const k = V.keys[a.slice(5)]; if (!k) return err('없음', 404); k.revokedAt = now(); delete k.s; save(); return json({ ok: true }); }
+      if (a === 'mode') { if (!isM) return err('마스터만 할 수 있습니다.', 403); if (!vOpen()) return err('먼저 금고를 여세요.', 423); V.mode = body.mode === 'usb' ? 'usb' : 'login'; save(); return json({ ok: true, mode: V.mode }); }
       if (a === 'key') {
         let via = '', kid = '';
-        if (body.file) { const k = V.keys[body.file.kid]; if (k && k.adminId !== me.id) return err('다른 관리자의 열쇠 파일입니다. 본인 열쇠로 여세요.', 403); if (k && k.revokedAt) return err('폐기된 열쇠 파일입니다. 마스터에게 새 열쇠를 받으세요.', 403); if (k && k.s === body.file.secret) { via = 'file'; kid = body.file.kid; k.lastUsed = now(); save(); } }
+        if (V.mode !== 'usb' && !body.key) via = 'login';
+        if (via) {} else if (body.file) { const k = V.keys[body.file.kid]; if (k && k.adminId !== me.id) return err('다른 관리자의 열쇠 파일입니다. 본인 열쇠로 여세요.', 403); if (k && k.revokedAt) return err('폐기된 열쇠 파일입니다. 마스터에게 새 열쇠를 받으세요.', 403); if (k && k.s === body.file.secret) { via = 'file'; kid = body.file.kid; k.lastUsed = now(); save(); } }
         else if (body.key) { if (!isM) return err('시크릿키·복구키는 마스터만 쓸 수 있습니다. 내 열쇠 파일(USB)을 골라 주세요.', 403); if ([V.s, V.r].includes(norm(body.key))) via = 'secret'; }
         if (!via) return err('열쇠가 맞지 않습니다.');
         if (!me.phone) return err('내 계정에 휴대폰 번호가 없습니다. 마스터에게 관리자·권한에서 번호 등록을 요청하세요.');
-        window.__otp = String(Math.floor(Math.random() * 1e6)).padStart(6, '0'); window.__pendMode = via === 'file' && body.presence ? 'usb' : via === 'file' ? 'file' : 'text';
+        window.__otp = String(Math.floor(Math.random() * 1e6)).padStart(6, '0'); window.__pendMode = via === 'login' ? 'login' : via === 'file' && body.presence ? 'usb' : via === 'file' ? 'file' : 'text';
         return json({ ok: true, to: mPhone(me.phone), testCode: window.__otp, demo: true });
       }
       if (a === 'verify') { if (!window.__otp || String(body.code) !== window.__otp) return err('인증번호가 맞지 않습니다.'); window.__otp = ''; openNow(window.__pendMode || 'text'); return json({ ok: true, mode: window.__vaultMode, until: window.__vaultUntil, hard: window.__vaultHard }); }

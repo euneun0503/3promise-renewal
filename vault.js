@@ -16,11 +16,25 @@
  */
 const crypto = require('crypto');
 
-module.exports = function vaultModule({ app, auth, db, save, sendSms, logActivity, isMaster, KEY }) {
+module.exports = function vaultModule({ app, auth, db, save, sendSms, logActivity, isMaster, KEY, DATA_DIR }) {
+  const fs = require('fs'), path = require('path');
+  /** 서버 보관 열쇠(로그인 인증 방식용): 환경변수 VAULT_KEY 를 쓰면 DB·데이터 폴더와 완전히 떨어져 보관됨. 없으면 data/vault.key (DB 와 별도 파일) */
+  let SERVER_KEY = null;
+  const serverKey = (create) => {
+    if (SERVER_KEY) return SERVER_KEY;
+    if (process.env.VAULT_KEY) return (SERVER_KEY = crypto.createHash('sha256').update('vault:' + process.env.VAULT_KEY).digest());
+    const kf = path.join(DATA_DIR || '.', 'vault.key');
+    if (!fs.existsSync(kf)) { if (!create) return null; fs.writeFileSync(kf, crypto.randomBytes(32).toString('hex'), { mode: 0o600 }); }
+    return (SERVER_KEY = Buffer.from(fs.readFileSync(kf, 'utf8').trim(), 'hex'));
+  };
+  const serverKeyWhere = () => (process.env.VAULT_KEY ? '환경변수 VAULT_KEY' : 'data/vault.key 파일');
   const now = () => new Date().toISOString();
   const b64 = (b) => Buffer.from(b).toString('base64');
   const unb64 = (s) => Buffer.from(String(s || ''), 'base64');
   const V = () => db.vault || null;
+  /** 여는 방식: 'login' = 관리자 로그인 휴대폰 인증으로 자동 열림(서버가 열쇠 보관) · 'usb' = USB 열쇠 파일 + 휴대폰 인증 */
+  const modeOf = () => (V() && V().wrapServer ? 'login' : 'usb');
+  const serverPriv = () => { const v = V(); const k = v && v.wrapServer && serverKey(false); return k ? unwrapWith(k, v.wrapServer) : null; };
   const BEAT_MS = 90e3, MAX_MS = 8 * 3600e3, PLAIN_MS = 30 * 60e3, FILE_MS = 4 * 3600e3; // 태블릿 등 USB 확인이 안 되는 곳: 열쇠 파일로 연 뒤 4시간
 
   /* ---------- 암호화할 칸 (기록 종류별) ---------- */
@@ -163,6 +177,7 @@ module.exports = function vaultModule({ app, auth, db, save, sendSms, logActivit
       viewUntil: open_ ? Math.min(u.until, u.hard) : 0, // (예전 화면 호환)
       createdAt: v ? v.createdAt : '', rotatedAt: v ? v.rotatedAt || '' : '', fingerprint: v ? v.fp : '',
       myPhone: me.phone ? maskPhone(me.phone) : '', myKeys: v ? Object.values(v.keys || {}).filter((k) => k.adminId === me.id && !k.revokedAt).length : 0,
+      vaultMode: v ? modeOf() : '', keyWhere: v && modeOf() === 'login' && isMaster(me) ? serverKeyWhere() : undefined,
       plain: plainCount(), master: isMaster(me), openSessions: isMaster(me) ? unlocked.size : undefined,
       phonesMissing: isMaster(me) ? db.admins.filter((a) => a.active !== false && !a.phone).map((a) => a.name || a.username) : undefined,
     });
@@ -173,14 +188,16 @@ module.exports = function vaultModule({ app, auth, db, save, sendSms, logActivit
     if (V()) return res.status(400).json({ error: '이미 설정되어 있습니다.' });
     const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 3072, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } });
     const secretKey = newKeyText('HP'), recoveryKey = newKeyText('RC');
+    const mode = (req.body || {}).mode === 'usb' ? 'usb' : 'login';
     db.vault = {
       pub: publicKey, wrap: wrapText(privateKey, secretKey), wrapRecovery: wrapText(privateKey, recoveryKey), keys: {},
+      ...(mode === 'login' ? { wrapServer: wrapWith(serverKey(true), privateKey) } : {}),
       fp: crypto.createHash('sha256').update(publicKey).digest('hex').slice(0, 12), createdAt: now(), by: req.admin.username,
     };
     const n = plainCount();
     sealAll();
     // 만든 사람(마스터) 접속은 바로 열어 둠 → 이어서 열쇠 파일 발급 가능
-    unlocked.set(sidOf(req), { priv: privateKey, until: Date.now() + PLAIN_MS, hard: Date.now() + MAX_MS, mode: 'text', kid: 'setup', by: req.admin.id });
+    unlocked.set(sidOf(req), { priv: privateKey, until: Date.now() + (mode === 'login' ? MAX_MS : PLAIN_MS), hard: Date.now() + MAX_MS, mode: mode === 'login' ? 'login' : 'text', kid: 'setup', by: req.admin.id });
     save();
     logActivity(req, req.admin, { action: '개인정보 금고 설정', menu: '회원정보 금고', target: `기존 ${n}건 암호화` });
     res.json({ ok: true, secretKey, recoveryKey, sealed: n });
@@ -223,7 +240,8 @@ module.exports = function vaultModule({ app, auth, db, save, sendSms, logActivit
     if (f.until > Date.now()) return res.status(429).json({ error: '여러 번 틀려 잠시 막혔습니다. 5분 뒤 다시 시도하세요.' });
     const b = req.body || {};
     let pem = null, kid = '', via = '';
-    if (b.file && typeof b.file === 'object') {
+    if (modeOf() === 'login' && !b.key) { pem = serverPriv(); kid = 'login'; via = 'login'; if (!pem) return res.status(500).json({ error: `서버 열쇠(${serverKeyWhere()})를 찾을 수 없습니다. 마스터가 시크릿키로 열어 다시 연결하세요.` }); }
+    else if (b.file && typeof b.file === 'object') {
       const k = v.keys && v.keys[b.file.kid];
       if (k && k.wrap && !k.revokedAt && k.adminId === a.id) { pem = unwrapWith(fileKey(b.file.secret, b.file.kid), k.wrap); kid = b.file.kid; via = 'file'; }
       else if (k && k.adminId !== a.id) return res.status(403).json({ error: '다른 관리자의 열쇠 파일입니다. 본인 열쇠로 여세요.' });
@@ -258,9 +276,9 @@ module.exports = function vaultModule({ app, auth, db, save, sendSms, logActivit
     const code = String((req.body || {}).code || '').replace(/\D/g, '');
     if (!crypto.timingSafeEqual(Buffer.from(hashCode(code)), Buffer.from(p.otpHash))) { p.tries++; return res.status(400).json({ error: `인증번호가 맞지 않습니다. (${5 - p.tries}번 남음)` }); }
     pending.delete(sid);
-    const t = Date.now(), mode = p.via === 'file' && p.presence ? 'usb' : p.via === 'file' ? 'file' : 'text';
-    unlocked.set(sid, { priv: p.priv, until: t + (mode === 'usb' ? BEAT_MS : mode === 'file' ? FILE_MS : PLAIN_MS), hard: t + MAX_MS, mode, kid: p.kid, by: req.admin.id });
-    logActivity(req, req.admin, { action: '개인정보 열기', menu: '회원정보 금고', target: mode === 'usb' ? 'USB 열쇠 + 휴대폰 인증' : p.via === 'file' ? '열쇠 파일 + 휴대폰 인증' : (p.via === 'recovery' ? '비상 복구키' : '시크릿키') + ' + 휴대폰 인증' });
+    const t = Date.now(), mode = p.via === 'login' ? 'login' : p.via === 'file' && p.presence ? 'usb' : p.via === 'file' ? 'file' : 'text';
+    unlocked.set(sid, { priv: p.priv, until: t + (mode === 'usb' ? BEAT_MS : mode === 'login' ? MAX_MS : mode === 'file' ? FILE_MS : PLAIN_MS), hard: t + MAX_MS, mode, kid: p.kid, by: req.admin.id });
+    logActivity(req, req.admin, { action: '개인정보 열기', menu: '회원정보 금고', target: mode === 'login' ? '휴대폰 인증' : mode === 'usb' ? 'USB 열쇠 + 휴대폰 인증' : p.via === 'file' ? '열쇠 파일 + 휴대폰 인증' : (p.via === 'recovery' ? '비상 복구키' : '시크릿키') + ' + 휴대폰 인증' });
     res.json({ ok: true, mode, until: Math.min(unlocked.get(sid).until, unlocked.get(sid).hard), hard: t + MAX_MS, viewUntil: unlocked.get(sid).until });
   });
   /** USB 모드 신호: 화면이 USB 안 열쇠 파일을 확인할 때마다 → 90초 연장 */
@@ -293,6 +311,27 @@ module.exports = function vaultModule({ app, auth, db, save, sendSms, logActivit
     logActivity(req, req.admin, { action: which === 'recovery' ? '비상 복구키 새로 발급' : '시크릿키 바꾸기', menu: '회원정보 금고', target: '이전 키는 더 이상 쓸 수 없음' });
     res.json({ ok: true, which, key });
   });
+
+  /** 마스터: 여는 방식 바꾸기 (로그인 휴대폰 인증 ↔ USB 열쇠). 열린 상태에서만 */
+  app.post('/api/admin/vault/mode', auth, (req, res) => {
+    const v = V(); if (!v) return res.status(400).json({ error: '아직 설정되지 않았습니다.' });
+    const p = privOf(req); if (!p) return res.status(423).json({ error: '먼저 금고를 여세요.', locked: true });
+    const to = (req.body || {}).mode === 'usb' ? 'usb' : 'login';
+    if (to === 'login') v.wrapServer = wrapWith(serverKey(true), p); else delete v.wrapServer;
+    save();
+    if (to === 'usb') for (const [sid, u] of unlocked) if (u.mode === 'login') unlocked.delete(sid);
+    logActivity(req, req.admin, { action: '여는 방식 변경', menu: '회원정보 금고', target: to === 'login' ? '로그인 휴대폰 인증' : 'USB 열쇠 파일' });
+    res.json({ ok: true, mode: to });
+  });
+
+  /** 로그인 휴대폰 인증을 마친 접속: 'login' 방식이면 바로 열어 줌 (server.js 에서 부름) */
+  function onLoginVerified(sid, adminId) {
+    if (modeOf() !== 'login') return false;
+    const pem = serverPriv(); if (!pem) return false;
+    const t = Date.now(); unlocked.set(sid, { priv: pem, until: t + MAX_MS, hard: t + MAX_MS, mode: 'login', kid: 'login', by: adminId });
+    return true;
+  }
+  const endSession = (sid) => { unlocked.delete(sid); pending.delete(sid); };
 
   /* ---------- 헬스플러스 회원 목록 · 수정 ---------- */
   const listView = (m) => { const { enc, phoneIdx: _pi, ...rest } = m; return { ...rest, encrypted: !!enc, ...(enc ? {} : masks(m)) }; };
@@ -380,5 +419,5 @@ module.exports = function vaultModule({ app, auth, db, save, sendSms, logActivit
     res.json(rows);
   });
 
-  return { seal, open, sealRecord, sealGeneric, view, applyUpdate, samePhone, phoneIdx, isOpen, privOf, masks, maskName, maskPhone, isSetup: () => !!V(), PII, SPEC };
+  return { onLoginVerified, endSession, modeOf, seal, open, sealRecord, sealGeneric, view, applyUpdate, samePhone, phoneIdx, isOpen, privOf, masks, maskName, maskPhone, isSetup: () => !!V(), PII, SPEC };
 };

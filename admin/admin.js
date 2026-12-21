@@ -16,7 +16,7 @@ async function api(path, opts = {}) {
   if (!r.ok) throw new Error(j.error || '요청 실패');
   return j;
 }
-function toast(msg, err) { const t = h(`<div class="toast ${err ? 'err' : ''}">${esc(msg)}</div>`); document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
+function toast(msg, err) { const t = h(`<div class="toast ${err ? 'err' : ''}">${esc(msg)}</div>`); document.body.appendChild(t); setTimeout(() => t.remove(), Math.max(2600, String(msg).length * 70)); }
 window.toast = toast;
 /* ===== 엑셀(.xlsx) 다운로드 — 목록에 보이는 검색·필터 결과 그대로 ===== */
 let _xlLib;
@@ -1061,10 +1061,31 @@ function showLogin() {
     <div class="fld"><input class="inp" name="u" placeholder="아이디" autocomplete="username" style="height:46px"></div>
     <div class="fld"><input class="inp" name="p" type="password" placeholder="비밀번호" autocomplete="current-password" style="height:46px"></div>
     <button class="btn btn-p">로그인</button>${window.BASE !== undefined ? '<p class="hint" style="margin-top:14px">데모 마스터: admin / admin1234<br>데모 일반 관리자: manager / manager1234</p>' : ''}</form></div>`;
-  $('form').onsubmit = async (e) => {
+  const form = $('form');
+  form.onsubmit = async (e) => {
     e.preventDefault();
-    try { await api('/api/admin/login', { method: 'POST', body: { username: e.target.u.value, password: e.target.p.value } }); boot(); }
-    catch (er) { toast(er.message, 1); }
+    try {
+      const r = await api('/api/admin/login', { method: 'POST', body: { username: form.u.value, password: form.p.value } });
+      if (r.otp) return askLoginCode(form, r);
+      if (r.notice) sessionStorage.setItem('loginNotice', r.notice);
+      boot();
+    } catch (er) { toast(er.message, 1); }
+  };
+}
+/** 로그인 2단계: 본인 휴대폰 인증번호 */
+function askLoginCode(form, r) {
+  form.innerHTML = `<h1>3일의약속</h1><p>휴대폰 인증</p>
+    <p class="hint" style="margin:0 0 14px;line-height:1.6"><b>${esc(r.to)}</b> 로 인증번호를 보냈습니다.<br>5분 안에 넣어 주세요.</p>
+    <div class="fld"><input class="inp" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="인증번호 6자리" style="height:50px;font-size:20px;letter-spacing:.25em;text-align:center"></div>
+    <button class="btn btn-p">확인</button>
+    <p style="margin-top:14px"><a href="#" data-back class="hint">처음으로</a></p>`;
+  if (r.testCode) toast(`데모 인증번호: ${r.testCode}`);
+  setTimeout(() => form.code.focus(), 50);
+  $('[data-back]', form).onclick = (e) => { e.preventDefault(); showLogin(); };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    try { const v = await api('/api/admin/login/verify', { method: 'POST', body: { ticket: r.ticket, code: form.code.value } }); if (v.piiOpen) sessionStorage.setItem('loginNotice', '휴대폰 인증으로 로그인했습니다 · 고객 개인정보가 열렸습니다'); boot(); }
+    catch (er) { toast(er.message, 1); if (/처음부터/.test(er.message)) setTimeout(showLogin, 1200); }
   };
 }
 
@@ -1079,6 +1100,7 @@ async function boot() {
   initNavFold();
   $('#logout').onclick = async (e) => { e.preventDefault(); stopUsbWatch(); try { await api('/api/admin/vault/end', { method: 'POST', body: { reason: '로그아웃' } }); } catch {} await api('/api/admin/logout', { method: 'POST' }); showLogin(); };
   if (vaultUser()) vaultRefresh();
+  { const n = sessionStorage.getItem('loginNotice'); if (n) { sessionStorage.removeItem('loginNotice'); setTimeout(() => toast(n, /잠긴/.test(n) ? 1 : 0), 400); } }
   $('.mbtn').onclick = () => $('.side').classList.toggle('on');
   if (ME.mustChange) setTimeout(() => toast('초기 비밀번호를 사용 중입니다. [설정 > 비밀번호 변경]에서 바꿔주세요.', 1), 600);
   addEventListener('hashchange', route);
@@ -1883,13 +1905,13 @@ function paintVaultChip() {
   if (!chip) { chip = h('<button type="button" class="vault-chip"></button>'); $('.who', bar).before(chip); chip.onclick = () => (vaultOpen() ? vaultMenu() : VAULT.setup ? openVaultDialog() : ACCESS.isMaster(ME) ? (location.hash = '#/vault') : toast('마스터가 회원정보 금고를 먼저 설정해야 합니다', 1)); }
   clearInterval(vaultTick);
   if (!VAULT.setup) { chip.className = 'vault-chip off'; chip.innerHTML = '🔓 개인정보 암호화 꺼짐'; return; }
-  if (!vaultOpen()) { chip.className = 'vault-chip locked'; chip.innerHTML = '🔒 개인정보 잠김 · <b>열쇠로 열기</b>'; return; }
+  if (!vaultOpen()) { chip.className = 'vault-chip locked'; chip.innerHTML = VAULT.vaultMode === 'login' ? '🔒 개인정보 잠김 · <b>휴대폰 인증으로 열기</b>' : '🔒 개인정보 잠김 · <b>열쇠로 열기</b>'; return; }
   chip.className = 'vault-chip open';
-  const tick = () => { const ms = (VAULT.mode === 'usb' ? VAULT.hard : VAULT.until) - Date.now(); if (ms <= 0) return vaultLocked('시간이 지나'); chip.innerHTML = `🔓 개인정보 열림 · ${VAULT.mode === 'usb' ? 'USB 꽂힘' : mmss(ms) + ' 남음'}`; };
+  const tick = () => { const ms = (VAULT.mode === 'usb' ? VAULT.hard : VAULT.until) - Date.now(); if (ms <= 0) return vaultLocked('시간이 지나'); chip.innerHTML = `🔓 개인정보 열림 · ${VAULT.mode === 'usb' ? 'USB 꽂힘' : VAULT.mode === 'login' ? '휴대폰 인증' : mmss(ms) + ' 남음'}`; };
   tick(); vaultTick = setInterval(tick, 1000);
 }
 function vaultMenu() {
-  dialog('개인정보 열림', `<p>${VAULT.mode === 'usb' ? '<b>USB 열쇠</b>가 꽂혀 있는 동안 열려 있습니다. USB를 빼면 바로 잠깁니다.' : '열쇠로 열려 있습니다.'} 최대 ${mmss(VAULT.hard - Date.now())} 뒤에는 다시 인증해야 합니다.</p><p class="hint">자리를 비울 때는 잠가 주세요. 열람·수정·엑셀 내려받기는 활동 기록에 남습니다.</p>`,
+  dialog('개인정보 열림', `<p>${VAULT.mode === 'login' ? '<b>휴대폰 인증으로 로그인</b>해서 열려 있습니다. 로그아웃하면 잠깁니다.' : VAULT.mode === 'usb' ? '<b>USB 열쇠</b>가 꽂혀 있는 동안 열려 있습니다. USB를 빼면 바로 잠깁니다.' : '열쇠로 열려 있습니다.'} 최대 ${mmss(VAULT.hard - Date.now())} 뒤에는 다시 인증해야 합니다.</p><p class="hint">자리를 비울 때는 잠가 주세요. 열람·수정·엑셀 내려받기는 활동 기록에 남습니다.</p>`,
     [['지금 잠그기', 'btn-p', async (cl) => { cl(); await vaultEnd('직접 잠금'); }]]);
 }
 async function vaultEnd(reason) { stopUsbWatch(); try { await api('/api/admin/vault/end', { method: 'POST', body: { reason } }); } catch {} VAULT.unlocked = false; paintVaultChip(); route(); }
@@ -1912,6 +1934,7 @@ const readKeyFile = (text) => { let j; try { j = JSON.parse(text); } catch { thr
 /** 열기 창: ① USB 열쇠 파일 고르기 → ② 휴대폰 인증번호 */
 async function openVaultDialog(after) {
   if (!VAULT.setup) await vaultRefresh();
+  if (VAULT.vaultMode === 'login') return openByPhone(after);
   const canPick = 'showOpenFilePicker' in window && !TOUCH_DEV; // 태블릿·휴대폰은 파일 고르기 창으로
   const d = dialog('개인정보 열기', `<div class="vk-step1">
       <p style="margin-top:0"><b>① 내 USB의 열쇠 파일</b>을 고르면 <b>② 내 휴대폰</b>(${esc(VAULT.myPhone || '등록 안 됨')})으로 인증번호가 갑니다.</p>
@@ -1948,12 +1971,25 @@ async function openVaultDialog(after) {
   };
   $('[data-ok]', body).onclick = ok; $('[data-code]', body).onkeydown = (e) => e.key === 'Enter' && ok();
 }
+/** '로그인 휴대폰 인증' 방식: 잠겼을 때(모두 잠그기·8시간 지남) 휴대폰 인증만 다시 */
+function openByPhone(after) {
+  if (!VAULT.myPhone) return toast('내 계정에 휴대폰 번호가 없습니다. 관리자·권한에서 번호를 등록한 뒤 다시 로그인하세요.', 1);
+  const d = dialog('개인정보 열기', `<div class="vk-step1"><p style="margin-top:0"><b>${esc(VAULT.myPhone)}</b> (내 휴대폰)으로 인증번호를 보내 개인정보를 엽니다.</p></div>
+    <div class="vk-step2" hidden><p style="margin-top:0">인증번호를 넣어 주세요 (5분 안에).</p>
+      <div style="display:flex;gap:6px"><input class="inp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="인증번호 6자리" data-code style="flex:1;font-size:18px;letter-spacing:.2em"><button type="button" class="btn btn-p" data-ok>열기</button></div></div>`, []);
+  const body = d.body;
+  $('.vk-step1', body).append(btn('📱 인증번호 받기', 'btn-p', async () => {
+    try { const r = await api('/api/admin/vault/key', { method: 'POST', body: {} }); $('.vk-step1', body).hidden = true; $('.vk-step2', body).hidden = false; toast(r.testCode ? `${r.demo ? '데모' : '테스트'} 인증번호: ${r.testCode}` : `${r.to} 로 인증번호를 보냈습니다`); setTimeout(() => $('[data-code]', body).focus(), 50); } catch (e) { toast(e.message, 1); }
+  }));
+  const ok = async () => { try { await api('/api/admin/vault/verify', { method: 'POST', body: { code: $('[data-code]', body).value } }); d.close(); await vaultRefresh(); toast('개인정보를 열었습니다'); (after || route)(); } catch (e) { toast(e.message, 1); } };
+  $('[data-ok]', body).onclick = ok; $('[data-code]', body).onkeydown = (e) => e.key === 'Enter' && ok();
+}
 /** 회원 목록 위 안내 (예전 자리 유지) */
 async function vaultBar(slot) {
   await vaultRefresh();
   if (!VAULT.setup) { slot.innerHTML = `<div class="card" style="margin-bottom:14px"><div class="card-b" style="padding:14px 18px"><b style="color:var(--warn)">⚠ 개인정보가 아직 암호화되지 않았습니다</b> <span class="hint" style="margin:0">${VAULT.master ? '설정 > 회원정보 금고에서 한 번 설정하세요.' : '마스터에게 설정을 요청하세요.'}</span></div></div>`; return; }
-  slot.innerHTML = vaultOpen() ? '' : `<div class="card" style="margin-bottom:14px"><div class="card-b" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 18px"><b>🔒 이름·연락처·주소는 가려져 있습니다</b><span class="hint" style="margin:0;flex:1">내 USB 열쇠 파일과 휴대폰 인증으로 열면 보이고 고칠 수 있습니다.</span></div></div>`;
-  if (!vaultOpen()) $('.card-b', slot).append(btn('🔑 열쇠로 열기', 'btn-p', () => openVaultDialog()));
+  slot.innerHTML = vaultOpen() ? '' : `<div class="card" style="margin-bottom:14px"><div class="card-b" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 18px"><b>🔒 이름·연락처·주소는 가려져 있습니다</b><span class="hint" style="margin:0;flex:1">${VAULT.vaultMode === 'login' ? '휴대폰 인증으로 로그인하면 보이고 고칠 수 있습니다.' : '내 USB 열쇠 파일과 휴대폰 인증으로 열면 보이고 고칠 수 있습니다.'}</span></div></div>`;
+  if (!vaultOpen()) $('.card-b', slot).append(btn(VAULT.vaultMode === 'login' ? '📱 휴대폰 인증으로 열기' : '🔑 열쇠로 열기', 'btn-p', () => openVaultDialog()));
 }
 
 /* 회원정보 금고 (마스터): 처음 설정 · 관리자별 열쇠 파일 발급/폐기 · 시크릿키 */
@@ -1979,24 +2015,29 @@ SCREENS.vault = async (root) => {
   const s = await vaultRefresh();
   const again = () => SCREENS.vault(root);
   const dt2 = (x) => (x ? new Date(x).toLocaleString('ko-KR') : '');
-  root.innerHTML = `<p class="desc">상담신청·고객 DB·장례 진행·헬스플러스 회원의 <b>이름·연락처·주소</b> 등을 암호화해 보관합니다. 관리자는 <b>마스터에게 받은 USB 열쇠 파일</b>과 <b>본인 휴대폰 문자 인증</b>이 있어야 원문을 볼 수 있고, 크롬·엣지에서는 <b>USB를 빼면 바로 잠깁니다.</b> 열쇠는 서버에 저장되지 않아 서버 파일이 새어도 읽을 수 없습니다.</p>`;
+  const LOGIN = s.vaultMode === 'login' || !s.setup;
+  root.innerHTML = LOGIN
+    ? `<p class="desc">상담신청·고객 DB·장례 진행·헬스플러스 회원의 <b>이름·연락처·주소</b> 등을 DB에 <b>암호화</b>해 보관합니다. 관리자가 <b>아이디·비밀번호 + 본인 휴대폰 인증번호</b>로 로그인하면 그 접속에서만 풀려 보이고, 휴대폰 인증 없이 들어온 접속·로그아웃한 뒤에는 가려집니다. DB 파일·백업만 새어 나가면 읽을 수 없습니다.</p>`
+    : `<p class="desc">상담신청·고객 DB·장례 진행·헬스플러스 회원의 <b>이름·연락처·주소</b> 등을 암호화해 보관합니다. 관리자는 <b>마스터에게 받은 USB 열쇠 파일</b>과 <b>본인 휴대폰 문자 인증</b>이 있어야 원문을 볼 수 있고, 크롬·엣지에서는 <b>USB를 빼면 바로 잠깁니다.</b> 열쇠는 서버에 저장되지 않아 서버 파일이 새어도 읽을 수 없습니다.</p>`;
   const card = h('<div class="card"><div class="card-b"></div></div>'); root.appendChild(card);
   const b = $('.card-b', card);
   const row = (l, v) => `<div style="display:flex;gap:12px;padding:8px 0;border-bottom:1px solid var(--line2)"><span class="hint" style="margin:0;width:150px;flex:none">${l}</span><span>${v}</span></div>`;
   if (!s.setup) {
-    b.innerHTML = `<h3 style="margin-top:0">아직 설정되지 않았습니다</h3><p>설정하면 <b>마스터 시크릿키</b>와 <b>비상 복구키</b>가 한 번만 나옵니다. 종이에 적어 따로 보관하세요. 그다음 관리자마다 <b>USB 열쇠 파일</b>을 발급합니다.</p>${s.plain ? `<p>지금 암호화되지 않은 기록 <b>${s.plain}건</b>(상담·고객·장례·회원)도 함께 암호화됩니다.</p>` : ''}`;
+    b.innerHTML = `<h3 style="margin-top:0">아직 설정되지 않았습니다</h3><p>설정하면 개인정보가 DB에 암호화돼 저장되고, <b>휴대폰 인증으로 로그인한 관리자</b>만 볼 수 있습니다. 이때 <b>마스터 시크릿키</b>와 <b>비상 복구키</b>가 한 번만 나옵니다. 평소엔 쓰지 않지만 서버를 옮기거나 나중에 USB 열쇠로 바꿀 때 필요하니 종이에 적어 따로 보관하세요.</p>${s.plain ? `<p>지금 암호화되지 않은 기록 <b>${s.plain}건</b>(상담·고객·장례·회원)도 함께 암호화됩니다.</p>` : ''}`;
     b.append(btn('금고 만들기', 'btn-p', async () => {
       if (!confirm('지금 시크릿키와 비상 복구키를 만듭니다. 화면에 한 번만 보이니 적을 준비를 해 주세요. 진행할까요?')) return;
-      try { const r = await api('/api/admin/vault/setup', { method: 'POST' }); await again(); showKeys('회원정보 금고 키', [['마스터 시크릿키 (열쇠 파일 발급·비상 시 열기용)', r.secretKey], ['비상 복구키 (시크릿키 분실 시 · 금고 등에 따로 보관)', r.recoveryKey]], `기존 기록 ${r.sealed}건을 암호화했습니다. 이어서 아래 "열쇠 파일 발급"으로 관리자마다 USB 열쇠를 만들어 주세요.`); } catch (e) { toast(e.message, 1); }
+      try { const r = await api('/api/admin/vault/setup', { method: 'POST', body: { mode: 'login' } }); await again(); showKeys('회원정보 금고 키', [['마스터 시크릿키 (열쇠 파일 발급·비상 시 열기용)', r.secretKey], ['비상 복구키 (시크릿키 분실 시 · 금고 등에 따로 보관)', r.recoveryKey]], `기존 기록 ${r.sealed}건을 암호화했습니다. 관리자마다 휴대폰 번호를 등록해 두세요(관리자·권한).`); } catch (e) { toast(e.message, 1); }
     }));
     return;
   }
-  b.innerHTML = row('이 접속', vaultOpen() ? `<b style="color:var(--ok)">● 열림</b> (${VAULT.mode === 'usb' ? 'USB 열쇠' : '열쇠'})` : '<b style="color:var(--bad)">● 잠김</b> — 열쇠 발급·키 바꾸기는 열린 상태에서 할 수 있습니다')
+  b.innerHTML = row('여는 방식', LOGIN ? '<b>로그인 휴대폰 인증</b> — 휴대폰 인증으로 로그인한 접속만 열림' : '<b>USB 열쇠 파일 + 휴대폰 인증</b>')
+    + (LOGIN && s.keyWhere ? row('서버 열쇠 보관', `${esc(s.keyWhere)}${/파일/.test(s.keyWhere) ? ' <span class="hint" style="margin:0">— 실제 서버에선 환경변수 VAULT_KEY 로 옮기면 DB와 완전히 떨어져 더 안전합니다</span>' : ''}`) : '')
+    + row('이 접속', vaultOpen() ? `<b style="color:var(--ok)">● 열림</b> (${VAULT.mode === 'usb' ? 'USB 열쇠' : '열쇠'})` : (LOGIN ? '<b style="color:var(--bad)">● 잠김</b> — 휴대폰 인증으로 열 수 있습니다' : '<b style="color:var(--bad)">● 잠김</b> — 열쇠 발급·키 바꾸기는 열린 상태에서 할 수 있습니다'))
     + row('지금 열린 접속', `${s.openSessions || 0}개`) + row('설정일', esc(dt2(s.createdAt)) + (s.rotatedAt ? ` · 키 변경 ${esc(dt2(s.rotatedAt))}` : '')) + row('금고 식별값', `<code>${esc(s.fingerprint)}</code>`)
     + row('암호화 안 된 기록', s.plain ? `<b style="color:var(--warn)">${s.plain}건</b>` : '없음 ✓')
     + row('휴대폰 미등록 관리자', s.phonesMissing && s.phonesMissing.length ? `<span style="color:var(--warn)">${esc(s.phonesMissing.join(', '))}</span> — <a href="#/admins" style="color:var(--accent)">관리자·권한</a>에서 등록` : '없음 ✓');
   const acts = h('<div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap"></div>'); b.append(acts);
-  if (!vaultOpen()) acts.append(btn('🔑 열쇠로 열기', 'btn-p', () => openVaultDialog(again)));
+  if (!vaultOpen()) acts.append(btn(LOGIN ? '📱 휴대폰 인증으로 열기' : '🔑 열쇠로 열기', 'btn-p', () => openVaultDialog(again)));
   acts.append(btn('모든 접속 잠그기', '', async () => { if (!confirm('지금 열려 있는 모든 관리자 접속을 잠급니다. 각자 다시 열쇠와 인증으로 열어야 합니다. 잠글까요?')) return; const r = await api('/api/admin/vault/lock', { method: 'POST' }); toast(`${r.closed}개 접속을 잠갔습니다`); await vaultRefresh(); stopUsbWatch(); again(); }));
   if (vaultOpen()) {
     const rot = (which, label) => btn(label, '', async () => {
@@ -2004,6 +2045,20 @@ SCREENS.vault = async (root) => {
       try { const r = await api('/api/admin/vault/rotate', { method: 'POST', body: { which } }); again(); showKeys(which === 'recovery' ? '새 비상 복구키' : '새 마스터 시크릿키', [[which === 'recovery' ? '비상 복구키' : '마스터 시크릿키', r.key]], '이전 키는 이제 쓸 수 없습니다.'); } catch (e) { toast(e.message, 1); }
     });
     acts.append(rot('secret', '시크릿키 바꾸기'), rot('recovery', '비상 복구키 새로 발급'));
+    acts.append(btn(LOGIN ? 'USB 열쇠 방식으로 바꾸기' : '로그인 휴대폰 인증 방식으로 바꾸기', '', async () => {
+      const msg = LOGIN ? 'USB 열쇠 방식으로 바꾸면 서버에 보관하던 열쇠를 지우고, 휴대폰 인증 로그인만으로는 열리지 않습니다. 관리자마다 USB 열쇠 파일을 먼저 발급해 두세요. 바꿀까요?' : '로그인 휴대폰 인증 방식으로 바꾸면 서버가 여는 열쇠를 보관합니다(USB 없이 휴대폰 인증으로 열림). 바꿀까요?';
+      if (!confirm(msg)) return;
+      try { await api('/api/admin/vault/mode', { method: 'POST', body: { mode: LOGIN ? 'usb' : 'login' } }); toast('여는 방식을 바꿨습니다'); await vaultRefresh(); again(); } catch (e) { toast(e.message, 1); }
+    }));
+  }
+  if (LOGIN) {
+    root.append(h(`<div class="card" style="margin-top:16px"><div class="card-b"><h3 style="margin-top:0">이렇게 씁니다</h3><ol style="margin:0;padding-left:20px;line-height:1.9">
+      <li>관리자·권한에서 각 관리자의 <b>휴대폰 번호</b>를 등록하고, 상담 알림(메일·문자)에서 <b>문자 발송 설정</b>을 해 둡니다.</li>
+      <li>관리자는 아이디·비밀번호를 넣은 뒤 <b>휴대폰으로 온 인증번호</b>를 넣어 로그인합니다 → 고객 개인정보가 보입니다.</li>
+      <li>휴대폰 번호가 없거나 문자가 안 가면 로그인은 되지만 개인정보는 <b>가려진 채</b>로 보입니다.</li>
+      <li>로그아웃하거나 8시간이 지나면 다시 잠깁니다. 급할 땐 마스터가 <b>"모든 접속 잠그기"</b>로 한꺼번에 잠글 수 있습니다.</li>
+      <li>나중에 더 강하게 하려면 위의 <b>"USB 열쇠 방식으로 바꾸기"</b>로 USB 토큰 방식으로 바꿀 수 있습니다 (데이터는 그대로).</li></ol></div></div>`));
+    return;
   }
   // 열쇠 파일 목록·발급
   const keys = await api('/api/admin/vault/keys');

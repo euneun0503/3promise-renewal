@@ -384,28 +384,70 @@ app.post('/api/inquiries', (req, res) => {
 });
 
 /* ===== 관리자 인증 ===== */
-app.post('/api/admin/login', (req, res) => {
-  const { username, password } = req.body || {};
-  const a = db.admins.find((x) => x.username === username && x.active !== false);
-  if (!a || !verifyPassword(String(password || ''), a.password)) {
-    logActivity(req, null, { action: '로그인 실패', menu: '로그인', target: '', username: String(username || '').slice(0, 40) });
-    return res.status(401).json({ error: '아이디 또는 비밀번호가 올바르지 않습니다.' });
-  }
+/* 관리자 로그인: 아이디·비밀번호 → (휴대폰이 등록돼 있으면) 본인 휴대폰 인증번호 → 접속.
+   휴대폰 인증까지 마친 접속만 개인정보가 열립니다(금고가 '로그인 휴대폰 인증' 방식일 때). */
+const loginPending = new Map(); // ticket → { adminId, codeHash, exp, tries }
+const otpHash = (c) => crypto.createHash('sha256').update('login-otp:' + c).digest('hex');
+function startSession(req, res, a, otp) {
   const token = crypto.randomBytes(24).toString('hex');
-  sessions.set(token, { sid: crypto.randomBytes(6).toString('hex'), adminId: a.id, exp: Date.now() + 8 * 3600e3, ip: (req.ip || '').replace(/^::ffff:/, ''), ua: String(req.headers['user-agent'] || '').slice(0, 200), loginAt: now(), lastSeen: now() });
+  const sess = { sid: crypto.randomBytes(6).toString('hex'), adminId: a.id, exp: Date.now() + 8 * 3600e3, ip: (req.ip || '').replace(/^::ffff:/, ''), ua: String(req.headers['user-agent'] || '').slice(0, 200), loginAt: now(), lastSeen: now(), otp: !!otp };
+  sessions.set(token, sess);
   // 접속 IP 기록 (계정마다 최근 접속 IP + 최근 20번 로그인 기록)
   const ip = (req.ip || '').replace(/^::ffff:/, ''), ua = String(req.headers['user-agent'] || '');
   const dev = /iPhone|Android.*Mobile|Mobile/i.test(ua) ? '휴대폰' : /iPad|Tablet/i.test(ua) ? '태블릿' : 'PC';
   const br = /Edg\//.test(ua) ? '엣지' : /Whale\//.test(ua) ? '웨일' : /SamsungBrowser/.test(ua) ? '삼성인터넷' : /Chrome\//.test(ua) ? '크롬' : /Safari\//.test(ua) ? '사파리' : /Firefox\//.test(ua) ? '파이어폭스' : '기타';
   a.lastLogin = now(); a.lastLoginIp = ip;
-  a.loginHistory = [{ at: a.lastLogin, ip, device: `${dev} · ${br}` }, ...(a.loginHistory || [])].slice(0, 20);
-  logActivity(req, a, { action: '로그인', menu: '로그인', target: `${dev} · ${br}` });
+  a.loginHistory = [{ at: a.lastLogin, ip, device: `${dev} · ${br}${otp ? ' · 휴대폰 인증' : ''}` }, ...(a.loginHistory || [])].slice(0, 20);
+  save();
+  logActivity(req, a, { action: '로그인', menu: '로그인', target: `${dev} · ${br}${otp ? ' · 휴대폰 인증' : ' · 휴대폰 인증 없음'}` });
+  const opened = otp ? vault.onLoginVerified(sess.sid, a.id) : false;
   res.setHeader('Set-Cookie', `sid=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=28800`);
-  res.json({ ok: true, admin: publicAdmin(a) });
+  return { ok: true, admin: publicAdmin(a), otp: !!otp, piiOpen: opened };
+}
+const loginFails = new Map();
+app.post('/api/admin/login', async (req, res) => {
+  const { username, password } = req.body || {};
+  const f = loginFails.get(String(username)) || { n: 0, until: 0 };
+  if (f.until > Date.now()) return res.status(429).json({ error: '여러 번 틀려 10분 동안 막혔습니다. 잠시 뒤 다시 시도하세요.' });
+  const a = db.admins.find((x) => x.username === username && x.active !== false);
+  if (!a || !verifyPassword(String(password || ''), a.password)) {
+    f.n++; if (f.n >= 10) { f.n = 0; f.until = Date.now() + 10 * 60e3; } loginFails.set(String(username), f);
+    logActivity(req, null, { action: '로그인 실패', menu: '로그인', target: '', username: String(username || '').slice(0, 40) });
+    return res.status(401).json({ error: '아이디 또는 비밀번호가 올바르지 않습니다.' });
+  }
+  loginFails.delete(String(username));
+  const phone = String(a.phone || '').replace(/\D/g, '');
+  if (/^01\d{8,9}$/.test(phone)) {
+    const code = String(crypto.randomInt(0, 1e6)).padStart(6, '0');
+    try {
+      if (process.env.VAULT_TEST_OTP !== '1') await notifier.sendSms([phone], `[3일의약속 관리자] 로그인 인증번호 ${code} (5분 안에 입력)`);
+      const ticket = crypto.randomBytes(18).toString('hex');
+      loginPending.set(ticket, { adminId: a.id, codeHash: otpHash(code), exp: Date.now() + 5 * 60e3, tries: 0 });
+      return res.json({ otp: true, ticket, to: phone.replace(/(\d{3})\d{3,4}(\d{4})/, '$1-****-$2'), ...(process.env.VAULT_TEST_OTP === '1' ? { testCode: code } : {}) });
+    } catch (e) {
+      // 문자 설정이 아직 안 된 경우: 로그인은 되지만 개인정보는 잠긴 채로
+      return res.json({ ...startSession(req, res, a, false), notice: '문자를 보내지 못해 휴대폰 인증 없이 로그인했습니다. 고객 개인정보는 잠긴 채로 보입니다. (상담 알림(메일·문자)에서 문자 설정을 확인하세요)' });
+    }
+  }
+  res.json({ ...startSession(req, res, a, false), notice: '휴대폰 번호가 등록되지 않아 인증 없이 로그인했습니다. 고객 개인정보는 잠긴 채로 보입니다. 관리자·권한에서 내 휴대폰 번호를 등록한 뒤 다시 로그인하세요.' });
 });
+app.post('/api/admin/login/verify', (req, res) => {
+  const { ticket, code } = req.body || {};
+  const p = ticket && loginPending.get(String(ticket));
+  if (!p || p.exp < Date.now()) { loginPending.delete(String(ticket)); return res.status(400).json({ error: '인증번호가 만료되었습니다. 처음부터 다시 로그인하세요.', restart: true }); }
+  if (otpHash(String(code || '').replace(/\D/g, '')) !== p.codeHash) {
+    p.tries++; if (p.tries >= 5) { loginPending.delete(String(ticket)); return res.status(400).json({ error: '5번 틀려 취소되었습니다. 처음부터 다시 로그인하세요.', restart: true }); }
+    return res.status(400).json({ error: `인증번호가 맞지 않습니다. (${5 - p.tries}번 남음)` });
+  }
+  loginPending.delete(String(ticket));
+  const a = db.admins.find((x) => x.id === p.adminId && x.active !== false);
+  if (!a) return res.status(400).json({ error: '계정을 찾을 수 없습니다.', restart: true });
+  res.json(startSession(req, res, a, true));
+});
+setInterval(() => { const t = Date.now(); for (const [k, p] of loginPending) if (p.exp < t) loginPending.delete(k); }, 60e3).unref();
 app.post('/api/admin/logout', (req, res) => {
   const tk = parseCookies(req).sid; const ss = tk && sessions.get(tk);
-  if (ss) { const a = db.admins.find((x) => x.id === ss.adminId); logActivity(req, a, { action: '로그아웃', menu: '로그인', target: '' }); }
+  if (ss) { const a = db.admins.find((x) => x.id === ss.adminId); logActivity(req, a, { action: '로그아웃', menu: '로그인', target: '' }); vault.endSession(ss.sid); }
   sessions.delete(tk);
   res.setHeader('Set-Cookie', 'sid=; HttpOnly; Path=/; Max-Age=0');
   res.json({ ok: true });
@@ -546,7 +588,7 @@ require('./sns')({ app, auth, db, save, uid, now, DATA_DIR, UPLOAD_DIR });
 require('./kakao')({ app, db });
 notifier = require('./notify')({ app, auth, db, save, DATA_DIR });
 const VAULT_KEY = (() => { const kf = path.join(DATA_DIR, 'secret.key'); if (process.env.SNS_SECRET) return crypto.createHash('sha256').update(process.env.SNS_SECRET).digest(); if (!fs.existsSync(kf)) fs.writeFileSync(kf, crypto.randomBytes(32).toString('hex'), { mode: 0o600 }); return Buffer.from(fs.readFileSync(kf, 'utf8').trim(), 'hex'); })();
-const vault = require('./vault')({ app, auth, db, save, sendSms: (to, text) => notifier.sendSms(to, text), logActivity, isMaster: ACCESS.isMaster, KEY: VAULT_KEY });
+const vault = require('./vault')({ app, auth, db, save, sendSms: (to, text) => notifier.sendSms(to, text), logActivity, isMaster: ACCESS.isMaster, KEY: VAULT_KEY, DATA_DIR });
 require('./retention')({ app, auth, db, save, now, vault });
 require('./membership')({ app, auth, db, save, DATA_DIR, notifier, defaults: MEMBERSHIP_CONFIG, vault });
 
