@@ -53,12 +53,12 @@ module.exports = function notifyModule({ app, auth, db, save, DATA_DIR }) {
   const kst = (iso) => { const d = new Date(new Date(iso || Date.now()).getTime() + 9 * 3600e3); return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
   const site = () => (db.settings && db.settings.siteUrl ? String(db.settings.siteUrl).replace(/\/$/, '') : '');
   function smsText(i) {
-    const rows = [`[3일의약속] 새 ${i.type === '긴급접수' ? '긴급 접수' : '상담신청'}`, `유형: ${i.type}`, i.name && i.name !== '체크리스트 신청' ? `성함: ${i.name}` : '', `연락처: ${i.phone}`, i.product ? `상품: ${i.product}` : '', i.region ? `지역: ${i.region}` : '', i.message && i.type !== '체크리스트' ? `내용: ${String(i.message).replace(/\s+/g, ' ').slice(0, 60)}` : '', i.source ? `경로: ${String(i.source).replace(/^홈페이지\((.+)\)$/, '$1')}` : '', `접수: ${kst(i.createdAt)} (${i.no})`];
+    const rows = [`[3일의약속] 새 ${i.type === '긴급접수' ? '긴급 접수' : '상담신청'}`, `유형: ${i.category ? i.category + ' · ' : ''}${i.type}`, i.name && i.name !== '체크리스트 신청' ? `성함: ${i.name}` : '', `연락처: ${i.phone}`, i.product ? `상품: ${i.product}` : '', i.region ? `지역: ${i.region}` : '', i.message && i.type !== '체크리스트' ? `내용: ${String(i.message).replace(/\s+/g, ' ').slice(0, 60)}` : '', i.source ? `경로: ${String(i.source).replace(/^홈페이지\((.+)\)$/, '$1')}` : '', `접수: ${kst(i.createdAt)} (${i.no})`];
     return rows.filter(Boolean).join('\n');
   }
   function mailBody(i) {
     const esc = (s) => String(s || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    const rows = [['접수번호', i.no], ['접수 시각', kst(i.createdAt)], ['유형', i.type], ['성함', i.name], ['연락처', i.phone], ['관심 상품', i.product], ['지역', i.region], ['문의 내용', i.message], ['유입 경로', i.source]].filter(([, v]) => v);
+    const rows = [['접수번호', i.no], ['접수 시각', kst(i.createdAt)], ['구분·유형', `${i.category ? i.category + ' · ' : ''}${i.type}`], ['성함', i.name], ['연락처', i.phone], ['관심 상품', i.product], ['지역', i.region], ['문의 내용', i.message], ['유입 경로', i.source]].filter(([, v]) => v);
     const link = site() ? `${site()}/admin/#/inquiries` : '';
     const html = `<div style="font-family:'Malgun Gothic',sans-serif;max-width:560px;color:#1b2425">
       <h2 style="font-size:18px;margin:0 0 6px">새 ${esc(i.type)} 접수</h2><p style="color:#777;margin:0 0 16px">홈페이지로 상담이 들어왔습니다. 빠르게 연락해 주세요.</p>
@@ -109,7 +109,7 @@ module.exports = function notifyModule({ app, auth, db, save, DATA_DIR }) {
   async function onInquiry(i) {
     const c = cfg();
     if (!c.enabled) return;
-    if (Array.isArray(c.types) && c.types.length && !c.types.includes(i.type)) return;
+    if (Array.isArray(c.types) && c.types.length && !c.types.includes(i.type) && !c.types.includes(i.category)) return;
     const result = {};
     const emails = list(c.emails), phones = list(c.smsTo).map(digits).filter((n) => n.length >= 9);
     if (c.emailOn && emails.length) {

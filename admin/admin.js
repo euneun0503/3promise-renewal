@@ -41,7 +41,7 @@ function loadExcel() {
 }
 const XL_COLS = {
   members: [['no', '회원번호'], ['status', '상태'], ['createdAt', '가입일시', 'dt'], ['name', '이름'], ['phone', '휴대폰'], ['birth', '생년월일'], ['gender', '성별'], ['email', '이메일'], ['zip', '우편번호'], ['address', '주소'], ['addressDetail', '상세주소'], ['fee', '가입비', 'money'], ['paidAt', '결제일시', 'dt'], ['payMethod', '결제수단'], ['cardName', '카드사'], ['authNum', '승인번호'], ['tid', '거래번호(TID)'], ['moid', '주문번호'], ['usedCount', '사용 구좌'], ['marketing', '마케팅 동의'], ['memo', '메모', 'wrap']],
-  inquiries: [['no', '접수번호'], ['createdAt', '신청일시', 'dt'], ['status', '상태'], ['type', '유형'], ['name', '성함'], ['phone', '연락처'], ['product', '관심 상품'], ['region', '지역'], ['message', '문의 내용', 'wrap'], ['source', '유입 경로'], ['manager', '담당자'], ['logs', '상담 이력', 'logs']],
+  inquiries: [['no', '접수번호'], ['createdAt', '신청일시', 'dt'], ['status', '상태'], ['category', '구분'], ['type', '접수 유형'], ['name', '성함'], ['phone', '연락처'], ['product', '관심 상품'], ['region', '지역'], ['message', '문의 내용', 'wrap'], ['source', '유입 경로'], ['manager', '담당자'], ['logs', '상담 이력', 'logs']],
   funerals: [['no', '접수번호'], ['status', '진행'], ['startDate', '시작일'], ['deceased', '고인'], ['chiefMourner', '상주'], ['chiefPhone', '상주 연락처'], ['funeralHall', '장례식장'], ['productName', '상품'], ['customerItems', '고객 정산 항목 합계', 'sum'], ['discount', '할인', 'won'], ['totalAmount', '고객 청구액', 'won'], ['paidAmount', '입금액', 'won'], ['payStatus', '고객 정산'], ['teamItems', '의전팀 지급 합계', 'sum'], ['manager', '담당자'], ['memo', '메모', 'wrap']],
 };
 const XL_SKIP = ['section', 'readonly', 'image', 'file', 'editor', 'icon', 'list', 'color'];
@@ -603,7 +603,7 @@ async function listScreen(root, cfg) {
     const opts = tabOpts();
     if (!opts.some(([v]) => v === tab)) tab = (cfg.filterPreset && opts.some(([v]) => v === cfg.filterPreset[cfg.tabs.key]) ? cfg.filterPreset[cfg.tabs.key] : opts[0]?.[0]) || '';
     cfg.tabs.onChange?.(tab);
-    tabBar.innerHTML = opts.map(([v, l]) => `<button type="button" role="tab" aria-selected="${v === tab}" class="${v === tab ? 'on' : ''}" data-tab="${esc(v)}">${esc(l)} <em>${rows.filter((r) => String(r[cfg.tabs.key]) === v).length}</em></button>`).join('') || '<span class="hint">먼저 항목을 만들어 주세요.</span>';
+    tabBar.innerHTML = opts.map(([v, l]) => `<button type="button" role="tab" aria-selected="${v === tab}" class="${v === tab ? 'on' : ''}" data-tab="${esc(v)}">${esc(l)} <em>${v === '' ? rows.length : rows.filter((r) => String(r[cfg.tabs.key]) === v).length}</em></button>`).join('') || '<span class="hint">먼저 항목을 만들어 주세요.</span>';
   };
   if (tabBar) tabBar.onclick = (e) => { const b = e.target.closest('[data-tab]'); if (!b) return; tab = b.dataset.tab; page = 1; sel.clear(); paintTabs(); draw(); };
   const sel = new Set();
@@ -626,7 +626,7 @@ async function listScreen(root, cfg) {
   const draw = () => {
     const q = $('.search', tb).value.trim();
     const fs = $$('[data-f]', tb).filter((s) => s.value);
-    let list = rows.filter((r) => (!tabBar || String(r[cfg.tabs.key]) === tab) && (!q || (cfg.search || ['name', 'title']).some((k) => String(r[k] ?? '').includes(q))) && fs.every((s) => String(r[s.dataset.f]) === s.value));
+    let list = rows.filter((r) => (!tabBar || tab === '' || String(r[cfg.tabs.key]) === tab) && (!q || (cfg.search || ['name', 'title']).some((k) => String(r[k] ?? '').includes(q))) && fs.every((s) => String(r[s.dataset.f]) === s.value));
     if (cfg.sort) list.sort(cfg.sort);
     lastList = list;
     const pages = Math.max(1, Math.ceil(list.length / per)); page = Math.min(page, pages);
@@ -1378,25 +1378,29 @@ SCREENS.content = async (root) => {
 };
 
 /* 상담신청 */
+const INQ_CATS = ['일반상담', '플러스회원', '법인제휴'];
+const INQ_TYPES = ['긴급접수', '사전상담', '장지상담', '체크리스트', '기타'];
+function inqCat(r) { return pill(r.category || '일반상담', { 플러스회원: 'acc', 법인제휴: 'info' }) + (r._cus && r._cus.member && r.category === '법인제휴' ? ' ' + pill('플러스회원', { 플러스회원: 'acc' }) : ''); }
 /** 상담 목록: 이 사람이 기존 고객인지·장례를 했는지 한눈에 */
 function inqCus(r) { const x = r._cus || {}; const t = []; if (x.customerNo) t.push(pill('고객 ' + x.customerNo, { ['고객 ' + x.customerNo]: 'info' })); else t.push('<span class="hint" style="margin:0">상담만</span>'); if (x.funerals) t.push(`⚱ ${x.funerals}회`); if (x.prior) t.push(`<span class="sub">이전 상담 ${x.prior}회</span>`); return t.join(' '); }
 SCREENS.inquiries = async (root) => {
   await listScreen(root, {
     col: 'inquiries', csv: true, search: ['name', 'phone', 'message', 'no', 'region'], searchLabel: '이름, 연락처(뒷자리 4자리), 내용',
-    enrich: async (rows) => { const m = await api('/api/admin/inquiries-summary'); return rows.map((r) => ({ ...r, _cus: m[r.id] || {} })); },
+    enrich: async (rows) => { const m = await api('/api/admin/inquiries-summary'); return rows.map((r) => { const x = m[r.id] || {}; return { ...r, _cus: x, category: r.category === '일반상담' && x.member ? '플러스회원' : r.category || '일반상담' }; }); },
     desc: '홈페이지·전화로 들어온 상담입니다. 행을 누르면 상세·상담 메모·고객 등록·장례 접수를 할 수 있습니다.',
-    filters: [{ key: 'status', label: '상태', options: Object.keys(ST_INQ) }, { key: 'type', label: '유형', options: ['사전상담', '긴급접수', '장지상담', '법인제휴', '체크리스트', '기타'] }],
+    tabs: { key: 'category', options: () => [['', '전체'], ...INQ_CATS.map((c) => [c, c])] },
+    filters: [{ key: 'type', label: '접수 유형', options: INQ_TYPES }, { key: 'status', label: '상태', options: Object.keys(ST_INQ) }],
     sort: (a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''),
-    columns: [{ label: '상태', render: (r) => pill(r.status, ST_INQ) }, { label: '접수번호', key: 'no' }, { label: '이름', render: (r) => `<span class="strong">${esc(r.name)}</span>` }, { label: '연락처', render: (r) => esc(maskP(r.phone)) }, { label: '고객 여부', render: inqCus }, { label: '유형', key: 'type' }, { label: '관심상품', key: 'product' }, { label: '지역', key: 'region' }, { label: '담당', key: 'manager' }, { label: '접수일시', render: (r) => dt(r.createdAt) }],
+    columns: [{ label: '상태', render: (r) => pill(r.status, ST_INQ) }, { label: '접수번호', key: 'no' }, { label: '이름', render: (r) => `<span class="strong" style="white-space:nowrap">${esc(r.name)}</span>` }, { label: '연락처', render: (r) => `<span style="white-space:nowrap">${esc(maskP(r.phone))}</span>` }, { label: '구분', render: inqCat }, { label: '접수 유형', render: (r) => (r.type === '긴급접수' ? pill('긴급접수', { 긴급접수: 'bad' }) : esc(r.type || '')) }, { label: '고객 여부', render: inqCus }, { label: '관심상품', key: 'product' }, { label: '지역', key: 'region' }, { label: '담당', render: (r) => `<span style="white-space:nowrap">${esc(r.manager || '')}</span>` }, { label: '접수일시', render: (r) => dt(r.createdAt) }],
     tools: [{ label: '＋ 전화 상담 등록', cls: 'btn-p', fn: (reload) => inquiryDetail(null, reload) }],
     onRow: (r, reload) => inquiryDetail(r, reload),
   });
 };
 function inquiryDetail(r, reload) {
-  const isNew = !r; r = r || { status: '신규', type: '사전상담', source: '전화', logs: [] };
+  const isNew = !r; r = r || { status: '신규', category: '일반상담', type: '사전상담', source: '전화', logs: [] };
   const f = buildForm([
     { key: 'name', label: '이름', type: 'text', required: true }, { key: 'phone', label: '연락처', type: 'text', required: true },
-    { key: 'type', label: '유형', type: 'select', options: ['사전상담', '긴급접수', '장지상담', '법인제휴', '체크리스트', '기타'] }, { key: 'product', label: '관심 상품', type: 'select', options: ['', ...CACHE.products.map((p) => p.name)] },
+    { key: 'category', label: '구분', type: 'select', options: INQ_CATS, hint: '플러스회원 번호로 들어온 상담은 저절로 "플러스회원"이 됩니다.' }, { key: 'type', label: '접수 유형', type: 'select', options: INQ_TYPES }, { key: 'product', label: '관심 상품', type: 'select', options: ['', ...CACHE.products.map((p) => p.name)] },
     { key: 'region', label: '지역', type: 'text' }, { key: 'source', label: '유입', type: 'select', options: ['홈페이지', '홈페이지(빠른상담)', '전화', '지인소개', '법인제휴', '병원', '기타'] },
     { key: 'status', label: '처리 상태', type: 'select', options: Object.keys(ST_INQ) }, { key: 'manager', label: '담당자', type: 'text' },
     { key: 'message', label: '문의 내용', type: 'textarea', rows: 4 },
@@ -2153,7 +2157,7 @@ SCREENS.activity = async (root) => {
 /* 상담 알림 (메일·문자) */
 SCREENS.notify = async (root) => {
   const { config: c, log } = await api('/api/admin/notify');
-  const TYPES = ['사전상담', '긴급접수', '장지상담', '법인제휴', '체크리스트', '기타'];
+  const TYPES = ['긴급접수', '사전상담', '장지상담', '체크리스트', '기타', '일반상담', '플러스회원', '법인제휴'];
   root.innerHTML = `<p class="desc">홈페이지로 <b>상담신청·문의·체크리스트 신청</b>이 들어오면 담당자 메일과 법인폰 문자로 바로 알립니다. 비밀번호·API 키는 서버에 암호화해 보관하고 화면에는 ●●●● 로만 보입니다.</p>`;
   const form = buildForm([
     { type: 'section', label: '기본' },

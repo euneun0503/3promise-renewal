@@ -367,6 +367,16 @@ app.get('/api/admin/main-sections', auth, (req, res) => res.json(db.mainSections
 
 const rate = new Map();
 let notifier = null; // notify.js (아래에서 연결)
+/* 상담 구분: 일반상담 / 플러스회원 / 법인제휴 · 접수 유형: 긴급접수 / 사전상담 (그 밖: 장지상담·체크리스트·기타) */
+const INQ_CATS = ['일반상담', '플러스회원', '법인제휴'];
+const memberKeys = () => new Set(db.members.filter((m) => m.status === '정상').flatMap((m) => [...(m.phoneIdx || []), vault.phoneIdx(m.phone)]).filter(Boolean));
+const isPlusMember = (phoneOrKeys) => { const ks = Array.isArray(phoneOrKeys) ? phoneOrKeys : [vault.phoneIdx(phoneOrKeys)]; const mk = memberKeys(); return ks.some((k) => k && mk.has(k)); };
+function classifyInquiry(it, plainPhone, wanted) {
+  if (it.type === '법인제휴') { it.category = '법인제휴'; it.type = '사전상담'; }
+  else if (!INQ_CATS.includes(it.category)) it.category = INQ_CATS.includes(wanted) ? wanted : '일반상담';
+  if (it.category === '일반상담' && isPlusMember(plainPhone)) it.category = '플러스회원';
+  return it;
+}
 app.post('/api/inquiries', (req, res) => {
   const ip = req.ip;
   const r = rate.get(ip) || [];
@@ -392,6 +402,7 @@ app.post('/api/inquiries', (req, res) => {
     status: '신규', manager: '', logs: [],
     createdAt: now(), updatedAt: now(),
   };
+  classifyInquiry(item, phone, b.category);
   const plain = { ...item }; // 담당자 알림에는 이름·연락처를 그대로 (저장은 암호화)
   vault.sealGeneric('inquiries', item);
   db.inquiries.unshift(item);
@@ -694,11 +705,12 @@ app.get('/api/admin/customers-summary', auth, (req, res) => {
 // 상담 목록용: 이 상담이 기존 고객인지(고객 DB·장례 이력) 연락처로 확인
 app.get('/api/admin/inquiries-summary', auth, (req, res) => {
   const fun = db.funerals.filter((f) => f.status !== '취소'), r = {};
+  const mk = memberKeys();
   db.inquiries.forEach((i) => {
     const c = db.customers.find((x) => x.id === i.customerId) || db.customers.find((x) => linked(x, 'inquiries', i));
     const fs = fun.filter((f) => (c && linked(c, 'funerals', f)) || idxOf('funerals', f).some((x) => idxOf('inquiries', i).includes(x)));
     const others = db.inquiries.filter((j) => j !== i && idxOf('inquiries', j).some((x) => idxOf('inquiries', i).includes(x))).length;
-    r[i.id] = { customerId: c ? c.id : '', customerNo: c ? c.no : '', funerals: fs.length, state: funState(fs), prior: others };
+    r[i.id] = { customerId: c ? c.id : '', customerNo: c ? c.no : '', funerals: fs.length, state: funState(fs), prior: others, member: idxOf('inquiries', i).some((k) => mk.has(k)) };
   });
   res.json(r);
 });
@@ -709,6 +721,8 @@ require('./kakao')({ app, db });
 notifier = require('./notify')({ app, auth, db, save, DATA_DIR });
 const VAULT_KEY = (() => { const kf = path.join(DATA_DIR, 'secret.key'); if (process.env.SNS_SECRET) return crypto.createHash('sha256').update(process.env.SNS_SECRET).digest(); if (!fs.existsSync(kf)) fs.writeFileSync(kf, crypto.randomBytes(32).toString('hex'), { mode: 0o600 }); return Buffer.from(fs.readFileSync(kf, 'utf8').trim(), 'hex'); })();
 const vault = require('./vault')({ app, auth, db, save, sendSms: (to, text) => notifier.sendSms(to, text), logActivity, isMaster: ACCESS.isMaster, KEY: VAULT_KEY, DATA_DIR });
+// 예전 상담(구분 없음) 정리: 법인제휴는 구분으로 옮기고, 플러스회원 번호면 플러스회원
+{ let n = 0; (db.inquiries || []).forEach((i) => { if (!i.category) { classifyInquiry(i, i.phoneIdx && i.phoneIdx.length ? i.phoneIdx : i.phone, ''); n++; } }); if (n) save(); }
 const totp = require('./totp')({ app, auth, db, save, logActivity, KEY: VAULT_KEY });
 require('./ocr')({ app, auth, logActivity }); // 정산서 사진 글자 인식 (서버 안에서, 무료)
 require('./private-files')({ app, auth, db, save, vault, logActivity, DATA_DIR }); // 정산서 사진 등 비공개·암호화 파일
@@ -795,6 +809,7 @@ app.post('/api/admin/:col', auth, guard, (req, res) => {
   if (col === 'customers' && !item.no) item.no = 'C' + String(db.customers.length + 1).padStart(5, '0');
   if (col === 'funerals' && !item.no) item.no = 'F' + today().replace(/-/g, '') + '-' + String(db.funerals.length + 1).padStart(3, '0');
   if (col === 'posts') { const bd = db.boards.find((x) => x.id === item.boardId); if (!item.views) item.views = pickViews(bd); }
+  if (col === 'inquiries') classifyInquiry(item, body.phone, body.category);
   if (col === 'inquiries') { item.no = item.no || 'Q' + today().replace(/-/g, '') + '-' + String(db.inquiries.length + 1).padStart(4, '0'); item.logs = item.logs || []; item.status = item.status || '신규'; }
   if (vault.SPEC[col]) {
     delete item.enc; delete item.phoneIdx; delete item._locked;

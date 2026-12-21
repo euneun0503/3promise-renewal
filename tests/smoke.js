@@ -47,6 +47,13 @@ const lg = await call(`/api/admin/customers/${cu.body.id}/log`, { method: 'POST'
     const isum = await call('/api/admin/inquiries-summary'); assert.equal(isum.status, 200);
     assert.ok(Object.values(isum.body).some((x) => x.customerId === cu.body.id && x.funerals === 1), '상담 목록에 기존 고객·장례 표시');
     assert.equal((await call(`/api/admin/customers/${cu.body.id}/log`, { method: 'POST', body: JSON.stringify({ text: ' ' }) })).status, 400);
+    // 상담 구분: 법인제휴는 구분으로 옮기고 접수 유형은 사전상담, 일반 상담은 일반상담
+    const corp = await call('/api/admin/inquiries', { method: 'POST', body: JSON.stringify({ name: '법인', phone: '010-5555-0001', type: '법인제휴' }) });
+    assert.equal(corp.body.category, '법인제휴'); assert.equal(corp.body.type, '사전상담');
+    const gen = await call('/api/admin/inquiries', { method: 'POST', body: JSON.stringify({ name: '일반', phone: '010-5555-0002', type: '긴급접수' }) });
+    assert.equal(gen.body.category, '일반상담'); assert.equal(gen.body.type, '긴급접수');
+    const all = (await call('/api/admin/inquiries')).body; assert.ok(all.every((x) => ['일반상담', '플러스회원', '법인제휴'].includes(x.category)), '예전 상담도 구분이 채워짐');
+    assert.ok(!all.some((x) => x.type === '법인제휴'), '유형에서 법인제휴가 빠짐');
     assert.equal((await call('/api/admin/retention')).status, 200);
     const geo=await call('/api/admin/geo');assert.equal(geo.status,200);assert.ok(geo.body.targets.length);
     const settings=await call('/api/admin/geo',{method:'PUT',body:JSON.stringify({targets:[{id:'goal_test',keyword:'PRIVATE_GEO_TEST',question:'PRIVATE_QUESTION_TEST',target:'home'}],meta:{'page:jangji':{title:'장지 안내 검증',description:'장지 비교 안내'}}})});

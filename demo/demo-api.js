@@ -39,6 +39,11 @@
   const loginId = () => localStorage.getItem('demo_login');
   const admin = () => db.admins.find((a) => a.id === loginId() && a.active !== false) || null;
   const logged = () => !!admin();
+  /* 상담 구분 (서버와 같은 규칙): 법인제휴는 구분으로, 플러스회원 번호면 플러스회원 */
+  const dgt = (v) => String(v || '').replace(/\D/g, '');
+  const isPlus = (ph) => (db.members || []).some((x) => x.status === '정상' && dgt(x.phone) && dgt(x.phone) === dgt(ph));
+  const demoClassify = (it, want) => { if (it.type === '법인제휴') { it.category = '법인제휴'; it.type = '사전상담'; } else if (!['일반상담', '플러스회원', '법인제휴'].includes(it.category)) it.category = ['일반상담', '플러스회원', '법인제휴'].includes(want) ? want : '일반상담'; if (it.category === '일반상담' && isPlus(it.phone)) it.category = '플러스회원'; return it; };
+  ready.then(() => (db.inquiries || []).forEach((i) => { if (!i.category) demoClassify(i, ''); }));
   const act = (a, info) => { if (!info) return; db.activity = db.activity || []; db.activity.unshift({ id: uid('act_'), at: now(), adminId: a ? a.id : '', username: a ? a.username : info.username || '', name: a ? a.name || a.username : '', ip: '데모', action: info.action, menu: info.menu || '', target: String(info.target || '').slice(0, 120) }); if (db.activity.length > 5000) db.activity.length = 5000; save(); };
   const seenRead = {};
   const fileToDataUrl = (f) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); });
@@ -65,7 +70,7 @@
       if (!body.name || String(body.phone || '').replace(/\D/g, '').length < 9) return err('성함과 연락처를 확인해 주세요.');
       if (!body.agree) return err('개인정보 수집·이용에 동의해 주세요.');
       const it = { id: uid('inq_'), no: 'Q' + today().replace(/-/g, '') + '-' + String(db.inquiries.length + 1).padStart(4, '0'), name: body.name, phone: body.phone, type: body.type || '사전상담', product: body.product || '', region: body.region || '', message: body.message || '', source: body.source || '홈페이지', status: '신규', manager: '', logs: [], createdAt: now(), updatedAt: now() };
-      db.inquiries.unshift(it); save(); return json({ ok: true, no: it.no });
+      demoClassify(it, body.category); db.inquiries.unshift(it); save(); return json({ ok: true, no: it.no });
     }
     if ((m = path.match(/^\/api\/boards\/([^/]+)$/))) {
       const b = db.boards.find((x) => x.slug === decodeURIComponent(m[1]) && x.visible); if (!b) return err('게시판을 찾을 수 없습니다.', 404);
@@ -307,7 +312,7 @@
     }
     if (path === '/api/admin/inquiries-summary') {
       const o = {}; db.inquiries.forEach((i) => { const c = db.customers.find((x) => x.id === i.customerId) || db.customers.find((x) => linkC(x, i)); const fs = liveF().filter((f) => (c && linkC(c, f)) || phonesOf(f).some((x) => phonesOf(i).includes(x)));
-        o[i.id] = { customerId: c ? c.id : '', customerNo: c ? c.no : '', funerals: fs.length, state: fState(fs), prior: db.inquiries.filter((j) => j !== i && phonesOf(j).some((x) => phonesOf(i).includes(x))).length }; });
+        o[i.id] = { customerId: c ? c.id : '', customerNo: c ? c.no : '', funerals: fs.length, state: fState(fs), prior: db.inquiries.filter((j) => j !== i && phonesOf(j).some((x) => phonesOf(i).includes(x))).length, member: isPlus(i.phone) }; });
       return json(o);
     }
     if ((m = path.match(/^\/api\/admin\/inquiries\/([^/]+)\/(log|convert)$/))) {
@@ -353,7 +358,7 @@
         if (col === 'funerals' && !it.no) it.no = 'F' + today().replace(/-/g, '') + '-' + String(db.funerals.length + 1).padStart(3, '0');
         if (col === 'posts') { const bd = db.boards.find((x) => x.id === it.boardId); const lo = Number(bd && bd.viewStart) || 230, hi = Math.max(lo, Number(bd && bd.viewEnd) || lo + 70); if (!it.views) it.views = lo + Math.floor(Math.random() * (hi - lo + 1)); }
         if (col === 'inquiries') { it.no = it.no || 'Q' + today().replace(/-/g, '') + '-' + String(db.inquiries.length + 1).padStart(4, '0'); it.logs = it.logs || []; }
-        db[col].unshift(it); if (col === 'funerals') syncF(); save(); return json(gView(col, strip2(it)));
+        if (col === 'inquiries') demoClassify(it, body.category); db[col].unshift(it); if (col === 'funerals') syncF(); save(); return json(gView(col, strip2(it)));
       }
       const i = db[col].findIndex((x) => x.id === id); if (i < 0) return err('없음', 404);
       if (method === 'PUT') { const b = { ...body }; delete b.id; if (col === 'admins' && !b.password) delete b.password; if (col === 'admins') { const t = db[col][i]; const ms = db.admins.filter((a) => a.role === 'super' && a.active !== false); if (t.role === 'super' && ((b.role && b.role !== 'super') || b.active === false) && ms.length <= 1) return err('마스터는 최소 한 명 있어야 합니다.'); if (t.id === A.id && (b.active === false || (b.role && b.role !== 'super'))) return err('내 계정의 마스터 권한이나 사용 여부는 직접 바꿀 수 없습니다.'); } delete b._locked; if (SPEC[col] && V && !vOpen()) SPEC[col].f.forEach((k) => delete b[k]); db[col][i] = { ...db[col][i], ...b, updatedAt: now() }; if (col === 'funerals') syncF(); save(); return json(gView(col, strip2(db[col][i]))); }
