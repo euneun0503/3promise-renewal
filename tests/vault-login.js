@@ -176,7 +176,7 @@ const srv = app.listen(0, async () => {
     });
     const r6 = await from('/api/admin/inquiries', { headers: { cookie } });
     eq(r6.status, 403, '허용 안 된 주소에선 관리자 API 차단'); eq(JSON.parse(r6.text).vpn, true);
-    const h6 = await from('/admin/'); eq(h6.status, 403, '관리자 화면도 차단'); ok(h6.text.includes('VPN'), 'VPN 안내 화면');
+    const h6 = await from('/admin/'); eq(h6.status, 403, '관리자 화면도 차단'); ok(h6.text.includes('VPN'), 'VPN 안내 화면'); ok(h6.text.includes('play.google.com/store/apps/details?id=com.wireguard.android') && h6.text.includes('여러 기기') && !h6.text.includes('<!--BLOCK-->'), '기기별 VPN 앱 설치 안내');
     eq((await from('/')).status, 200, '홈페이지는 누구나');
     eq((await from('/api/inquiries', { method: 'POST', body: JSON.stringify({ name: '외부', phone: '010-1212-3434', agree: true }) })).status, 200, '상담 접수는 누구나');
     eq((await from('/api/admin/inquiries', { headers: { cookie, 'X-Forwarded-For': '127.0.0.1' } })).status, 403, '주소 위조(X-Forwarded-For)로는 못 뚫음');

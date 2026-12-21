@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>관리자 VPN 앱 설치 안내</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;font-family:'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif;background:#f6f3ee;color:#222;padding:24px 16px;line-height:1.6}
+  .wrap{max-width:480px;margin:0 auto}
+  .lock{text-align:center;margin:8px 0 18px}
+  .lock .ic{font-size:40px}
+  h1{font-size:20px;margin:6px 0}
+  .lock p{color:#666;margin:0}
+  .card{background:#fff;border-radius:14px;padding:18px;box-shadow:0 1px 3px rgba(0,0,0,.08);margin-bottom:14px}
+  h2{font-size:16px;margin:0 0 10px}
+  .btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border-radius:10px;border:1px solid #d9d2c5;background:#fff;color:#222;text-decoration:none;font-size:16px;font-weight:700;padding:10px 14px;margin-top:8px;cursor:pointer;width:100%}
+  .btn.main{background:#b3191e;border-color:#b3191e;color:#fff;font-size:17px}
+  .others summary{cursor:pointer;color:#555;margin-top:12px;font-size:15px}
+  ol{padding-left:20px;margin:0}
+  ol li{margin:6px 0}
+  .note{font-size:14px;color:#666;background:#faf8f4;border-radius:10px;padding:10px 12px;margin-top:10px}
+  .ex{display:inline-block;background:#f0ebe2;border-radius:6px;padding:0 6px;margin:2px 2px 0 0;font-size:14px}
+  .ok{background:#eef6ee;color:#25622a}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!--BLOCK-->
+
+  <div class="card" id="mine">
+    <h2>① 이 기기에 VPN 앱 설치 (무료)</h2>
+    <div id="detected"></div>
+    <details class="others"><summary>다른 기기용 설치 링크 보기</summary>
+      <a class="btn" href="https://apps.apple.com/app/wireguard/id1441195209" target="_blank" rel="noopener">📱 아이폰 · 아이패드</a>
+      <a class="btn" href="https://play.google.com/store/apps/details?id=com.wireguard.android" target="_blank" rel="noopener">🤖 안드로이드 휴대폰 · 태블릿</a>
+      <a class="btn" href="https://download.wireguard.com/windows-client/wireguard-installer.exe" rel="noopener">💻 윈도우 PC</a>
+      <a class="btn" href="https://apps.apple.com/app/wireguard/id1451685025" target="_blank" rel="noopener">🖥 맥(Mac)</a>
+    </details>
+    <p class="note">앱 이름 <b>WireGuard</b> · 만든 곳 <b>WireGuard Development Team</b> · 무료, 회원가입 없음.<br>가입이나 결제를 요구하는 앱은 다른 앱입니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>② 이 기기 등록 요청</h2>
+    <ol>
+      <li>서버 담당자(마스터)에게 <b>"이름-기기"</b>로 등록을 요청합니다.<br>
+        <span class="ex">홍길동-회사PC</span><span class="ex">홍길동-집PC</span><span class="ex">홍길동-휴대폰</span><span class="ex">홍길동-태블릿</span></li>
+      <li>담당자가 보여 주는 <b>QR코드</b>를 앱에서 찍습니다.<br>휴대폰·태블릿: 앱에서 <b>＋ → QR 코드 스캔</b><br>PC: 담당자가 준 설정 파일을 앱에서 <b>파일에서 터널 가져오기</b></li>
+      <li>앱에서 연결 스위치를 <b>켭니다</b>.</li>
+      <li>이 페이지를 <b>새로고침</b>하면 관리자 로그인 화면이 나옵니다.</li>
+    </ol>
+    <p class="note ok">한 사람이 <b>여러 기기</b>를 쓸 수 있습니다. 회사PC·집PC·휴대폰처럼 <b>기기마다 하나씩</b> 등록하세요. 기기를 잃어버리면 그 기기만 끄면 되고, 나머지 기기는 그대로 씁니다.</p>
+    <p class="note">QR코드와 설정 파일은 그 기기의 열쇠입니다. 카톡·메일로 주고받지 말고 화면으로 직접 찍으세요.</p>
+  </div>
+
+  <div class="card">
+    <h2>③ 매일 쓰는 순서</h2>
+    <ol>
+      <li>WireGuard 앱에서 회사 VPN <b>켜기</b></li>
+      <li>관리자 주소 접속 → 아이디·비밀번호 → <b>구글 OTP 6자리</b></li>
+      <li>일이 끝나면 로그아웃 (1시간 동안 손대지 않으면 자동 로그아웃)</li>
+    </ol>
+  </div>
+</div>
+<script>
+(function () {
+  var ua = navigator.userAgent, P = navigator.platform || '';
+  var ipad = /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  var L = {
+    ios: ['📱 아이폰·아이패드용 앱 설치', 'https://apps.apple.com/app/wireguard/id1441195209', 'App Store가 열리면 <b>받기</b>를 누르세요.'],
+    android: ['🤖 안드로이드용 앱 설치', 'https://play.google.com/store/apps/details?id=com.wireguard.android', 'Play 스토어가 열리면 <b>설치</b>를 누르세요.'],
+    win: ['💻 윈도우 PC용 앱 내려받기', 'https://download.wireguard.com/windows-client/wireguard-installer.exe', '내려받은 파일을 열면 자동으로 설치됩니다. "이 앱이 변경하도록 허용"이 나오면 <b>예</b>를 누르세요.'],
+    mac: ['🖥 맥(Mac)용 앱 설치', 'https://apps.apple.com/app/wireguard/id1451685025', 'Mac App Store가 열리면 <b>받기</b>를 누르세요.']
+  };
+  var k = /iPhone|iPod/.test(ua) || ipad ? 'ios' : /Android/.test(ua) ? 'android' : /Win/.test(P) || /Windows/.test(ua) ? 'win' : /Mac/.test(P) ? 'mac' : '';
+  var d = document.getElementById('detected');
+  if (k) {
+    var x = L[k];
+    d.innerHTML = '<p style="margin:0 0 4px">지금 쓰는 기기에 맞는 앱입니다.</p><a class="btn main" href="' + x[1] + '"' + (k === 'win' ? '' : ' target="_blank" rel="noopener"') + '>' + x[0] + '</a><p class="note" style="margin-top:8px">' + x[2] + '</p>';
+  } else {
+    d.innerHTML = '<p style="margin:0">아래 "다른 기기용 설치 링크"에서 기기를 골라 주세요.</p>';
+    document.querySelector('.others').open = true;
+  }
+})();
+</script>
+</body>
+</html>

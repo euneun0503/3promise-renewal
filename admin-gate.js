@@ -41,10 +41,11 @@ module.exports = function adminGate({ db, save, logActivity }) {
   const clientIp = (req) => norm(process.env.BEHIND_PROXY === '1' ? req.ip : req.socket.remoteAddress);
   const allowedIp = (ip) => rules().some((r) => matches(ip, r));
 
-  const BLOCK_HTML = `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>접속 제한</title>
-<body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;background:#f6f3ee;color:#222;padding:24px;box-sizing:border-box">
-<div style="max-width:420px;text-align:center"><div style="font-size:42px">🔒</div><h1 style="font-size:20px">관리자 화면은 VPN으로만 접속할 수 있습니다</h1>
-<p style="color:#666;line-height:1.7">휴대폰·태블릿·PC의 <b>WireGuard 앱</b>에서 회사 VPN을 켠 뒤 다시 접속해 주세요.<br>VPN 등록(QR)은 관리자에게 요청하세요.</p></div></body></html>`;
+  // VPN 밖에서 들어오면: 잠금 안내 + 기기별 VPN 앱 설치 안내 (admin/vpn-help.html 하나로 같이 씀)
+  const BLOCK_NOTE = '<div class="lock"><div class="ic">🔒</div><h1>관리자 화면은 VPN으로만 열립니다</h1><p>이 기기에 VPN 앱을 설치하고 켠 뒤 새로고침하세요.</p></div>';
+  let BLOCK_HTML;
+  try { BLOCK_HTML = require('fs').readFileSync(require('path').join(__dirname, 'admin', 'vpn-help.html'), 'utf8').replace('<!--BLOCK-->', BLOCK_NOTE); }
+  catch { BLOCK_HTML = `<!doctype html><meta charset="utf-8"><title>접속 제한</title><p>관리자 화면은 회사 VPN으로만 접속할 수 있습니다.</p>`; }
 
   /** /admin 과 /api/admin 앞에 붙는 문지기 */
   function middleware(req, res, next) {

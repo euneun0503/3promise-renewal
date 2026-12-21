@@ -1081,8 +1081,9 @@ function showLogin(msg) {
   document.body.innerHTML = `<div class="login"><form><h1>3일의약속</h1><p>관리자 로그인</p>${msg ? `<p class="hint" role="alert" style="margin:0 0 12px;color:var(--bad)">${esc(msg)}</p>` : ''}
     <div class="fld"><input class="inp" name="u" placeholder="아이디" autocomplete="username" style="height:46px"></div>
     <div class="fld"><input class="inp" name="p" type="password" placeholder="비밀번호" autocomplete="current-password" style="height:46px"></div>
-    <button class="btn btn-p">로그인</button>${window.BASE !== undefined ? '<p class="hint" style="margin-top:14px">데모 마스터: admin / admin1234<br>데모 일반 관리자: manager / manager1234</p>' : ''}</form></div>`;
+    <button class="btn btn-p">로그인</button><button type="button" class="btn" id="vpnHelp" style="margin-top:8px;width:100%">📲 다른 기기에 VPN 앱 설치하기</button>${window.BASE !== undefined ? '<p class="hint" style="margin-top:14px">데모 마스터: admin / admin1234<br>데모 일반 관리자: manager / manager1234</p>' : ''}</form></div>`;
   const form = $('form');
+  $('#vpnHelp').onclick = () => dialog('VPN 앱 설치 안내', '<iframe src="vpn-help.html" title="VPN 앱 설치 안내" style="width:100%;height:68vh;border:0;border-radius:10px;background:#f6f3ee"></iframe>', [['닫기', 'btn-p', (c) => c()]]);
   form.onsubmit = async (e) => {
     e.preventDefault();
     try {
