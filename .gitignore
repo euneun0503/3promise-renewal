@@ -11,3 +11,4 @@ public/uploads/*
 .DS_Store
 data/private/
 data/logs/
+ecosystem.config.js
