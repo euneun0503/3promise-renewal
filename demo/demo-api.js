@@ -81,23 +81,31 @@
     if ((m = path.match(/^\/api\/pages\/([^/]+)$/))) { const p = db.pages.find((x) => x.slug === decodeURIComponent(m[1]) && x.visible); return p ? json(p) : err('페이지를 찾을 수 없습니다.', 404); }
 
     /* ---- 관리자 ---- */
-    if (path === '/api/admin/session') { await ready; if (!logged()) return json({ loggedIn: false }); const { password, ...a } = admin(); return json({ loggedIn: true, admin: { ...a, mustChange: false } }); }
+    if (path === '/api/admin/session') { await ready; if (!logged()) return json({ loggedIn: false }); const { password, totp, ...a } = admin(); return json({ loggedIn: true, admin: { ...a, mustChange: false } }); }
+    /* 구글 OTP (데모: 이 브라우저에 저장) */
+    const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    const b32dec = (s) => { s = String(s).toUpperCase().replace(/[^A-Z2-7]/g, ''); let bits = 0, val = 0; const out = []; for (const ch of s) { val = (val << 5) | B32.indexOf(ch); bits += 5; if (bits >= 8) { out.push((val >>> (bits - 8)) & 255); bits -= 8; } } return new Uint8Array(out); };
+    const totpAt = async (sec, step) => { const k = await crypto.subtle.importKey('raw', b32dec(sec), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']); const m = new ArrayBuffer(8); new DataView(m).setUint32(4, step); const h = new Uint8Array(await crypto.subtle.sign('HMAC', k, m)); const o = h[19] & 15; return String((((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1e6).padStart(6, '0'); };
+    const totpOk = async (sec, code, last = -1) => { const n = Math.floor(Date.now() / 30000); for (const s of [n, n - 1, n + 1]) if (s > last && (await totpAt(sec, s)) === String(code || '').replace(/\D/g, '')) return s; return -1; };
     if (path === '/api/admin/login/verify') {
       const p = window.__loginOtp; if (!p) return err('인증번호가 만료되었습니다. 처음부터 다시 로그인하세요.');
-      if (String(body.code || '').replace(/\D/g, '') !== p.code) return err('인증번호가 맞지 않습니다.');
+      if (p.totp) { const ta = db.admins.find((x) => x.id === p.id); const s = await totpOk(ta.totp.secret, body.code, ta.totp.lastStep ?? -1); if (s < 0) return err('숫자가 맞지 않습니다. 앱에 지금 보이는 6자리를 넣어 주세요.'); ta.totp.lastStep = s; }
+      else if (String(body.code || '').replace(/\D/g, '') !== p.code) return err('인증번호가 맞지 않습니다.');
       window.__loginOtp = null; const a = db.admins.find((x) => x.id === p.id);
       localStorage.setItem('demo_login', a.id); localStorage.setItem('demo_login_at', now()); a.lastLogin = now(); a.lastLoginIp = '데모(이 브라우저)'; a.loginHistory = [{ at: a.lastLogin, ip: '데모(이 브라우저)', device: 'PC · 휴대폰 인증' }, ...(a.loginHistory || [])].slice(0, 20); save(); act(a, { action: '로그인', menu: '로그인', target: '휴대폰 인증' });
       const open = !!(db.vaultDemo && db.vaultDemo.mode !== 'usb'); if (open) { const t = Date.now(); window.__vaultMode = 'login'; window.__vaultHard = t + 8 * 3600e3; window.__vaultUntil = t + 8 * 3600e3; }
       return json({ ok: true, otp: true, piiOpen: open });
     }
+    if (path === '/api/admin/login/sms') { const p = window.__loginOtp; const a = p && db.admins.find((x) => x.id === p.id); if (!a || !a.phone) return err('휴대폰 번호가 등록되지 않아 문자로 받을 수 없습니다.'); const code = String(Math.floor(Math.random() * 1e6)).padStart(6, '0'); window.__loginOtp = { id: a.id, code }; return json({ ok: true, to: String(a.phone).replace(/(\d{2,3})-?(\d{3,4})-?(\d{4})/, '$1-****-$3'), testCode: code }); }
     if (path === '/api/admin/login') {
       const a = db.admins.find((x) => x.username === body.username && x.active !== false);
+      if (a && DEMO_PW[a.username] === body.password && a.totp && a.totp.on) { window.__loginOtp = { id: a.id, totp: true }; return json({ otp: true, method: 'totp', ticket: 'demo', canSms: !!a.phone }); }
       const finish = (a, otp) => { window.__vaultUntil = 0; if (otp && db.vaultDemo && db.vaultDemo.mode !== 'usb') { const t = Date.now(); window.__vaultMode = 'login'; window.__vaultHard = t + 8 * 3600e3; window.__vaultUntil = t + 8 * 3600e3; } };
       if (a && DEMO_PW[a.username] === body.password && /^01\d{8,9}$/.test(String(a.phone || '').replace(/\D/g, ''))) {
         const code = String(Math.floor(Math.random() * 1e6)).padStart(6, '0'); window.__loginOtp = { id: a.id, code };
         return json({ otp: true, ticket: 'demo', to: String(a.phone).replace(/(\d{2,3})-?(\d{3,4})-?(\d{4})/, '$1-****-$3'), testCode: code });
       }
-      if (a && DEMO_PW[a.username] === body.password) { finish(a, false); localStorage.setItem('demo_login', a.id); localStorage.setItem('demo_login_at', now()); a.lastLogin = now(); a.lastLoginIp = '데모(이 브라우저)'; a.loginHistory = [{ at: a.lastLogin, ip: '데모(이 브라우저)', device: /Mobile/i.test(navigator.userAgent) ? '휴대폰' : 'PC' }, ...(a.loginHistory || [])].slice(0, 20); save(); act(a, { action: '로그인', menu: '로그인' }); return json({ ok: true, notice: '휴대폰 번호가 등록되지 않아 인증 없이 로그인했습니다. 고객 개인정보는 잠긴 채로 보입니다. 관리자·권한에서 내 휴대폰 번호를 등록한 뒤 다시 로그인하세요.' }); }
+      if (a && DEMO_PW[a.username] === body.password) { finish(a, false); localStorage.setItem('demo_login', a.id); localStorage.setItem('demo_login_at', now()); a.lastLogin = now(); a.lastLoginIp = '데모(이 브라우저)'; a.loginHistory = [{ at: a.lastLogin, ip: '데모(이 브라우저)', device: /Mobile/i.test(navigator.userAgent) ? '휴대폰' : 'PC' }, ...(a.loginHistory || [])].slice(0, 20); save(); act(a, { action: '로그인', menu: '로그인' }); return json({ ok: true, notice: '구글 OTP·휴대폰 인증 없이 로그인했습니다. 고객 개인정보는 잠긴 채로 보입니다. [설정 > 비밀번호·구글 OTP]에서 구글 OTP를 등록한 뒤 다시 로그인하세요.' }); }
       act(null, { action: '로그인 실패', menu: '로그인', username: body.username }); return err('데모 계정: 마스터 admin / admin1234 · 일반 manager / manager1234', 401);
     }
     /* 헬스플러스 가입 (데모: 실제 결제 없이 완료 처리) */
@@ -185,6 +193,11 @@
     const PIIK = ['name', 'phone', 'birth', 'gender', 'email', 'zip', 'address', 'addressDetail'];
     const mName = (n) => { n = String(n || ''); return n ? n.slice(0, 1) + '○'.repeat(Math.max(1, n.length - 2)) + (n.length > 2 ? n.slice(-1) : '') : ''; };
     const mPhone = (p) => String(p || '').replace(/(\d{2,3})-?(\d{3,4})-?(\d{4})/, '$1-****-$3');
+    if (path === '/api/admin/totp') { const a = admin(); return json({ on: !!(a.totp && a.totp.on), since: a.totp ? a.totp.createdAt : '', lastUsed: '' }); }
+    if (path === '/api/admin/totp/setup') { const a = admin(); const r = crypto.getRandomValues(new Uint8Array(20)); let bits = 0, val = 0, sec = ''; for (const x of r) { val = (val << 8) | x; bits += 8; while (bits >= 5) { sec += B32[(val >>> (bits - 5)) & 31]; bits -= 5; } } window.__totpPending = sec; return json({ secret: sec.match(/.{1,4}/g).join(' '), uri: `otpauth://totp/${encodeURIComponent('3일의약속 관리자(데모):' + a.username)}?secret=${sec}&issuer=${encodeURIComponent('3일의약속 관리자(데모)')}&algorithm=SHA1&digits=6&period=30` }); }
+    if (path === '/api/admin/totp/enable') { const sec = window.__totpPending; if (!sec) return err('QR을 다시 만들어 주세요.'); const s = await totpOk(sec, body.code); if (s < 0) return err('숫자가 맞지 않습니다. 앱에 지금 보이는 6자리를 넣어 주세요.'); const a = admin(); a.totp = { on: true, secret: sec, createdAt: now(), lastStep: s }; save(); return json({ ok: true }); }
+    if (path === '/api/admin/totp/disable') { const a = admin(); if (!a.totp) return json({ ok: true }); if ((await totpOk(a.totp.secret, body.code)) < 0) return err('앱에 지금 보이는 6자리가 맞지 않습니다.'); delete a.totp; save(); return json({ ok: true }); }
+    { const m = path.match(/^\/api\/admin\/admins\/([^/]+)\/totp$/); if (m && method === 'DELETE') { const a = db.admins.find((x) => x.id === m[1]); if (a) { delete a.totp; save(); } return json({ ok: true }); } }
     const V = db.vaultDemo || null;
     const vOpen = () => !!(V && (window.__vaultUntil || 0) > Date.now());
     const unlocked = vOpen, viewing = vOpen;
@@ -292,7 +305,7 @@
     /* 범용 CRUD */
     if ((m = path.match(/^\/api\/admin\/(\w+)(\/([^/]+))?$/)) && COLS.includes(m[1])) {
       const col = m[1], id = m[3]; db[col] = db[col] || [];
-      const strip2 = (x) => { if (col !== 'admins') return x; const { password, ...r } = x; return r; };
+      const strip2 = (x) => { if (col !== 'admins') return x; const { password, totp, ...r } = x; return { ...r, totpOn: !!(totp && totp.on) }; };
       if (method === 'GET') return json(db[col].map((x) => gView(col, strip2(x))));
       if (method === 'POST') {
         const it = { id: uid(col.slice(0, 3) + '_'), ...body, createdAt: now(), updatedAt: now() };

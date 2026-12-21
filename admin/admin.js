@@ -1026,7 +1026,7 @@ const R = {
   admins: {
     col: 'admins', title: '관리자 계정', search: ['username', 'name'],
     desc: '관리자 계정을 만들고 <b>계정마다 쓸 수 있는 메뉴</b>를 정합니다. 마스터는 모든 메뉴와 관리자·권한, 활동 기록을 볼 수 있고, 일반 관리자는 체크한 메뉴만 보이며 서버에서도 막힙니다.',
-    columns: [{ label: '아이디', render: (r) => `<span class="strong">${esc(r.username)}</span>` }, { label: '이름', key: 'name' }, { label: '권한', render: (r) => pill(r.role === 'super' ? '마스터' : '일반 관리자', { 마스터: 'acc' }) }, { label: '쓸 수 있는 메뉴', render: (r) => r.role === 'super' ? '<span class="hint" style="margin:0">전체</span>' : `<span title="${esc((r.perms || []).map((k) => ACCESS.MENU_LABEL[k]).join(', '))}">${(r.perms || []).length}개</span>` }, { label: '최근 접속', render: (r) => r.lastLogin ? `${dt(r.lastLogin)}<div class="sub">IP ${esc(r.lastLoginIp || '-')}</div>` : '<span class="hint" style="margin:0">없음</span>' }, { label: '사용', key: 'active', toggle: true }],
+    columns: [{ label: '아이디', render: (r) => `<span class="strong">${esc(r.username)}</span>` }, { label: '이름', key: 'name' }, { label: '권한', render: (r) => pill(r.role === 'super' ? '마스터' : '일반 관리자', { 마스터: 'acc' }) }, { label: '쓸 수 있는 메뉴', render: (r) => r.role === 'super' ? '<span class="hint" style="margin:0">전체</span>' : `<span title="${esc((r.perms || []).map((k) => ACCESS.MENU_LABEL[k]).join(', '))}">${(r.perms || []).length}개</span>` }, { label: '2단계 인증', render: (r) => r.totpOn ? `${pill('구글 OTP', { '구글 OTP': 'ok' })} <button type="button" class="btn btn-xs" data-totp-reset="${esc(r.id)}" title="휴대폰 분실·교체 때">초기화</button>` : r.phone ? '<span class="hint" style="margin:0">문자</span>' : '<span class="hint" style="margin:0;color:var(--warn)">없음</span>' }, { label: '최근 접속', render: (r) => r.lastLogin ? `${dt(r.lastLogin)}<div class="sub">IP ${esc(r.lastLoginIp || '-')}</div>` : '<span class="hint" style="margin:0">없음</span>' }, { label: '사용', key: 'active', toggle: true }],
     defaults: { role: 'staff', active: true, perms: ['inquiries', 'customers', 'funerals'] },
     fields: (d) => [{ key: 'username', label: '아이디', type: 'text', required: !d.id }, { key: 'name', label: '이름', type: 'text' }, { key: 'phone', label: '휴대폰 (회원정보 열람 문자 인증용)', type: 'text', placeholder: '010-0000-0000', noAutofill: true, hint: '헬스플러스 회원정보를 볼 때 이 번호로 인증번호가 갑니다. 본인 번호만 넣으세요.' }, { key: 'password', label: d.id ? '새 비밀번호 (변경 시에만)' : '비밀번호', type: 'text', inputType: 'password', required: !d.id }, { key: 'role', label: '권한', type: 'select', options: [['staff', '일반 관리자 (아래 체크한 메뉴만)'], ['super', '마스터 (모든 메뉴·권한 관리)']] }, { key: 'active', label: '사용', type: 'switch' }, { key: 'loginLog', label: '최근 로그인 기록 (접속 IP)', type: 'readonly', html: true, full: true, render: () => (d.loginHistory || []).length ? `<table class="t" style="width:100%;font-size:12.5px"><thead><tr><th>일시</th><th>IP</th><th>기기</th></tr></thead><tbody>${d.loginHistory.map((x) => `<tr><td>${dt(x.at)}</td><td><code>${esc(x.ip || '-')}</code></td><td>${esc(x.device || '')}</td></tr>`).join('')}</tbody></table>` : '아직 로그인 기록이 없습니다.' }, { key: 'perms', label: '쓸 수 있는 메뉴 (일반 관리자)', type: 'perms', full: true, hint: '마스터로 지정하면 이 설정과 상관없이 모든 메뉴를 씁니다. 대시보드·비밀번호 변경은 누구나 씁니다.' }],
   },
@@ -1050,7 +1050,7 @@ const NAV = [
   ['게시판', [['boards', '게시판 관리', 'board'], ['posts', '게시글 관리', 'doc'], ['reviews', '메인 후기 카드', 'star'], ['faqs', '자주 묻는 질문', 'faq']]],
   ['SNS', [['sns-studio', 'SNS 배포', 'share'], ['sns-history', '배포 이력', 'hist'], ['sns-accounts', 'SNS 계정', 'key']]],
   ['사이트 관리', [['settings', '기본정보·SEO', 'set'], ['typography', '글씨체·글자 크기', 'text'], ['geo', 'AI 검색·GEO 최적화', 'text'], ['menus', '메뉴 관리', 'menu'], ['sections', '메인 섹션 노출', 'layout'], ['content', '화면 콘텐츠', 'text'], ['pages', '페이지 관리', 'page'], ['brochure', '소개서(PPT) 관리', 'doc'], ['notify', '상담 알림(메일·문자)', 'bell']]],
-  ['설정', [['admins', '관리자·권한', 'lock'], ['vault', '회원정보 금고 (암호화)', 'key'], ['pg', '결제 모듈 (이노페이)', 'won'], ['activity', '활동 기록·접속', 'hist'], ['password', '비밀번호 변경', 'key']]],
+  ['설정', [['admins', '관리자·권한', 'lock'], ['vault', '회원정보 금고 (암호화)', 'key'], ['pg', '결제 모듈 (이노페이)', 'won'], ['activity', '활동 기록·접속', 'hist'], ['password', '비밀번호·구글 OTP', 'key']]],
 ];
 const TITLES = Object.fromEntries(NAV.flatMap(([, items]) => items.map(([k, t]) => [k, t])));
 const SCREENS = {};
@@ -1072,19 +1072,26 @@ function showLogin() {
     } catch (er) { toast(er.message, 1); }
   };
 }
-/** 로그인 2단계: 본인 휴대폰 인증번호 */
+/** 로그인 2단계: 구글 OTP 앱 6자리 또는 본인 휴대폰 인증번호 */
 function askLoginCode(form, r) {
-  form.innerHTML = `<h1>3일의약속</h1><p>휴대폰 인증</p>
-    <p class="hint" style="margin:0 0 14px;line-height:1.6"><b>${esc(r.to)}</b> 로 인증번호를 보냈습니다.<br>5분 안에 넣어 주세요.</p>
-    <div class="fld"><input class="inp" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="인증번호 6자리" style="height:50px;font-size:20px;letter-spacing:.25em;text-align:center"></div>
+  const T = r.method === 'totp';
+  form.innerHTML = `<h1>3일의약속</h1><p>${T ? '구글 OTP 인증' : '휴대폰 인증'}</p>
+    <p class="hint" style="margin:0 0 14px;line-height:1.6" data-msg>${T ? '휴대폰의 <b>Google Authenticator</b> 앱에서<br><b>3일의약속</b> 6자리를 넣어 주세요.' : `<b>${esc(r.to)}</b> 로 인증번호를 보냈습니다.<br>5분 안에 넣어 주세요.`}</p>
+    <div class="fld"><input class="inp" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="${T ? '앱의 6자리' : '인증번호 6자리'}" style="height:50px;font-size:20px;letter-spacing:.25em;text-align:center"></div>
     <button class="btn btn-p">확인</button>
-    <p style="margin-top:14px"><a href="#" data-back class="hint">처음으로</a></p>`;
-  if (r.testCode) toast(`데모 인증번호: ${r.testCode}`);
+    <p style="margin-top:14px;display:flex;justify-content:space-between;gap:10px"><a href="#" data-back class="hint">처음으로</a>${T && r.canSms ? '<a href="#" data-sms class="hint">앱을 못 쓰면 문자로 받기</a>' : ''}</p>`;
+  if (r.testCode && r.testCode !== 'totp') toast(`데모 인증번호: ${r.testCode}`);
   setTimeout(() => form.code.focus(), 50);
   $('[data-back]', form).onclick = (e) => { e.preventDefault(); showLogin(); };
+  const sms = $('[data-sms]', form);
+  if (sms) sms.onclick = async (e) => {
+    e.preventDefault();
+    try { const s = await api('/api/admin/login/sms', { method: 'POST', body: { ticket: r.ticket } }); $('[data-msg]', form).innerHTML = `<b>${esc(s.to)}</b> 로 인증번호를 보냈습니다.<br>5분 안에 넣어 주세요.`; form.code.placeholder = '인증번호 6자리'; sms.remove(); if (s.testCode) toast(`데모 인증번호: ${s.testCode}`); form.code.focus(); }
+    catch (er) { toast(er.message, 1); }
+  };
   form.onsubmit = async (e) => {
     e.preventDefault();
-    try { const v = await api('/api/admin/login/verify', { method: 'POST', body: { ticket: r.ticket, code: form.code.value } }); if (v.piiOpen) sessionStorage.setItem('loginNotice', '휴대폰 인증으로 로그인했습니다 · 고객 개인정보가 열렸습니다'); boot(); }
+    try { const v = await api('/api/admin/login/verify', { method: 'POST', body: { ticket: r.ticket, code: form.code.value } }); if (v.piiOpen) sessionStorage.setItem('loginNotice', '2단계 인증으로 로그인했습니다 · 고객 개인정보가 열렸습니다'); boot(); }
     catch (er) { toast(er.message, 1); if (/처음부터/.test(er.message)) setTimeout(showLogin, 1200); }
   };
 }
@@ -1102,7 +1109,7 @@ async function boot() {
   if (vaultUser()) vaultRefresh();
   { const n = sessionStorage.getItem('loginNotice'); if (n) { sessionStorage.removeItem('loginNotice'); setTimeout(() => toast(n, /잠긴/.test(n) ? 1 : 0), 400); } }
   $('.mbtn').onclick = () => $('.side').classList.toggle('on');
-  if (ME.mustChange) setTimeout(() => toast('초기 비밀번호를 사용 중입니다. [설정 > 비밀번호 변경]에서 바꿔주세요.', 1), 600);
+  if (ME.mustChange) setTimeout(() => toast('초기 비밀번호를 사용 중입니다. [설정 > 비밀번호·구글 OTP]에서 바꿔주세요.', 1), 600);
   addEventListener('hashchange', route);
   route();
 }
@@ -1708,12 +1715,64 @@ SCREENS.brochure = async (root) => {
 };
 
 const BRO_NAME = '임직원 기업 복지 서비스_3일의약속_1668-0331';
+/* 구글 OTP (무료 2단계 인증) */
+function qrSvg(text, px = 220) {
+  const q = qrcode(0, 'M'); q.addData(text); q.make();
+  const n = q.getModuleCount(), m = 4, cell = px / (n + m * 2); let d = '';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${((x + m) * cell).toFixed(2)} ${((y + m) * cell).toFixed(2)}h${cell.toFixed(2)}v${cell.toFixed(2)}h-${cell.toFixed(2)}z`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 ${px} ${px}" role="img" aria-label="구글 OTP 등록 QR코드"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+}
+async function totpCard(root) {
+  const card = h('<div class="card" style="max-width:560px;margin-top:22px"><div class="card-b"></div></div>');
+  root.append(h('<h3 style="margin:28px 0 10px">구글 OTP (로그인 2단계 인증 · 무료)</h3>'), card);
+  const b = $('.card-b', card);
+  const paint = async () => {
+    const st = await api('/api/admin/totp');
+    if (st.on) {
+      b.innerHTML = `<p style="margin-top:0"><b style="color:var(--ok)">● 사용 중</b> — 로그인할 때 비밀번호 다음에 <b>구글 OTP 앱의 6자리</b>를 넣습니다. 이렇게 들어온 접속만 고객 개인정보가 보입니다.</p>
+        <p class="hint">등록일 ${esc(new Date(st.since).toLocaleString('ko-KR'))}${st.lastUsed ? ' · 마지막 사용 ' + esc(new Date(st.lastUsed).toLocaleString('ko-KR')) : ''}<br>휴대폰을 바꾸거나 잃어버리면 마스터에게 "구글 OTP 초기화"를 요청한 뒤 다시 등록하세요.</p>`;
+      b.append(btn('구글 OTP 끄기', '', async () => {
+        const code = prompt('끄려면 앱에 지금 보이는 6자리를 넣어 주세요'); if (!code) return;
+        try { await api('/api/admin/totp/disable', { method: 'POST', body: { code } }); toast('구글 OTP를 껐습니다'); paint(); } catch (e) { toast(e.message, 1); }
+      }));
+      return;
+    }
+    b.innerHTML = `<p style="margin-top:0">휴대폰에 <b>Google Authenticator(구글 OTP)</b> 앱을 설치하고 아래 순서대로 등록하세요. 문자 요금이 들지 않고, 인터넷이 안 돼도 숫자가 나옵니다.</p>
+      <ol style="padding-left:20px;line-height:1.9;margin:0 0 14px"><li>앱스토어·플레이스토어에서 <b>Google Authenticator</b> 설치</li><li>아래 <b>"QR코드 만들기"</b> → 앱에서 <b>+ → QR 코드 스캔</b></li><li>앱에 뜬 <b>6자리</b>를 넣고 "등록 완료"</li></ol>`;
+    b.append(btn('QR코드 만들기', 'btn-p', async () => {
+      try {
+        const r = await api('/api/admin/totp/setup', { method: 'POST' });
+        const box = h(`<div style="display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start;margin-top:16px">
+          <div style="border:1px solid var(--line);border-radius:12px;padding:8px;background:#fff">${qrSvg(r.uri)}</div>
+          <div style="flex:1;min-width:220px"><p class="hint" style="margin:0 0 6px">QR을 못 찍으면 앱에서 <b>"설정 키 입력"</b>을 누르고 아래 글자를 넣으세요 (계정 이름: 3일의약속, 시간 기준).</p>
+            <div style="font:600 15px/1.5 ui-monospace,Consolas,monospace;background:#f6f4ef;border:1px dashed #c9b796;border-radius:8px;padding:10px 12px;user-select:all;word-break:break-all">${esc(r.secret)}</div>
+            <div style="display:flex;gap:6px;margin-top:14px"><input class="inp" data-code inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="앱의 6자리" style="flex:1;font-size:18px;letter-spacing:.2em"></div>
+            <p class="hint" style="margin:8px 0 0">이 QR은 다른 사람에게 보여 주거나 사진으로 남기지 마세요.</p></div></div>`);
+        b.querySelectorAll('.btn').forEach((x) => x.remove()); b.append(box);
+        $('[data-code]', box).parentElement.append(btn('등록 완료', 'btn-p', async () => {
+          try { await api('/api/admin/totp/enable', { method: 'POST', body: { code: $('[data-code]', box).value } }); toast('구글 OTP를 등록했습니다 · 다음 로그인부터 앱의 6자리를 넣습니다'); paint(); } catch (e) { toast(e.message, 1); }
+        }));
+        setTimeout(() => $('[data-code]', box).focus(), 50);
+      } catch (e) { toast(e.message, 1); }
+    }));
+  };
+  paint();
+}
 /* 비밀번호 */
 SCREENS.password = async (root) => {
-  root.innerHTML = `<div class="card" style="max-width:460px"><div class="card-b"><div class="fld" style="margin-bottom:12px"><label>현재 비밀번호</label><input class="inp" type="password" id="c"></div><div class="fld" style="margin-bottom:12px"><label>새 비밀번호 (8자 이상)</label><input class="inp" type="password" id="n"></div><div class="fld" style="margin-bottom:16px"><label>새 비밀번호 확인</label><input class="inp" type="password" id="n2"></div><button class="btn btn-p" id="s">변경</button></div></div>`;
+  root.innerHTML = `<h3 style="margin:0 0 10px">비밀번호 변경</h3><div class="card" style="max-width:460px"><div class="card-b"><div class="fld" style="margin-bottom:12px"><label>현재 비밀번호</label><input class="inp" type="password" id="c"></div><div class="fld" style="margin-bottom:12px"><label>새 비밀번호 (8자 이상)</label><input class="inp" type="password" id="n"></div><div class="fld" style="margin-bottom:16px"><label>새 비밀번호 확인</label><input class="inp" type="password" id="n2"></div><button class="btn btn-p" id="s">변경</button></div></div>`;
   $('#s').onclick = async () => { if ($('#n').value !== $('#n2').value) return toast('새 비밀번호가 서로 다릅니다', 1); try { await api('/api/admin/password', { method: 'POST', body: { current: $('#c').value, next: $('#n').value } }); toast('변경했습니다'); root.querySelectorAll('input').forEach((i) => (i.value = '')); } catch (e) { toast(e.message, 1); } };
+  totpCard(root);
 };
-SCREENS.admins = async (root) => { if (ME.role !== 'super') { root.innerHTML = '<div class="empty">마스터만 접근할 수 있습니다.</div>'; return; } await listScreen(root, R.admins); };
+SCREENS.admins = async (root) => {
+  if (ME.role !== 'super') { root.innerHTML = '<div class="empty">마스터만 접근할 수 있습니다.</div>'; return; }
+  await listScreen(root, R.admins);
+  root.addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-totp-reset]'); if (!t) return; e.stopPropagation();
+    if (!(await confirmBox('이 관리자의 구글 OTP를 초기화할까요?\n휴대폰을 잃어버렸거나 바꿨을 때만 하세요. 그 관리자는 다음 로그인 뒤 다시 등록해야 합니다.'))) return;
+    try { await api('/api/admin/admins/' + t.dataset.totpReset + '/totp', { method: 'DELETE' }); toast('초기화했습니다'); route(); } catch (er) { toast(er.message, 1); }
+  }, true);
+};
 
 
 /* 활동 기록 · 접속 현황 (마스터 전용) */
@@ -1907,11 +1966,11 @@ function paintVaultChip() {
   if (!VAULT.setup) { chip.className = 'vault-chip off'; chip.innerHTML = '🔓 개인정보 암호화 꺼짐'; return; }
   if (!vaultOpen()) { chip.className = 'vault-chip locked'; chip.innerHTML = VAULT.vaultMode === 'login' ? '🔒 개인정보 잠김 · <b>휴대폰 인증으로 열기</b>' : '🔒 개인정보 잠김 · <b>열쇠로 열기</b>'; return; }
   chip.className = 'vault-chip open';
-  const tick = () => { const ms = (VAULT.mode === 'usb' ? VAULT.hard : VAULT.until) - Date.now(); if (ms <= 0) return vaultLocked('시간이 지나'); chip.innerHTML = `🔓 개인정보 열림 · ${VAULT.mode === 'usb' ? 'USB 꽂힘' : VAULT.mode === 'login' ? '휴대폰 인증' : mmss(ms) + ' 남음'}`; };
+  const tick = () => { const ms = (VAULT.mode === 'usb' ? VAULT.hard : VAULT.until) - Date.now(); if (ms <= 0) return vaultLocked('시간이 지나'); chip.innerHTML = `🔓 개인정보 열림 · ${VAULT.mode === 'usb' ? 'USB 꽂힘' : VAULT.mode === 'login' ? '2단계 인증 로그인' : mmss(ms) + ' 남음'}`; };
   tick(); vaultTick = setInterval(tick, 1000);
 }
 function vaultMenu() {
-  dialog('개인정보 열림', `<p>${VAULT.mode === 'login' ? '<b>휴대폰 인증으로 로그인</b>해서 열려 있습니다. 로그아웃하면 잠깁니다.' : VAULT.mode === 'usb' ? '<b>USB 열쇠</b>가 꽂혀 있는 동안 열려 있습니다. USB를 빼면 바로 잠깁니다.' : '열쇠로 열려 있습니다.'} 최대 ${mmss(VAULT.hard - Date.now())} 뒤에는 다시 인증해야 합니다.</p><p class="hint">자리를 비울 때는 잠가 주세요. 열람·수정·엑셀 내려받기는 활동 기록에 남습니다.</p>`,
+  dialog('개인정보 열림', `<p>${VAULT.mode === 'login' ? '<b>2단계 인증(구글 OTP·휴대폰)으로 로그인</b>해서 열려 있습니다. 로그아웃하면 잠깁니다.' : VAULT.mode === 'usb' ? '<b>USB 열쇠</b>가 꽂혀 있는 동안 열려 있습니다. USB를 빼면 바로 잠깁니다.' : '열쇠로 열려 있습니다.'} 최대 ${mmss(VAULT.hard - Date.now())} 뒤에는 다시 인증해야 합니다.</p><p class="hint">자리를 비울 때는 잠가 주세요. 열람·수정·엑셀 내려받기는 활동 기록에 남습니다.</p>`,
     [['지금 잠그기', 'btn-p', async (cl) => { cl(); await vaultEnd('직접 잠금'); }]]);
 }
 async function vaultEnd(reason) { stopUsbWatch(); try { await api('/api/admin/vault/end', { method: 'POST', body: { reason } }); } catch {} VAULT.unlocked = false; paintVaultChip(); route(); }
@@ -1988,7 +2047,7 @@ function openByPhone(after) {
 async function vaultBar(slot) {
   await vaultRefresh();
   if (!VAULT.setup) { slot.innerHTML = `<div class="card" style="margin-bottom:14px"><div class="card-b" style="padding:14px 18px"><b style="color:var(--warn)">⚠ 개인정보가 아직 암호화되지 않았습니다</b> <span class="hint" style="margin:0">${VAULT.master ? '설정 > 회원정보 금고에서 한 번 설정하세요.' : '마스터에게 설정을 요청하세요.'}</span></div></div>`; return; }
-  slot.innerHTML = vaultOpen() ? '' : `<div class="card" style="margin-bottom:14px"><div class="card-b" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 18px"><b>🔒 이름·연락처·주소는 가려져 있습니다</b><span class="hint" style="margin:0;flex:1">${VAULT.vaultMode === 'login' ? '휴대폰 인증으로 로그인하면 보이고 고칠 수 있습니다.' : '내 USB 열쇠 파일과 휴대폰 인증으로 열면 보이고 고칠 수 있습니다.'}</span></div></div>`;
+  slot.innerHTML = vaultOpen() ? '' : `<div class="card" style="margin-bottom:14px"><div class="card-b" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 18px"><b>🔒 이름·연락처·주소는 가려져 있습니다</b><span class="hint" style="margin:0;flex:1">${VAULT.vaultMode === 'login' ? '구글 OTP(또는 휴대폰 인증)로 로그인하면 보이고 고칠 수 있습니다.' : '내 USB 열쇠 파일과 휴대폰 인증으로 열면 보이고 고칠 수 있습니다.'}</span></div></div>`;
   if (!vaultOpen()) $('.card-b', slot).append(btn(VAULT.vaultMode === 'login' ? '📱 휴대폰 인증으로 열기' : '🔑 열쇠로 열기', 'btn-p', () => openVaultDialog()));
 }
 
@@ -2017,7 +2076,7 @@ SCREENS.vault = async (root) => {
   const dt2 = (x) => (x ? new Date(x).toLocaleString('ko-KR') : '');
   const LOGIN = s.vaultMode === 'login' || !s.setup;
   root.innerHTML = LOGIN
-    ? `<p class="desc">상담신청·고객 DB·장례 진행·헬스플러스 회원의 <b>이름·연락처·주소</b> 등을 DB에 <b>암호화</b>해 보관합니다. 관리자가 <b>아이디·비밀번호 + 본인 휴대폰 인증번호</b>로 로그인하면 그 접속에서만 풀려 보이고, 휴대폰 인증 없이 들어온 접속·로그아웃한 뒤에는 가려집니다. DB 파일·백업만 새어 나가면 읽을 수 없습니다.</p>`
+    ? `<p class="desc">상담신청·고객 DB·장례 진행·헬스플러스 회원의 <b>이름·연락처·주소</b> 등을 DB에 <b>암호화</b>해 보관합니다. 관리자가 <b>아이디·비밀번호 + 구글 OTP 앱 6자리</b>(또는 본인 휴대폰 인증번호)로 로그인하면 그 접속에서만 풀려 보이고, 2단계 인증 없이 들어온 접속·로그아웃한 뒤에는 가려집니다. DB 파일·백업만 새어 나가면 읽을 수 없습니다.</p>`
     : `<p class="desc">상담신청·고객 DB·장례 진행·헬스플러스 회원의 <b>이름·연락처·주소</b> 등을 암호화해 보관합니다. 관리자는 <b>마스터에게 받은 USB 열쇠 파일</b>과 <b>본인 휴대폰 문자 인증</b>이 있어야 원문을 볼 수 있고, 크롬·엣지에서는 <b>USB를 빼면 바로 잠깁니다.</b> 열쇠는 서버에 저장되지 않아 서버 파일이 새어도 읽을 수 없습니다.</p>`;
   const card = h('<div class="card"><div class="card-b"></div></div>'); root.appendChild(card);
   const b = $('.card-b', card);
@@ -2030,7 +2089,7 @@ SCREENS.vault = async (root) => {
     }));
     return;
   }
-  b.innerHTML = row('여는 방식', LOGIN ? '<b>로그인 휴대폰 인증</b> — 휴대폰 인증으로 로그인한 접속만 열림' : '<b>USB 열쇠 파일 + 휴대폰 인증</b>')
+  b.innerHTML = row('여는 방식', LOGIN ? '<b>로그인 2단계 인증</b> — 구글 OTP(또는 휴대폰 인증)로 로그인한 접속만 열림' : '<b>USB 열쇠 파일 + 휴대폰 인증</b>')
     + (LOGIN && s.keyWhere ? row('서버 열쇠 보관', `${esc(s.keyWhere)}${/파일/.test(s.keyWhere) ? ' <span class="hint" style="margin:0">— 실제 서버에선 환경변수 VAULT_KEY 로 옮기면 DB와 완전히 떨어져 더 안전합니다</span>' : ''}`) : '')
     + row('이 접속', vaultOpen() ? `<b style="color:var(--ok)">● 열림</b> (${VAULT.mode === 'usb' ? 'USB 열쇠' : '열쇠'})` : (LOGIN ? '<b style="color:var(--bad)">● 잠김</b> — 휴대폰 인증으로 열 수 있습니다' : '<b style="color:var(--bad)">● 잠김</b> — 열쇠 발급·키 바꾸기는 열린 상태에서 할 수 있습니다'))
     + row('지금 열린 접속', `${s.openSessions || 0}개`) + row('설정일', esc(dt2(s.createdAt)) + (s.rotatedAt ? ` · 키 변경 ${esc(dt2(s.rotatedAt))}` : '')) + row('금고 식별값', `<code>${esc(s.fingerprint)}</code>`)
@@ -2053,9 +2112,9 @@ SCREENS.vault = async (root) => {
   }
   if (LOGIN) {
     root.append(h(`<div class="card" style="margin-top:16px"><div class="card-b"><h3 style="margin-top:0">이렇게 씁니다</h3><ol style="margin:0;padding-left:20px;line-height:1.9">
-      <li>관리자·권한에서 각 관리자의 <b>휴대폰 번호</b>를 등록하고, 상담 알림(메일·문자)에서 <b>문자 발송 설정</b>을 해 둡니다.</li>
-      <li>관리자는 아이디·비밀번호를 넣은 뒤 <b>휴대폰으로 온 인증번호</b>를 넣어 로그인합니다 → 고객 개인정보가 보입니다.</li>
-      <li>휴대폰 번호가 없거나 문자가 안 가면 로그인은 되지만 개인정보는 <b>가려진 채</b>로 보입니다.</li>
+      <li>관리자마다 <b>설정 > 비밀번호·구글 OTP</b>에서 휴대폰의 <b>Google Authenticator</b> 앱에 QR로 등록합니다 (무료).</li>
+      <li>로그인할 때 아이디·비밀번호 다음에 <b>앱의 6자리</b>를 넣으면 고객 개인정보가 보입니다. (앱이 없으면 등록된 휴대폰으로 문자 인증 — 문자 설정 필요, 건당 요금)</li>
+      <li>구글 OTP도 휴대폰 번호도 없으면 로그인은 되지만 개인정보는 <b>가려진 채</b>로 보입니다. 휴대폰을 잃어버리면 마스터가 관리자·권한에서 <b>구글 OTP 초기화</b>.</li>
       <li>로그아웃하거나 8시간이 지나면 다시 잠깁니다. 급할 땐 마스터가 <b>"모든 접속 잠그기"</b>로 한꺼번에 잠글 수 있습니다.</li>
       <li>나중에 더 강하게 하려면 위의 <b>"USB 열쇠 방식으로 바꾸기"</b>로 USB 토큰 방식으로 바꿀 수 있습니다 (데이터는 그대로).</li></ol></div></div>`));
     return;

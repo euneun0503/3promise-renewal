@@ -232,7 +232,7 @@ function auth(req, res, next) {
   });
   next();
 }
-const publicAdmin = ({ password, ...a }) => a;
+const publicAdmin = ({ password, totp: t, ...a }) => ({ ...a, totpOn: !!(t && t.on) });
 
 /* ---------------- 앱 ---------------- */
 const app = express();
@@ -388,7 +388,7 @@ app.post('/api/inquiries', (req, res) => {
    휴대폰 인증까지 마친 접속만 개인정보가 열립니다(금고가 '로그인 휴대폰 인증' 방식일 때). */
 const loginPending = new Map(); // ticket → { adminId, codeHash, exp, tries }
 const otpHash = (c) => crypto.createHash('sha256').update('login-otp:' + c).digest('hex');
-function startSession(req, res, a, otp) {
+function startSession(req, res, a, otp, how) {
   const token = crypto.randomBytes(24).toString('hex');
   const sess = { sid: crypto.randomBytes(6).toString('hex'), adminId: a.id, exp: Date.now() + 8 * 3600e3, ip: (req.ip || '').replace(/^::ffff:/, ''), ua: String(req.headers['user-agent'] || '').slice(0, 200), loginAt: now(), lastSeen: now(), otp: !!otp };
   sessions.set(token, sess);
@@ -397,9 +397,9 @@ function startSession(req, res, a, otp) {
   const dev = /iPhone|Android.*Mobile|Mobile/i.test(ua) ? '휴대폰' : /iPad|Tablet/i.test(ua) ? '태블릿' : 'PC';
   const br = /Edg\//.test(ua) ? '엣지' : /Whale\//.test(ua) ? '웨일' : /SamsungBrowser/.test(ua) ? '삼성인터넷' : /Chrome\//.test(ua) ? '크롬' : /Safari\//.test(ua) ? '사파리' : /Firefox\//.test(ua) ? '파이어폭스' : '기타';
   a.lastLogin = now(); a.lastLoginIp = ip;
-  a.loginHistory = [{ at: a.lastLogin, ip, device: `${dev} · ${br}${otp ? ' · 휴대폰 인증' : ''}` }, ...(a.loginHistory || [])].slice(0, 20);
+  a.loginHistory = [{ at: a.lastLogin, ip, device: `${dev} · ${br}${otp ? (how === 'totp' ? ' · 구글 OTP' : ' · 휴대폰 인증') : ''}` }, ...(a.loginHistory || [])].slice(0, 20);
   save();
-  logActivity(req, a, { action: '로그인', menu: '로그인', target: `${dev} · ${br}${otp ? ' · 휴대폰 인증' : ' · 휴대폰 인증 없음'}` });
+  logActivity(req, a, { action: '로그인', menu: '로그인', target: `${dev} · ${br}${otp ? (how === 'totp' ? ' · 구글 OTP' : ' · 휴대폰 인증') : ' · 2단계 인증 없음'}` });
   const opened = otp ? vault.onLoginVerified(sess.sid, a.id) : false;
   res.setHeader('Set-Cookie', `sid=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=28800`);
   return { ok: true, admin: publicAdmin(a), otp: !!otp, piiOpen: opened };
@@ -417,32 +417,54 @@ app.post('/api/admin/login', async (req, res) => {
   }
   loginFails.delete(String(username));
   const phone = String(a.phone || '').replace(/\D/g, '');
-  if (/^01\d{8,9}$/.test(phone)) {
+  const hasPhone = /^01\d{8,9}$/.test(phone);
+  if (totp.isOn(a)) {
+    // 구글 OTP(인증 앱)를 등록한 관리자: 앱의 6자리로 (무료). 앱을 못 쓰면 문자로 받기 가능
+    const ticket = crypto.randomBytes(18).toString('hex');
+    loginPending.set(ticket, { adminId: a.id, method: 'totp', exp: Date.now() + 5 * 60e3, tries: 0 });
+    return res.json({ otp: true, method: 'totp', ticket, canSms: hasPhone, ...(process.env.VAULT_TEST_OTP === '1' ? { testCode: 'totp' } : {}) });
+  }
+  if (hasPhone) {
     const code = String(crypto.randomInt(0, 1e6)).padStart(6, '0');
     try {
       if (process.env.VAULT_TEST_OTP !== '1') await notifier.sendSms([phone], `[3일의약속 관리자] 로그인 인증번호 ${code} (5분 안에 입력)`);
       const ticket = crypto.randomBytes(18).toString('hex');
-      loginPending.set(ticket, { adminId: a.id, codeHash: otpHash(code), exp: Date.now() + 5 * 60e3, tries: 0 });
-      return res.json({ otp: true, ticket, to: phone.replace(/(\d{3})\d{3,4}(\d{4})/, '$1-****-$2'), ...(process.env.VAULT_TEST_OTP === '1' ? { testCode: code } : {}) });
+      loginPending.set(ticket, { adminId: a.id, method: 'sms', codeHash: otpHash(code), exp: Date.now() + 5 * 60e3, tries: 0 });
+      return res.json({ otp: true, method: 'sms', ticket, to: phone.replace(/(\d{3})\d{3,4}(\d{4})/, '$1-****-$2'), ...(process.env.VAULT_TEST_OTP === '1' ? { testCode: code } : {}) });
     } catch (e) {
       // 문자 설정이 아직 안 된 경우: 로그인은 되지만 개인정보는 잠긴 채로
       return res.json({ ...startSession(req, res, a, false), notice: '문자를 보내지 못해 휴대폰 인증 없이 로그인했습니다. 고객 개인정보는 잠긴 채로 보입니다. (상담 알림(메일·문자)에서 문자 설정을 확인하세요)' });
     }
   }
-  res.json({ ...startSession(req, res, a, false), notice: '휴대폰 번호가 등록되지 않아 인증 없이 로그인했습니다. 고객 개인정보는 잠긴 채로 보입니다. 관리자·권한에서 내 휴대폰 번호를 등록한 뒤 다시 로그인하세요.' });
+  res.json({ ...startSession(req, res, a, false), notice: '구글 OTP·휴대폰 인증 없이 로그인했습니다. 고객 개인정보는 잠긴 채로 보입니다. [설정 > 비밀번호·구글 OTP]에서 구글 OTP를 등록한 뒤 다시 로그인하세요.' });
 });
 app.post('/api/admin/login/verify', (req, res) => {
   const { ticket, code } = req.body || {};
   const p = ticket && loginPending.get(String(ticket));
   if (!p || p.exp < Date.now()) { loginPending.delete(String(ticket)); return res.status(400).json({ error: '인증번호가 만료되었습니다. 처음부터 다시 로그인하세요.', restart: true }); }
-  if (otpHash(String(code || '').replace(/\D/g, '')) !== p.codeHash) {
+  const pa = db.admins.find((x) => x.id === p.adminId && x.active !== false);
+  const good = p.method === 'totp' ? totp.check(pa, code) : otpHash(String(code || '').replace(/\D/g, '')) === p.codeHash;
+  if (!good) {
     p.tries++; if (p.tries >= 5) { loginPending.delete(String(ticket)); return res.status(400).json({ error: '5번 틀려 취소되었습니다. 처음부터 다시 로그인하세요.', restart: true }); }
     return res.status(400).json({ error: `인증번호가 맞지 않습니다. (${5 - p.tries}번 남음)` });
   }
   loginPending.delete(String(ticket));
   const a = db.admins.find((x) => x.id === p.adminId && x.active !== false);
   if (!a) return res.status(400).json({ error: '계정을 찾을 수 없습니다.', restart: true });
-  res.json(startSession(req, res, a, true));
+  res.json(startSession(req, res, a, true, p.method));
+});
+/* 구글 OTP 앱을 못 쓸 때: 같은 로그인 단계에서 문자로 받기 */
+app.post('/api/admin/login/sms', async (req, res) => {
+  const p = loginPending.get(String((req.body || {}).ticket || ''));
+  if (!p || p.exp < Date.now()) return res.status(400).json({ error: '시간이 지났습니다. 처음부터 다시 로그인하세요.', restart: true });
+  const a = db.admins.find((x) => x.id === p.adminId); const phone = String((a && a.phone) || '').replace(/\D/g, '');
+  if (!/^01\d{8,9}$/.test(phone)) return res.status(400).json({ error: '휴대폰 번호가 등록되지 않아 문자로 받을 수 없습니다. 마스터에게 구글 OTP 초기화를 요청하세요.' });
+  if (p.sentAt && Date.now() - p.sentAt < 30e3) return res.status(429).json({ error: '문자는 30초에 한 번 보낼 수 있습니다.' });
+  const code = String(crypto.randomInt(0, 1e6)).padStart(6, '0');
+  try { if (process.env.VAULT_TEST_OTP !== '1') await notifier.sendSms([phone], `[3일의약속 관리자] 로그인 인증번호 ${code} (5분 안에 입력)`); }
+  catch (e) { return res.status(400).json({ error: '문자를 보내지 못했습니다: ' + e.message }); }
+  Object.assign(p, { method: 'sms', codeHash: otpHash(code), exp: Date.now() + 5 * 60e3, tries: 0, sentAt: Date.now() });
+  res.json({ ok: true, to: phone.replace(/(\d{3})\d{3,4}(\d{4})/, '$1-****-$2'), ...(process.env.VAULT_TEST_OTP === '1' ? { testCode: code } : {}) });
 });
 setInterval(() => { const t = Date.now(); for (const [k, p] of loginPending) if (p.exp < t) loginPending.delete(k); }, 60e3).unref();
 app.post('/api/admin/logout', (req, res) => {
@@ -589,6 +611,7 @@ require('./kakao')({ app, db });
 notifier = require('./notify')({ app, auth, db, save, DATA_DIR });
 const VAULT_KEY = (() => { const kf = path.join(DATA_DIR, 'secret.key'); if (process.env.SNS_SECRET) return crypto.createHash('sha256').update(process.env.SNS_SECRET).digest(); if (!fs.existsSync(kf)) fs.writeFileSync(kf, crypto.randomBytes(32).toString('hex'), { mode: 0o600 }); return Buffer.from(fs.readFileSync(kf, 'utf8').trim(), 'hex'); })();
 const vault = require('./vault')({ app, auth, db, save, sendSms: (to, text) => notifier.sendSms(to, text), logActivity, isMaster: ACCESS.isMaster, KEY: VAULT_KEY, DATA_DIR });
+const totp = require('./totp')({ app, auth, db, save, logActivity, KEY: VAULT_KEY });
 require('./retention')({ app, auth, db, save, now, vault });
 require('./membership')({ app, auth, db, save, DATA_DIR, notifier, defaults: MEMBERSHIP_CONFIG, vault });
 
@@ -669,7 +692,7 @@ app.put('/api/admin/:col/:id', auth, guard, (req, res) => {
   const body = { ...(req.body || {}) };
   delete body.id; delete body.createdAt;
   if (col === 'admins') {
-    ['lastLogin', 'lastLoginIp', 'loginHistory'].forEach((k) => delete body[k]); // 접속 기록은 화면에서 못 고침
+    ['lastLogin', 'lastLoginIp', 'loginHistory', 'totp', 'totpOn'].forEach((k) => delete body[k]); // 접속 기록은 화면에서 못 고침
     if (body.password) body.password = hashPassword(String(body.password));
     else delete body.password;
     const target = db.admins[i];

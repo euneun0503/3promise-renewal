@@ -37,7 +37,7 @@ const srv = app.listen(0, async () => {
     /* 1. 휴대폰 없는 마스터: 비밀번호만으로 로그인 (안내 문구) → 금고 만들기 */
     await logout();
     let r = await post('/api/admin/login', { username: 'admin', password: 'admin1234' });
-    eq(r.status, 200); ok(!r.body.otp && /휴대폰 번호가 등록되지/.test(r.body.notice), '휴대폰 없으면 인증 없이 로그인 + 안내');
+    eq(r.status, 200); ok(!r.body.otp && /인증 없이 로그인/.test(r.body.notice), '2단계 인증 없으면 인증 없이 로그인 + 안내');
     const setup = await post('/api/admin/vault/setup', { mode: 'login' });
     eq(setup.status, 200);
     let st = (await call('/api/admin/vault/status')).body;
@@ -111,6 +111,35 @@ const srv = app.listen(0, async () => {
     r = await post('/api/admin/login', { username: 'admin', password: 'admin1234' });
     eq((await post('/api/admin/login/verify', { ticket: r.body.ticket, code: r.body.testCode })).body.piiOpen, true);
     eq((await call('/api/admin/inquiries')).body.find((x) => x.no === q.body.no).name, '최로그', '되돌린 뒤에도 같은 데이터');
+
+    /* 7-1. 구글 OTP (무료 인증 앱) */
+    const T = require('../totp');
+    if (Date.now() % 30000 > 22000) await new Promise((res) => setTimeout(res, 30000 - (Date.now() % 30000) + 200)); // 30초 경계에 걸리지 않게
+    let ts = await post('/api/admin/totp/setup');
+    eq(ts.status, 200); ok(/^otpauth:\/\/totp\//.test(ts.body.uri), 'QR 주소');
+    const sec = ts.body.secret.replace(/\s/g, '');
+    eq((await post('/api/admin/totp/enable', { code: '000000' === T.codeAt(sec, T.stepNow()) ? '111111' : '000000' })).status, 400, '틀린 숫자로는 등록 안 됨');
+    eq((await post('/api/admin/totp/enable', { code: T.codeAt(sec, T.stepNow()) })).status, 200, '구글 OTP 등록');
+    await flush(); ok(!fileText().includes(sec), '구글 OTP 비밀값은 암호화 저장');
+    ok((await call('/api/admin/admins')).body.find((a) => a.username === 'admin').totpOn && !JSON.stringify((await call('/api/admin/admins')).body).includes('"secret"'), '목록엔 켜짐 여부만');
+    await logout();
+    r = await post('/api/admin/login', { username: 'admin', password: 'admin1234' });
+    eq(r.body.method, 'totp', '로그인 2단계가 구글 OTP로'); eq(r.body.canSms, true);
+    eq((await post('/api/admin/login/verify', { ticket: r.body.ticket, code: T.codeAt(sec, T.stepNow()) })).status, 400, '등록 때 쓴 숫자 재사용 불가');
+    const v2 = await post('/api/admin/login/verify', { ticket: r.body.ticket, code: T.codeAt(sec, T.stepNow() + 1) });
+    eq(v2.status, 200); eq(v2.body.piiOpen, true, '구글 OTP 로그인 → 개인정보 열림');
+    ok(JSON.stringify((await call('/api/admin/activity')).body).includes('구글 OTP'), '기록에 구글 OTP');
+    // 앱을 못 쓸 때 문자로
+    await logout();
+    r = await post('/api/admin/login', { username: 'admin', password: 'admin1234' });
+    const sm = await post('/api/admin/login/sms', { ticket: r.body.ticket });
+    eq(sm.status, 200); eq(sm.body.to, '010-****-1111');
+    eq((await post('/api/admin/login/verify', { ticket: r.body.ticket, code: sm.body.testCode })).body.piiOpen, true, '문자로 대신 로그인');
+    // 마스터가 직원 구글 OTP 초기화
+    const stf = (await call('/api/admin/admins')).body.find((a) => a.username === 'l_staff');
+    eq((await call('/api/admin/admins/' + stf.id + '/totp', { method: 'DELETE' })).status, 200, '마스터 초기화');
+    eq((await put('/api/admin/admins/' + stf.id, { totp: { on: true, secret: 'x' } })).status, 200);
+    ok(!(await call('/api/admin/admins')).body.find((a) => a.username === 'l_staff').totpOn, '화면에서 totp 값을 넣어도 무시');
 
     /* 8. 비밀번호 10번 틀리면 잠시 막힘 */
     await logout();

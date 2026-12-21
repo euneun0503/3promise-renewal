@@ -41,7 +41,7 @@
     const seg = path.split('/');
     const read = method === 'GET';
     const [a, b, c] = seg;
-    if (['session', 'me', 'password', 'logout', 'login', 'dashboard', 'upload', 'upload-file', 'track'].includes(a)) return null;
+    if (['session', 'me', 'password', 'totp', 'logout', 'login', 'dashboard', 'upload', 'upload-file', 'track'].includes(a)) return null;
     if (a === 'activity' || a === 'online' || a === 'admins' || a === 'pg') return 'master';
     if (a === 'vault') return ['setup', 'unlock', 'lock', 'rotate', 'keys', 'mode'].includes(b) ? 'master' : ['members', 'customers', 'inquiries', 'funerals', 'settlement', 'retention'];
     if (a === 'settings') return read ? null : ['settings'];
