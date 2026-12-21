@@ -412,3 +412,27 @@ textarea.inp.code:focus { border-color: var(--accent); }
 .list-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .t th.ck, .t td.ck { width: 40px; text-align: center; padding-left: 12px; padding-right: 4px; }
 .t td.ck input, .t th.ck input { width: 18px; height: 18px; cursor: pointer; }
+
+/* 종이 정산서 체크표 */
+.svc-sheet { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
+.svc-g { display: grid; grid-template-columns: 92px 1fr; border-top: 1px solid var(--line2); }
+.svc-g:first-child { border-top: 0; }
+.svc-gh { background: #f6f4ef; font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 6px; }
+.svc-row { display: grid; grid-template-columns: 86px 1fr; align-items: center; border-top: 1px solid var(--line2); min-height: 40px; }
+.svc-row:first-child { border-top: 0; }
+.svc-n { font-size: 13px; color: var(--muted); padding: 0 8px; }
+.svc-o { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 6px 8px; font-size: 14px; }
+.svc-o label { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; cursor: pointer; }
+.svc-o input[type=checkbox] { width: 18px; height: 18px; }
+.svc-num .inp { width: 64px; height: 32px; text-align: right; font-size: 16px; }
+@media (max-width: 760px) { .svc-g { grid-template-columns: 1fr; } .svc-gh { justify-content: flex-start; } .svc-row { grid-template-columns: 1fr; } .svc-n { padding-top: 6px; } }
+/* 정산서 사진 */
+.photo-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.photo-chip { display: inline-flex; gap: 2px; }
+.photo-float { position: fixed; left: 12px; top: 12px; width: calc(46vw - 24px); height: calc(100vh - 24px); background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 40px rgba(0,0,0,.25); z-index: 100; display: flex; flex-direction: column; resize: both; overflow: hidden; }
+.pf-bar { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line2); }
+.pf-bar .sp { flex: 1; }
+.pf-body { flex: 1; overflow: auto; background: #333; }
+.pf-body img { display: block; width: 100%; transform-origin: center center; }
+body.has-photo .drawer, body.has-photo .drawer.wide { width: 54vw; } /* 왼쪽 사진 · 오른쪽 입력 */
+@media (max-width: 760px) { .photo-float { left: 8px; right: 8px; width: auto; top: auto; bottom: 8px; height: 42vh; } body.has-photo .drawer, body.has-photo .drawer.wide { width: 100vw; } body.has-photo .drawer .db { padding-bottom: 44vh; } }

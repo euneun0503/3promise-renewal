@@ -42,7 +42,8 @@ module.exports = function vaultModule({ app, auth, db, save, sendSms, logActivit
   const SPEC = {
     inquiries: { fields: ['name', 'phone', 'region', 'message', 'email'], names: ['name'], phones: ['phone'] },
     customers: { fields: ['name', 'phone', 'phone2', 'email', 'address', 'deceasedName', 'memo'], names: ['name', 'deceasedName'], phones: ['phone', 'phone2'] },
-    funerals: { fields: ['chiefMourner', 'chiefPhone', 'deceased', 'funeralHall', 'burial', 'relation'], names: ['chiefMourner', 'deceased'], phones: ['chiefPhone'] },
+    funerals: { fields: ['chiefMourner', 'chiefPhone', 'deceased', 'funeralHall', 'burial', 'relation', 'memberName', 'memberPhone', 'receiptName', 'receiptNo'], names: ['chiefMourner', 'deceased', 'memberName', 'receiptName'], phones: ['chiefPhone', 'memberPhone', 'receiptNo'] },
+    staff: { fields: ['phone', 'bank', 'bankAccount', 'accountHolder'], names: ['accountHolder'], phones: ['phone'] }, // 의전팀장 연락처·지급 계좌
   };
 
   /* ---------- 가린 값 · 연락처 색인 ---------- */

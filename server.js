@@ -632,6 +632,8 @@ notifier = require('./notify')({ app, auth, db, save, DATA_DIR });
 const VAULT_KEY = (() => { const kf = path.join(DATA_DIR, 'secret.key'); if (process.env.SNS_SECRET) return crypto.createHash('sha256').update(process.env.SNS_SECRET).digest(); if (!fs.existsSync(kf)) fs.writeFileSync(kf, crypto.randomBytes(32).toString('hex'), { mode: 0o600 }); return Buffer.from(fs.readFileSync(kf, 'utf8').trim(), 'hex'); })();
 const vault = require('./vault')({ app, auth, db, save, sendSms: (to, text) => notifier.sendSms(to, text), logActivity, isMaster: ACCESS.isMaster, KEY: VAULT_KEY, DATA_DIR });
 const totp = require('./totp')({ app, auth, db, save, logActivity, KEY: VAULT_KEY });
+require('./ocr')({ app, auth, logActivity }); // 정산서 사진 글자 인식 (서버 안에서, 무료)
+require('./private-files')({ app, auth, db, save, vault, logActivity, DATA_DIR }); // 정산서 사진 등 비공개·암호화 파일
 /* 마스터: 관리자 접속 보안(VPN 허용 주소) */
 app.get('/api/admin/access', auth, (req, res) => res.json({ ...gate.status(req), idleMinutes: Math.round(idleMs() / 60e3) }));
 app.put('/api/admin/access', auth, (req, res) => { const r = gate.update(req, req.body || {}); if (r.error) return res.status(400).json(r); res.json({ ...gate.status(req), ok: true }); });
