@@ -3,7 +3,7 @@
   "short_name": "3일의약속",
   "start_url": "./",
   "scope": "./",
-  "display": "browser",
+  "display": "minimal-ui",
   "background_color": "#ffffff",
   "theme_color": "#c8161d",
   "lang": "ko",
