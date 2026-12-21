@@ -332,6 +332,21 @@ module.exports = function vaultModule({ app, auth, db, save, sendSms, logActivit
     return true;
   }
   const endSession = (sid) => { unlocked.delete(sid); pending.delete(sid); };
+  /* USB 방식 로그인: 관리자 본인의 (폐기되지 않은) 열쇠 파일인지 확인하고 열쇠를 꺼냄 */
+  const hasKey = (adminId) => { const v = V(); return !!(v && Object.values(v.keys || {}).some((k) => k.adminId === adminId && k.wrap && !k.revokedAt)); };
+  function unwrapFile(a, file) {
+    const v = V(); if (!v || !a || !file || typeof file !== 'object') return null;
+    const k = v.keys && v.keys[file.kid];
+    if (!k || !k.wrap || k.revokedAt || k.adminId !== a.id) return null;
+    const pem = unwrapWith(fileKey(file.secret, file.kid), k.wrap);
+    if (pem) { k.lastUsed = now(); save(); }
+    return pem;
+  }
+  function openWithFile(sid, adminId, pem, file, presence) {
+    const t = Date.now(), mode = presence ? 'usb' : 'file';
+    unlocked.set(sid, { priv: pem, until: t + (mode === 'usb' ? BEAT_MS : FILE_MS), hard: t + MAX_MS, mode, kid: file.kid, by: adminId });
+    return true;
+  }
 
   /* ---------- 헬스플러스 회원 목록 · 수정 ---------- */
   const listView = (m) => { const { enc, phoneIdx: _pi, ...rest } = m; return { ...rest, encrypted: !!enc, ...(enc ? {} : masks(m)) }; };
@@ -419,5 +434,5 @@ module.exports = function vaultModule({ app, auth, db, save, sendSms, logActivit
     res.json(rows);
   });
 
-  return { onLoginVerified, endSession, modeOf, seal, open, sealRecord, sealGeneric, view, applyUpdate, samePhone, phoneIdx, isOpen, privOf, masks, maskName, maskPhone, isSetup: () => !!V(), PII, SPEC };
+  return { onLoginVerified, endSession, modeOf, hasKey, unwrapFile, openWithFile, seal, open, sealRecord, sealGeneric, view, applyUpdate, samePhone, phoneIdx, isOpen, privOf, masks, maskName, maskPhone, isSetup: () => !!V(), PII, SPEC };
 };

@@ -141,6 +141,70 @@ const srv = app.listen(0, async () => {
     eq((await put('/api/admin/admins/' + stf.id, { totp: { on: true, secret: 'x' } })).status, 200);
     ok(!(await call('/api/admin/admins')).body.find((a) => a.username === 'l_staff').totpOn, '화면에서 totp 값을 넣어도 무시');
 
+    /* 7-2. 무활동 자동 로그아웃 (점검에선 2.5초) · 화면의 자동 확인 요청(X-Bg)은 활동으로 안 침 */
+    process.env.ADMIN_IDLE_MS = '2500'; // 점검용: 무활동 자동 로그아웃을 2.5초로
+    await logout();
+    r = await post('/api/admin/login', { username: 'admin', password: 'admin1234' });
+    const sms2 = await post('/api/admin/login/sms', { ticket: r.body.ticket });
+    await post('/api/admin/login/verify', { ticket: r.body.ticket, code: sms2.body.testCode });
+    await new Promise((res) => setTimeout(res, 1500));
+    eq((await call('/api/admin/session')).body.loggedIn, true, '활동 중엔 유지');
+    await new Promise((res) => setTimeout(res, 1500));
+    const bt = await call('/api/admin/vault/beat', { method: 'POST', headers: { 'X-Bg': '1' } }); eq(bt.status, 200, '자동 확인 요청 ' + JSON.stringify(bt.body));
+    await new Promise((res) => setTimeout(res, 1500));
+    const idle = await call('/api/admin/inquiries');
+    eq(idle.status, 401, '무활동 시간이 지나면 자동 로그아웃'); eq(idle.body.idle, true);
+    eq((await call('/api/admin/session')).body.loggedIn, false, '세션도 끝남');
+    delete process.env.ADMIN_IDLE_MS;
+
+    /* 7-3. VPN 접속 제한: 허용 주소에서만 관리자 화면·API, 홈페이지는 그대로 */
+    await logout();
+    r = await post('/api/admin/login', { username: 'admin', password: 'admin1234' });
+    await post('/api/admin/login/verify', { ticket: r.body.ticket, code: T.codeAt(sec, T.stepNow() + 1) === T.codeAt(sec, T.stepNow()) ? '' : T.codeAt(sec, T.stepNow() + 1) });
+    if (!(await call('/api/admin/session')).body.loggedIn) { const s3 = await post('/api/admin/login/sms', { ticket: r.body.ticket }); await post('/api/admin/login/verify', { ticket: r.body.ticket, code: s3.body.testCode }); }
+    let ac = await call('/api/admin/access');
+    eq(ac.status, 200); ok(/127\.0\.0\.1/.test(ac.body.myIp), '내 접속 주소 표시');
+    eq((await call('/api/admin/access', { method: 'PUT', body: JSON.stringify({ on: true, allow: '10.8.0.0/24' }) })).status, 400, '내 주소가 목록에 없으면 켜지지 않음(스스로 잠김 방지)');
+    eq((await call('/api/admin/access', { method: 'PUT', body: JSON.stringify({ on: true, allow: 'abc' }) })).status, 400, '틀린 주소 형식');
+    eq((await call('/api/admin/access', { method: 'PUT', body: JSON.stringify({ on: true, allow: '10.8.0.0/24\n127.0.0.1' }) })).status, 200, 'VPN 주소 + 내 주소로 켜기');
+    eq((await call('/api/admin/access')).body.on, true);
+    // 다른 주소(127.0.0.2)에서 들어오는 요청 = VPN 밖
+    const http = require('http'); const port = srv.address().port;
+    const from = (p, { method = 'GET', headers = {}, body } = {}) => new Promise((res, rej) => {
+      const rq = http.request({ host: '127.0.0.1', port, path: p, method, localAddress: '127.0.0.2', headers: { 'Content-Type': 'application/json', ...headers } }, (rs) => { let d = ''; rs.on('data', (x) => (d += x)); rs.on('end', () => res({ status: rs.statusCode, text: d })); });
+      rq.on('error', rej); if (body) rq.write(body); rq.end();
+    });
+    const r6 = await from('/api/admin/inquiries', { headers: { cookie } });
+    eq(r6.status, 403, '허용 안 된 주소에선 관리자 API 차단'); eq(JSON.parse(r6.text).vpn, true);
+    const h6 = await from('/admin/'); eq(h6.status, 403, '관리자 화면도 차단'); ok(h6.text.includes('VPN'), 'VPN 안내 화면');
+    eq((await from('/')).status, 200, '홈페이지는 누구나');
+    eq((await from('/api/inquiries', { method: 'POST', body: JSON.stringify({ name: '외부', phone: '010-1212-3434', agree: true }) })).status, 200, '상담 접수는 누구나');
+    eq((await from('/api/admin/inquiries', { headers: { cookie, 'X-Forwarded-For': '127.0.0.1' } })).status, 403, '주소 위조(X-Forwarded-For)로는 못 뚫음');
+    eq((await call('/api/admin/access', { method: 'PUT', body: JSON.stringify({ on: false, allow: '10.8.0.0/24' }) })).status, 200, '끄기');
+    eq((await from('/api/admin/inquiries', { headers: { cookie } })).status, 200, '끄면 다시 열림');
+    eq((await call('/api/admin/access', { method: 'PUT', body: JSON.stringify({ on: false }) })).status, 200);
+
+    /* 7-4. USB 방식으로 바꾸면 OTP 대신 USB 열쇠 파일로 로그인 */
+    const kf = await post('/api/admin/vault/keys', { adminId: (await call('/api/admin/admins')).body.find((a) => a.username === 'admin').id, label: 'PC USB' });
+    eq(kf.status, 200);
+    eq((await post('/api/admin/vault/mode', { mode: 'usb' })).status, 200);
+    await logout();
+    r = await post('/api/admin/login', { username: 'admin', password: 'admin1234' });
+    eq(r.body.method, 'usb', 'USB 방식: 2단계가 USB 열쇠로 (OTP 안 물음)');
+    eq((await post('/api/admin/login/verify', { ticket: r.body.ticket, file: { ...kf.body.file, secret: Buffer.alloc(32, 7).toString('base64') } })).status, 400, '가짜 열쇠 파일 거절');
+    const vu = await post('/api/admin/login/verify', { ticket: r.body.ticket, file: kf.body.file, presence: true });
+    eq(vu.status, 200); eq(vu.body.piiOpen, true, 'USB로 로그인 → 개인정보 열림');
+    eq((await call('/api/admin/inquiries')).body.find((x) => x.no === q.body.no).name, '최로그');
+    // 열쇠가 없는 직원은 OTP/문자로 로그인하되 개인정보는 잠김
+    await logout();
+    r = await post('/api/admin/login', { username: 'l_staff', password: 'pw-1234' });
+    ok(r.body.method !== 'usb', '열쇠 없는 직원은 USB 단계 없음');
+    // 다시 구글 OTP 방식으로
+    await logout();
+    r = await post('/api/admin/login', { username: 'admin', password: 'admin1234' });
+    await post('/api/admin/login/verify', { ticket: r.body.ticket, file: kf.body.file });
+    eq((await post('/api/admin/vault/mode', { mode: 'login' })).status, 200, 'OTP 방식으로 되돌리기');
+
     /* 8. 비밀번호 10번 틀리면 잠시 막힘 */
     await logout();
     for (let i = 0; i < 10; i++) await post('/api/admin/login', { username: 'l_staff', password: 'wrong' });

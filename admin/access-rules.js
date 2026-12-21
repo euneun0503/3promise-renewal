@@ -20,7 +20,7 @@
   ];
   const MENU_LABEL = Object.fromEntries(MENU_GROUPS.flatMap(([, it]) => it));
   const ALL_PERMS = Object.keys(MENU_LABEL);
-  const MASTER_ONLY = ['admins', 'activity', 'pg', 'vault'];
+  const MASTER_ONLY = ['admins', 'activity', 'pg', 'vault', 'access'];
   const ALWAYS = ['dashboard', 'password'];
 
   const isMaster = (a) => !!a && a.role === 'super';
@@ -42,7 +42,7 @@
     const read = method === 'GET';
     const [a, b, c] = seg;
     if (['session', 'me', 'password', 'totp', 'logout', 'login', 'dashboard', 'upload', 'upload-file', 'track'].includes(a)) return null;
-    if (a === 'activity' || a === 'online' || a === 'admins' || a === 'pg') return 'master';
+    if (a === 'activity' || a === 'online' || a === 'admins' || a === 'pg' || a === 'access') return 'master';
     if (a === 'vault') return ['setup', 'unlock', 'lock', 'rotate', 'keys', 'mode'].includes(b) ? 'master' : ['members', 'customers', 'inquiries', 'funerals', 'settlement', 'retention'];
     if (a === 'settings') return read ? null : ['settings'];
     if (a === 'typography') return ['typography', 'settings'];

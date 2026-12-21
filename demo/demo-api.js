@@ -89,16 +89,18 @@
     const totpOk = async (sec, code, last = -1) => { const n = Math.floor(Date.now() / 30000); for (const s of [n, n - 1, n + 1]) if (s > last && (await totpAt(sec, s)) === String(code || '').replace(/\D/g, '')) return s; return -1; };
     if (path === '/api/admin/login/verify') {
       const p = window.__loginOtp; if (!p) return err('인증번호가 만료되었습니다. 처음부터 다시 로그인하세요.');
-      if (p.totp) { const ta = db.admins.find((x) => x.id === p.id); const s = await totpOk(ta.totp.secret, body.code, ta.totp.lastStep ?? -1); if (s < 0) return err('숫자가 맞지 않습니다. 앱에 지금 보이는 6자리를 넣어 주세요.'); ta.totp.lastStep = s; }
+      if (p.usb) { const k = body.file && (db.vaultDemo.keys || {})[body.file.kid]; if (!k || k.adminId !== p.id || k.revokedAt || k.s !== body.file.secret) return err('열쇠 파일이 맞지 않습니다.'); }
+      else if (p.totp) { const ta = db.admins.find((x) => x.id === p.id); const s = await totpOk(ta.totp.secret, body.code, ta.totp.lastStep ?? -1); if (s < 0) return err('숫자가 맞지 않습니다. 앱에 지금 보이는 6자리를 넣어 주세요.'); ta.totp.lastStep = s; }
       else if (String(body.code || '').replace(/\D/g, '') !== p.code) return err('인증번호가 맞지 않습니다.');
       window.__loginOtp = null; const a = db.admins.find((x) => x.id === p.id);
       localStorage.setItem('demo_login', a.id); localStorage.setItem('demo_login_at', now()); a.lastLogin = now(); a.lastLoginIp = '데모(이 브라우저)'; a.loginHistory = [{ at: a.lastLogin, ip: '데모(이 브라우저)', device: 'PC · 휴대폰 인증' }, ...(a.loginHistory || [])].slice(0, 20); save(); act(a, { action: '로그인', menu: '로그인', target: '휴대폰 인증' });
-      const open = !!(db.vaultDemo && db.vaultDemo.mode !== 'usb'); if (open) { const t = Date.now(); window.__vaultMode = 'login'; window.__vaultHard = t + 8 * 3600e3; window.__vaultUntil = t + 8 * 3600e3; }
+      const open = !!(db.vaultDemo && (db.vaultDemo.mode !== 'usb' || p.usb)); if (open) { const t = Date.now(); window.__vaultMode = 'login'; window.__vaultHard = t + 8 * 3600e3; window.__vaultUntil = t + 8 * 3600e3; }
       return json({ ok: true, otp: true, piiOpen: open });
     }
     if (path === '/api/admin/login/sms') { const p = window.__loginOtp; const a = p && db.admins.find((x) => x.id === p.id); if (!a || !a.phone) return err('휴대폰 번호가 등록되지 않아 문자로 받을 수 없습니다.'); const code = String(Math.floor(Math.random() * 1e6)).padStart(6, '0'); window.__loginOtp = { id: a.id, code }; return json({ ok: true, to: String(a.phone).replace(/(\d{2,3})-?(\d{3,4})-?(\d{4})/, '$1-****-$3'), testCode: code }); }
     if (path === '/api/admin/login') {
       const a = db.admins.find((x) => x.username === body.username && x.active !== false);
+      if (a && DEMO_PW[a.username] === body.password && db.vaultDemo && db.vaultDemo.mode === 'usb' && Object.values(db.vaultDemo.keys || {}).some((k) => k.adminId === a.id && k.s && !k.revokedAt)) { window.__loginOtp = { id: a.id, usb: true }; return json({ otp: true, method: 'usb', ticket: 'demo' }); }
       if (a && DEMO_PW[a.username] === body.password && a.totp && a.totp.on) { window.__loginOtp = { id: a.id, totp: true }; return json({ otp: true, method: 'totp', ticket: 'demo', canSms: !!a.phone }); }
       const finish = (a, otp) => { window.__vaultUntil = 0; if (otp && db.vaultDemo && db.vaultDemo.mode !== 'usb') { const t = Date.now(); window.__vaultMode = 'login'; window.__vaultHard = t + 8 * 3600e3; window.__vaultUntil = t + 8 * 3600e3; } };
       if (a && DEMO_PW[a.username] === body.password && /^01\d{8,9}$/.test(String(a.phone || '').replace(/\D/g, ''))) {
@@ -193,6 +195,12 @@
     const PIIK = ['name', 'phone', 'birth', 'gender', 'email', 'zip', 'address', 'addressDetail'];
     const mName = (n) => { n = String(n || ''); return n ? n.slice(0, 1) + '○'.repeat(Math.max(1, n.length - 2)) + (n.length > 2 ? n.slice(-1) : '') : ''; };
     const mPhone = (p) => String(p || '').replace(/(\d{2,3})-?(\d{3,4})-?(\d{4})/, '$1-****-$3');
+    if (path === '/api/admin/access') {
+      if (admin().role !== 'super') return err('마스터만 할 수 있습니다.', 403);
+      if (method === 'PUT') { db.adminAccess = { on: !!body.on, allow: String(body.allow || '').split(/[\n,]+/).map((s) => s.trim()).filter(Boolean) }; save(); }
+      const cf = db.adminAccess || { on: false, allow: [] };
+      return json({ on: false, configuredOn: cf.on, allow: cf.allow, envRules: [], envForced: false, emergencyOff: false, myIp: '데모(실제 서버에서 확인)', myIpAllowed: false, idleMinutes: 60, ok: true });
+    }
     if (path === '/api/admin/totp') { const a = admin(); return json({ on: !!(a.totp && a.totp.on), since: a.totp ? a.totp.createdAt : '', lastUsed: '' }); }
     if (path === '/api/admin/totp/setup') { const a = admin(); const r = crypto.getRandomValues(new Uint8Array(20)); let bits = 0, val = 0, sec = ''; for (const x of r) { val = (val << 8) | x; bits += 8; while (bits >= 5) { sec += B32[(val >>> (bits - 5)) & 31]; bits -= 5; } } window.__totpPending = sec; return json({ secret: sec.match(/.{1,4}/g).join(' '), uri: `otpauth://totp/${encodeURIComponent('3일의약속 관리자(데모):' + a.username)}?secret=${sec}&issuer=${encodeURIComponent('3일의약속 관리자(데모)')}&algorithm=SHA1&digits=6&period=30` }); }
     if (path === '/api/admin/totp/enable') { const sec = window.__totpPending; if (!sec) return err('QR을 다시 만들어 주세요.'); const s = await totpOk(sec, body.code); if (s < 0) return err('숫자가 맞지 않습니다. 앱에 지금 보이는 6자리를 넣어 주세요.'); const a = admin(); a.totp = { on: true, secret: sec, createdAt: now(), lastStep: s }; save(); return json({ ok: true }); }

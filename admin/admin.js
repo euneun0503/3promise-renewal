@@ -12,10 +12,25 @@ async function api(path, opts = {}) {
   const isForm = opts.body instanceof FormData;
   const r = await fetch(path, { credentials: 'same-origin', ...opts, headers: isForm ? {} : { 'Content-Type': 'application/json', ...(opts.headers || {}) }, body: opts.body && !isForm && typeof opts.body !== 'string' ? JSON.stringify(opts.body) : opts.body });
   const j = await r.json().catch(() => ({}));
-  if (r.status === 401 && !path.endsWith('/login')) { showLogin(); throw new Error(j.error || '로그인이 필요합니다.'); }
+  if (r.status === 401 && !path.endsWith('/login')) { stopIdleWatch(); showLogin(j.idle ? j.error : ''); throw new Error(j.error || '로그인이 필요합니다.'); }
   if (!r.ok) throw new Error(j.error || '요청 실패');
   return j;
 }
+/* 무활동 1시간 자동 로그아웃: 화면에서 마우스·키보드·터치가 없으면 55분에 알림, 60분에 로그아웃.
+   쓰는 중(입력·스크롤)에는 5분마다 서버에 "사용 중" 신호 → 목록만 보고 있어도 끊기지 않음 */
+const IDLE_MIN = 60;
+let lastInput = Date.now(), lastPing = Date.now(), idleTimer = null, idleWarn = null;
+['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'].forEach((ev) => addEventListener(ev, () => { lastInput = Date.now(); if (idleWarn) { idleWarn.remove(); idleWarn = null; } }, { passive: true, capture: true }));
+function startIdleWatch() {
+  stopIdleWatch(); lastInput = Date.now(); lastPing = Date.now();
+  idleTimer = setInterval(async () => {
+    const idle = Date.now() - lastInput;
+    if (idle >= IDLE_MIN * 60e3) { stopIdleWatch(); try { await fetch('/api/admin/logout', { method: 'POST', credentials: 'same-origin' }); } catch {} return showLogin('1시간 동안 활동이 없어 자동 로그아웃되었습니다. 다시 로그인하세요.'); }
+    if (idle >= (IDLE_MIN - 5) * 60e3 && !idleWarn) { idleWarn = h('<div class="toast err" role="alert">5분 뒤 자동 로그아웃됩니다 · 계속 쓰시려면 화면을 아무 곳이나 누르세요</div>'); document.body.appendChild(idleWarn); }
+    if (Date.now() - lastPing > 5 * 60e3 && idle < 5 * 60e3) { lastPing = Date.now(); fetch('/api/admin/session', { credentials: 'same-origin' }).catch(() => {}); }
+  }, 20e3);
+}
+function stopIdleWatch() { clearInterval(idleTimer); idleTimer = null; if (idleWarn) { idleWarn.remove(); idleWarn = null; } }
 function toast(msg, err) { const t = h(`<div class="toast ${err ? 'err' : ''}">${esc(msg)}</div>`); document.body.appendChild(t); setTimeout(() => t.remove(), Math.max(2600, String(msg).length * 70)); }
 window.toast = toast;
 /* ===== 엑셀(.xlsx) 다운로드 — 목록에 보이는 검색·필터 결과 그대로 ===== */
@@ -1050,14 +1065,15 @@ const NAV = [
   ['게시판', [['boards', '게시판 관리', 'board'], ['posts', '게시글 관리', 'doc'], ['reviews', '메인 후기 카드', 'star'], ['faqs', '자주 묻는 질문', 'faq']]],
   ['SNS', [['sns-studio', 'SNS 배포', 'share'], ['sns-history', '배포 이력', 'hist'], ['sns-accounts', 'SNS 계정', 'key']]],
   ['사이트 관리', [['settings', '기본정보·SEO', 'set'], ['typography', '글씨체·글자 크기', 'text'], ['geo', 'AI 검색·GEO 최적화', 'text'], ['menus', '메뉴 관리', 'menu'], ['sections', '메인 섹션 노출', 'layout'], ['content', '화면 콘텐츠', 'text'], ['pages', '페이지 관리', 'page'], ['brochure', '소개서(PPT) 관리', 'doc'], ['notify', '상담 알림(메일·문자)', 'bell']]],
-  ['설정', [['admins', '관리자·권한', 'lock'], ['vault', '회원정보 금고 (암호화)', 'key'], ['pg', '결제 모듈 (이노페이)', 'won'], ['activity', '활동 기록·접속', 'hist'], ['password', '비밀번호·구글 OTP', 'key']]],
+  ['설정', [['admins', '관리자·권한', 'lock'], ['vault', '회원정보 금고 (암호화)', 'key'], ['access', '관리자 접속 보안 (VPN)', 'lock'], ['pg', '결제 모듈 (이노페이)', 'won'], ['activity', '활동 기록·접속', 'hist'], ['password', '비밀번호·구글 OTP', 'key']]],
 ];
 const TITLES = Object.fromEntries(NAV.flatMap(([, items]) => items.map(([k, t]) => [k, t])));
 const SCREENS = {};
 let ME = null;
 
-function showLogin() {
-  document.body.innerHTML = `<div class="login"><form><h1>3일의약속</h1><p>관리자 로그인</p>
+function showLogin(msg) {
+  stopIdleWatch(); stopUsbWatch();
+  document.body.innerHTML = `<div class="login"><form><h1>3일의약속</h1><p>관리자 로그인</p>${msg ? `<p class="hint" role="alert" style="margin:0 0 12px;color:var(--bad)">${esc(msg)}</p>` : ''}
     <div class="fld"><input class="inp" name="u" placeholder="아이디" autocomplete="username" style="height:46px"></div>
     <div class="fld"><input class="inp" name="p" type="password" placeholder="비밀번호" autocomplete="current-password" style="height:46px"></div>
     <button class="btn btn-p">로그인</button>${window.BASE !== undefined ? '<p class="hint" style="margin-top:14px">데모 마스터: admin / admin1234<br>데모 일반 관리자: manager / manager1234</p>' : ''}</form></div>`;
@@ -1072,8 +1088,34 @@ function showLogin() {
     } catch (er) { toast(er.message, 1); }
   };
 }
+/** 로그인 2단계 (USB 방식): 본인 USB 열쇠 파일 고르기 → 로그인 + 개인정보 열림 */
+function askLoginUsb(form, r) {
+  const touch = /Android|iPad|iPhone|Mobile/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const canPick = 'showOpenFilePicker' in window && !touch;
+  form.innerHTML = `<h1>3일의약속</h1><p>USB 열쇠 인증</p>
+    <p class="hint" style="margin:0 0 14px;line-height:1.6">USB를 꽂고 <b>내 열쇠 파일(.3pkey)</b>을 골라 주세요.${canPick ? '<br>USB를 빼면 개인정보가 바로 잠깁니다.' : '<br>이 기기는 USB 확인이 안 돼 4시간 뒤 개인정보가 잠깁니다.'}</p>
+    <button type="button" class="btn btn-p" data-pick style="width:100%;min-height:50px">🔑 USB에서 열쇠 파일 고르기</button>
+    <p style="margin-top:14px"><a href="#" data-back class="hint">처음으로</a></p>`;
+  $('[data-back]', form).onclick = (e) => { e.preventDefault(); showLogin(); };
+  const send = async (file, hd) => {
+    try {
+      const v = await api('/api/admin/login/verify', { method: 'POST', body: { ticket: r.ticket, file, presence: !!hd } });
+      if (hd && v.piiOpen) sessionStorage.setItem('usbKid', file.kid), (window.__usbHandle = hd);
+      sessionStorage.setItem('loginNotice', 'USB 열쇠로 로그인했습니다 · 고객 개인정보가 열렸습니다'); boot();
+    } catch (er) { toast(er.message, 1); if (/처음부터/.test(er.message)) setTimeout(showLogin, 1200); }
+  };
+  $('[data-pick]', form).onclick = async () => {
+    try {
+      if (canPick) { const [hd] = await window.showOpenFilePicker({ types: [{ description: '3일의약속 열쇠 파일', accept: { 'application/json': ['.3pkey'] } }] }); return send(readKeyFile(await (await hd.getFile()).text()), hd); }
+      const inp = document.createElement('input'); inp.type = 'file'; if (!touch) inp.accept = '.3pkey,application/json';
+      inp.onchange = async () => { try { send(readKeyFile(await inp.files[0].text())); } catch (er) { toast(er.message, 1); } };
+      inp.click();
+    } catch (er) { if (er.name !== 'AbortError') toast(er.message, 1); }
+  };
+}
 /** 로그인 2단계: 구글 OTP 앱 6자리 또는 본인 휴대폰 인증번호 */
 function askLoginCode(form, r) {
+  if (r.method === 'usb') return askLoginUsb(form, r);
   const T = r.method === 'totp';
   form.innerHTML = `<h1>3일의약속</h1><p>${T ? '구글 OTP 인증' : '휴대폰 인증'}</p>
     <p class="hint" style="margin:0 0 14px;line-height:1.6" data-msg>${T ? '휴대폰의 <b>Google Authenticator</b> 앱에서<br><b>3일의약속</b> 6자리를 넣어 주세요.' : `<b>${esc(r.to)}</b> 로 인증번호를 보냈습니다.<br>5분 안에 넣어 주세요.`}</p>
@@ -1107,6 +1149,8 @@ async function boot() {
   initNavFold();
   $('#logout').onclick = async (e) => { e.preventDefault(); stopUsbWatch(); try { await api('/api/admin/vault/end', { method: 'POST', body: { reason: '로그아웃' } }); } catch {} await api('/api/admin/logout', { method: 'POST' }); showLogin(); };
   if (vaultUser()) vaultRefresh();
+  startIdleWatch();
+  if (window.__usbHandle && sessionStorage.getItem('usbKid')) { startUsbWatch(window.__usbHandle, sessionStorage.getItem('usbKid')); window.__usbHandle = null; }
   { const n = sessionStorage.getItem('loginNotice'); if (n) { sessionStorage.removeItem('loginNotice'); setTimeout(() => toast(n, /잠긴/.test(n) ? 1 : 0), 400); } }
   $('.mbtn').onclick = () => $('.side').classList.toggle('on');
   if (ME.mustChange) setTimeout(() => toast('초기 비밀번호를 사용 중입니다. [설정 > 비밀번호·구글 OTP]에서 바꿔주세요.', 1), 600);
@@ -1715,6 +1759,29 @@ SCREENS.brochure = async (root) => {
 };
 
 const BRO_NAME = '임직원 기업 복지 서비스_3일의약속_1668-0331';
+/* 관리자 접속 보안 (마스터): VPN 허용 주소 · 자동 로그아웃 안내 */
+SCREENS.access = async (root) => {
+  const s = await api('/api/admin/access');
+  root.innerHTML = `<p class="desc">관리자 화면은 <b>① 회사 VPN 연결 → ② 아이디·비밀번호 → ③ 구글 OTP</b> 순서로만 들어올 수 있게 합니다. 홈페이지와 상담 접수는 누구나 그대로 이용합니다. 로그인 뒤 <b>${s.idleMinutes}분</b> 동안 아무 활동이 없으면 자동 로그아웃됩니다.</p>`;
+  const card = h('<div class="card" style="max-width:720px"><div class="card-b"></div></div>'); root.append(card);
+  const b = $('.card-b', card);
+  const row = (l, v) => `<div style="display:flex;gap:12px;padding:8px 0;border-bottom:1px solid var(--line2)"><span class="hint" style="margin:0;width:150px;flex:none">${l}</span><span>${v}</span></div>`;
+  b.innerHTML = row('지금 상태', s.on ? '<b style="color:var(--ok)">● VPN으로만 접속 가능</b>' : '<b style="color:var(--warn)">● 제한 없음</b> (어디서나 로그인 화면이 열림)')
+    + row('지금 내 접속 주소', `<code>${esc(s.myIp)}</code> ${s.myIpAllowed ? '<span class="pill ok">허용됨</span>' : '<span class="pill">목록에 없음</span>'}`)
+    + (s.envForced ? row('서버 설정', `환경변수 ADMIN_ALLOW_IPS = <code>${esc(s.envRules.join(', '))}</code> (화면에서 바꿀 수 없음)`) : '')
+    + (s.emergencyOff ? row('비상 해제', '<b style="color:var(--bad)">ADMIN_GATE_OFF=1 로 제한이 꺼져 있습니다.</b> 일이 끝나면 꼭 지우고 서버를 다시 켜세요.') : '')
+    + `<div class="fld" style="margin-top:16px"><label>VPN 허용 주소 <span class="hint" style="margin:0">(한 줄에 하나 · WireGuard 기본값 10.8.0.0/24)</span></label>
+        <textarea class="inp" data-allow rows="4" placeholder="10.8.0.0/24" style="font-family:ui-monospace,Consolas,monospace">${esc((s.allow || []).join('\n'))}</textarea></div>
+      <label style="display:flex;gap:8px;align-items:center;margin:6px 0 14px"><input type="checkbox" data-on ${s.configuredOn ? 'checked' : ''}> 관리자 화면을 VPN 주소에서만 열기</label>`;
+  b.append(btn('저장', 'btn-p', async () => {
+    try { await api('/api/admin/access', { method: 'PUT', body: { on: $('[data-on]', b).checked, allow: $('[data-allow]', b).value } }); toast('저장했습니다'); SCREENS.access(root); } catch (e) { toast(e.message, 1); }
+  }));
+  root.append(h(`<div class="card" style="max-width:720px;margin-top:16px"><div class="card-b"><h3 style="margin-top:0">켜기 전에 확인하세요</h3><ol style="margin:0;padding-left:20px;line-height:1.9">
+    <li>서버에 <b>WireGuard VPN</b>을 설치하고, 관리자마다 휴대폰·태블릿·PC를 <b>QR로 등록</b>합니다 (세팅 안내서 참고).</li>
+    <li>VPN을 켠 상태로 이 화면에 들어오면 "지금 내 접속 주소"가 10.8.0.x 로 보입니다.</li>
+    <li>그 상태에서 체크하고 저장합니다. <b>지금 주소가 목록에 없으면 저장이 막혀</b> 스스로 잠기는 일은 없습니다.</li>
+    <li>모두 잠겨 들어올 수 없게 되면, 서버 관리자가 환경변수 <code>ADMIN_GATE_OFF=1</code> 로 다시 켜서 풀 수 있습니다.</li></ol></div></div>`));
+};
 /* 구글 OTP (무료 2단계 인증) */
 function qrSvg(text, px = 220) {
   const q = qrcode(0, 'M'); q.addData(text); q.make();
@@ -1983,7 +2050,7 @@ function startUsbWatch(handle, kid) {
     try {
       const f = await handle.getFile(); const j = JSON.parse(await f.text());
       if (j.kid !== kid) throw new Error('다른 파일');
-      const r = await api('/api/admin/vault/beat', { method: 'POST' });
+      const r = await api('/api/admin/vault/beat', { method: 'POST', headers: { 'X-Bg': '1' } });
       if (!r.ok) return vaultLocked('시간이 지나');
       VAULT.until = r.until;
     } catch { try { await api('/api/admin/vault/end', { method: 'POST', body: { reason: 'USB 빠짐' } }); } catch {} vaultLocked('USB가 빠져'); }
@@ -2104,8 +2171,8 @@ SCREENS.vault = async (root) => {
       try { const r = await api('/api/admin/vault/rotate', { method: 'POST', body: { which } }); again(); showKeys(which === 'recovery' ? '새 비상 복구키' : '새 마스터 시크릿키', [[which === 'recovery' ? '비상 복구키' : '마스터 시크릿키', r.key]], '이전 키는 이제 쓸 수 없습니다.'); } catch (e) { toast(e.message, 1); }
     });
     acts.append(rot('secret', '시크릿키 바꾸기'), rot('recovery', '비상 복구키 새로 발급'));
-    acts.append(btn(LOGIN ? 'USB 열쇠 방식으로 바꾸기' : '로그인 휴대폰 인증 방식으로 바꾸기', '', async () => {
-      const msg = LOGIN ? 'USB 열쇠 방식으로 바꾸면 서버에 보관하던 열쇠를 지우고, 휴대폰 인증 로그인만으로는 열리지 않습니다. 관리자마다 USB 열쇠 파일을 먼저 발급해 두세요. 바꿀까요?' : '로그인 휴대폰 인증 방식으로 바꾸면 서버가 여는 열쇠를 보관합니다(USB 없이 휴대폰 인증으로 열림). 바꿀까요?';
+    acts.append(btn(LOGIN ? 'USB 열쇠 방식으로 바꾸기 (OTP 중단)' : '구글 OTP 방식으로 되돌리기', '', async () => {
+      const msg = LOGIN ? 'USB 열쇠 방식으로 바꾸면 구글 OTP 대신 USB 열쇠 파일로 로그인하고, 서버에 보관하던 열쇠는 지웁니다(서버가 털려도 못 읽음). 열쇠를 발급받은 관리자는 다음 로그인부터 USB가 있어야 하니, 관리자마다 USB 열쇠 파일을 먼저 발급해 두세요. 바꿀까요?' : '구글 OTP 방식으로 되돌리면 서버가 여는 열쇠를 보관하고, 로그인은 다시 비밀번호 + 구글 OTP로 합니다. 바꿀까요?';
       if (!confirm(msg)) return;
       try { await api('/api/admin/vault/mode', { method: 'POST', body: { mode: LOGIN ? 'usb' : 'login' } }); toast('여는 방식을 바꿨습니다'); await vaultRefresh(); again(); } catch (e) { toast(e.message, 1); }
     }));

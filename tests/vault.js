@@ -14,7 +14,7 @@ if (had) { fs.copyFileSync(dbFile, path.join(tmp, 'db.json')); fs.rmSync(dbFile)
 const app = require('../server');
 let passed = 0;
 const ok = (c, m) => { assert.ok(c, m); passed++; };
-const eq = (a, b, m) => { assert.equal(a, b, m); passed++; };
+const eq = (a, b, m) => { if (a != b) console.error('위치:', new Error().stack.split('\n')[2]); assert.equal(a, b, m); passed++; };
 const flush = () => new Promise((r) => setTimeout(r, 700)); // 서버 지연 저장 대기
 const fileText = () => fs.readFileSync(dbFile, 'utf8');
 
@@ -28,7 +28,8 @@ const srv = app.listen(0, async () => {
   };
   const post = (p, b) => call(p, { method: 'POST', body: JSON.stringify(b || {}) });
   const put = (p, b) => call(p, { method: 'PUT', body: JSON.stringify(b || {}) });
-  const login = async (u, pw) => { await post('/api/admin/logout'); cookie = ''; const r = await post('/api/admin/login', { username: u, password: pw }); if (r.body && r.body.otp) return (await post('/api/admin/login/verify', { ticket: r.body.ticket, code: r.body.testCode })).status; return r.status; };
+  let lastLogin = null;
+  const login = async (u, pw, file, presence) => { await post('/api/admin/logout'); cookie = ''; const r = await post('/api/admin/login', { username: u, password: pw }); if (r.body && r.body.otp) { const v = await post('/api/admin/login/verify', r.body.method === 'usb' ? { ticket: r.body.ticket, file, presence } : { ticket: r.body.ticket, code: r.body.testCode }); lastLogin = v.body; return v.status; } return r.status; };
   const person = (name, phone) => ({ name, phone, birth: '19600101', gender: '여', email: 'kim@example.com', zip: '04519', address: '경기 수원시 장안구 정자로 77', addressDetail: '101호', agrees: { terms: true, privacy: true, marketing: false } });
   try {
     /* 1. 금고 설정 전 가입(평문) */
@@ -168,31 +169,28 @@ const srv = app.listen(0, async () => {
     ok(list.find((m) => m.id === m2.id).memo === '엑셀로 메모 수정' && list.find((m) => m.id === m2.id).nameMask === '이○호', '메모만 수정, 이름은 그대로');
     ok(JSON.stringify((await call('/api/admin/activity')).body).includes('회원 엑셀 업로드'), '업로드 기록');
 
-    /* 8. 직원: 본인 열쇠 파일 + 본인 휴대폰 */
-    eq(await login('v_staff', 'pw-1234'), 200);
-    eq((await call('/api/admin/vault/status')).status, 200, '권한이 있으면 상태 확인');
+    /* 8. 직원 (USB 방식): 로그인 2단계가 본인 USB 열쇠 파일 → 개인정보 열림 */
+    eq(await login('v_staff', 'pw-1234', { ...kf.body.file, secret: Buffer.alloc(32, 1).toString('base64') }), 400, '가짜 열쇠 파일로는 로그인 안 됨');
+    eq(await login('v_staff', 'pw-1234', kf.body.file, true), 200, 'USB 열쇠로 로그인');
+    eq(lastLogin.piiOpen, true, 'USB 로그인 → 개인정보 열림');
+    eq((await call('/api/admin/vault/status')).body.mode, 'usb', 'USB 모드');
+    ok((await call('/api/admin/vault/status')).body.until < Date.now() + 120e3, 'USB 모드는 신호가 끊기면 곧 잠김');
     eq((await post('/api/admin/vault/key', { key: rot.body.key })).status, 403, '시크릿키는 마스터만');
     eq((await post('/api/admin/vault/rotate')).status, 403, '키 바꾸기는 마스터만');
     eq((await post('/api/admin/vault/keys', { adminId: staff.id })).status, 403, '열쇠 발급은 마스터만');
-    eq((await call(`/api/admin/members/${m2.id}/pii`)).status, 423, '다른 접속의 열림은 공유 안 됨');
-    eq((await post('/api/admin/vault/key', { file: { ...kf.body.file, secret: Buffer.alloc(32, 1).toString('base64') } })).status, 400, '가짜 열쇠 파일');
-    otp = await post('/api/admin/vault/key', { file: kf.body.file, presence: true }); eq(otp.body.to, '010-****-6666', '본인 번호로만 발송');
-    r = await post('/api/admin/vault/verify', { code: otp.body.testCode });
-    eq(r.body.mode, 'usb', 'USB 모드'); ok(r.body.until < Date.now() + 120e3, 'USB 모드는 신호가 끊기면 곧 잠김');
     eq((await post('/api/admin/vault/beat')).body.ok, true, 'USB 확인 신호');
-    // 태블릿(USB 확인 불가): 열쇠 파일로 열면 4시간
-    await post('/api/admin/vault/end'); eq(await login('v_staff', 'pw-1234'), 200);
-    otp = await post('/api/admin/vault/key', { file: kf.body.file, presence: false });
-    r = await post('/api/admin/vault/verify', { code: otp.body.testCode });
-    eq(r.body.mode, 'file'); ok(r.body.until > Date.now() + 3.9 * 3600e3 && r.body.until < Date.now() + 4.1 * 3600e3, '태블릿은 4시간');
-    eq((await call(`/api/admin/members/${m2.id}/pii`)).status, 200, '직원도 열쇠+인증 후 열람');
+    eq((await call(`/api/admin/members/${m2.id}/pii`)).status, 200, '직원도 USB 로그인 후 열람');
     eq((await call('/api/admin/inquiries')).body.find((x) => x.no === q.body.no).name, '박상담');
     await post('/api/admin/vault/end', { reason: 'USB 빠짐' });
     eq((await call(`/api/admin/members/${m2.id}/pii`)).status, 423, 'USB 빼면 잠김');
+    // 태블릿(USB 확인 불가): 열쇠 파일로 다시 열면 4시간 (인증번호는 본인 휴대폰)
+    otp = await post('/api/admin/vault/key', { file: kf.body.file, presence: false }); eq(otp.body.to, '010-****-6666', '본인 번호로만 발송');
+    r = await post('/api/admin/vault/verify', { code: otp.body.testCode });
+    eq(r.body.mode, 'file'); ok(r.body.until > Date.now() + 3.9 * 3600e3 && r.body.until < Date.now() + 4.1 * 3600e3, '태블릿은 4시간');
     // 마스터가 열쇠 폐기 → 그 파일로 못 엶
     eq(await login('admin', 'admin1234'), 200);
     eq((await call('/api/admin/vault/keys/' + kf.body.kid, { method: 'DELETE' })).status, 200);
-    eq(await login('v_staff', 'pw-1234'), 200);
+    eq(await login('v_staff', 'pw-1234'), 200, '열쇠가 폐기되면 OTP·문자 로그인으로 (개인정보는 잠김)');
     eq((await post('/api/admin/vault/key', { file: kf.body.file })).status, 403, '폐기된 열쇠');
     eq(await login('v_other', 'pw-1234'), 200);
     eq((await call('/api/admin/vault/status')).status, 403, '권한 없으면 차단');

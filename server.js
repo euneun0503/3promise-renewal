@@ -201,13 +201,16 @@ function logActivity(req, admin, info) {
   save();
 }
 const readSeen = new Map(); // 같은 사람의 같은 조회는 10분에 한 번만 기록
+const idleMs = () => Number(process.env.ADMIN_IDLE_MS) || 60 * 60e3, SESSION_MAX_MS = 12 * 3600e3; // 무활동 1시간 자동 로그아웃 · 최대 12시간
 function auth(req, res, next) {
   const t = parseCookies(req).sid;
   const s = t && sessions.get(t);
   if (!s || s.exp < Date.now()) return res.status(401).json({ error: '로그인이 필요합니다.' });
+  // 1시간 동안 아무 활동이 없으면 자동 로그아웃 (화면이 알아서 보내는 확인 요청은 활동으로 치지 않음)
+  if ((s.lastAct || 0) + idleMs() < Date.now()) { sessions.delete(t); try { vault.endSession(s.sid); } catch {} return res.status(401).json({ error: '1시간 동안 활동이 없어 자동 로그아웃되었습니다. 다시 로그인하세요.', idle: true }); }
+  if (req.headers['x-bg'] !== '1') s.lastAct = Date.now();
   const admin = db.admins.find((a) => a.id === s.adminId && a.active !== false);
   if (!admin) { sessions.delete(t); return res.status(401).json({ error: '계정을 찾을 수 없습니다.' }); }
-  s.exp = Date.now() + 8 * 3600e3;
   s.lastSeen = new Date().toISOString();
   req.admin = admin; req.sess = s;
   if (!ACCESS.allowed(admin, req.method, req.originalUrl)) {
@@ -238,7 +241,10 @@ const publicAdmin = ({ password, totp: t, ...a }) => ({ ...a, totpOn: !!(t && t.
 const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '15mb' }));
-app.use('/admin', (req,res,next)=>{res.set('X-Robots-Tag','noindex, nofollow');next();}, express.static(path.join(__dirname, 'admin')));
+// 관리자 접속 제한(VPN): 관리자 화면·관리자 API 는 허용된 VPN 주소에서만
+const gate = require('./admin-gate')({ db, save, logActivity });
+app.use('/api/admin', gate.middleware);
+app.use('/admin', gate.middleware, (req,res,next)=>{res.set('X-Robots-Tag','noindex, nofollow');next();}, express.static(path.join(__dirname, 'admin')));
 const geo = () => makeRenderer(db, { baseUrl: process.env.GEO_BASE_URL || db.settings.siteUrl });
 function sendGeo(res, renderer, file, data) {
   res.set('Cache-Control','no-cache');
@@ -390,20 +396,21 @@ const loginPending = new Map(); // ticket → { adminId, codeHash, exp, tries }
 const otpHash = (c) => crypto.createHash('sha256').update('login-otp:' + c).digest('hex');
 function startSession(req, res, a, otp, how) {
   const token = crypto.randomBytes(24).toString('hex');
-  const sess = { sid: crypto.randomBytes(6).toString('hex'), adminId: a.id, exp: Date.now() + 8 * 3600e3, ip: (req.ip || '').replace(/^::ffff:/, ''), ua: String(req.headers['user-agent'] || '').slice(0, 200), loginAt: now(), lastSeen: now(), otp: !!otp };
+  const sess = { sid: crypto.randomBytes(6).toString('hex'), adminId: a.id, exp: Date.now() + SESSION_MAX_MS, lastAct: Date.now(), ip: (req.ip || '').replace(/^::ffff:/, ''), ua: String(req.headers['user-agent'] || '').slice(0, 200), loginAt: now(), lastSeen: now(), otp: !!otp };
   sessions.set(token, sess);
   // 접속 IP 기록 (계정마다 최근 접속 IP + 최근 20번 로그인 기록)
   const ip = (req.ip || '').replace(/^::ffff:/, ''), ua = String(req.headers['user-agent'] || '');
   const dev = /iPhone|Android.*Mobile|Mobile/i.test(ua) ? '휴대폰' : /iPad|Tablet/i.test(ua) ? '태블릿' : 'PC';
   const br = /Edg\//.test(ua) ? '엣지' : /Whale\//.test(ua) ? '웨일' : /SamsungBrowser/.test(ua) ? '삼성인터넷' : /Chrome\//.test(ua) ? '크롬' : /Safari\//.test(ua) ? '사파리' : /Firefox\//.test(ua) ? '파이어폭스' : '기타';
   a.lastLogin = now(); a.lastLoginIp = ip;
-  a.loginHistory = [{ at: a.lastLogin, ip, device: `${dev} · ${br}${otp ? (how === 'totp' ? ' · 구글 OTP' : ' · 휴대폰 인증') : ''}` }, ...(a.loginHistory || [])].slice(0, 20);
+  a.loginHistory = [{ at: a.lastLogin, ip, device: `${dev} · ${br}${otp ? (how === 'totp' ? ' · 구글 OTP' : how === 'usb' ? ' · USB 열쇠' : ' · 휴대폰 인증') : ''}` }, ...(a.loginHistory || [])].slice(0, 20);
   save();
-  logActivity(req, a, { action: '로그인', menu: '로그인', target: `${dev} · ${br}${otp ? (how === 'totp' ? ' · 구글 OTP' : ' · 휴대폰 인증') : ' · 2단계 인증 없음'}` });
+  logActivity(req, a, { action: '로그인', menu: '로그인', target: `${dev} · ${br}${otp ? (how === 'totp' ? ' · 구글 OTP' : how === 'usb' ? ' · USB 열쇠' : ' · 휴대폰 인증') : ' · 2단계 인증 없음'}` });
   const opened = otp ? vault.onLoginVerified(sess.sid, a.id) : false;
-  res.setHeader('Set-Cookie', `sid=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=28800`);
-  return { ok: true, admin: publicAdmin(a), otp: !!otp, piiOpen: opened };
+  res.setHeader('Set-Cookie', `sid=${token}; HttpOnly; Path=/; SameSite=Strict; Max-Age=43200${process.env.COOKIE_SECURE === '1' ? '; Secure' : ''}`);
+  return { ok: true, admin: publicAdmin(a), otp: !!otp, piiOpen: opened, _sid: sess.sid };
 }
+const noSid = ({ _sid, ...r }) => r;
 const loginFails = new Map();
 app.post('/api/admin/login', async (req, res) => {
   const { username, password } = req.body || {};
@@ -418,6 +425,12 @@ app.post('/api/admin/login', async (req, res) => {
   loginFails.delete(String(username));
   const phone = String(a.phone || '').replace(/\D/g, '');
   const hasPhone = /^01\d{8,9}$/.test(phone);
+  if (vault.modeOf() === 'usb' && vault.hasKey(a.id)) {
+    // USB 방식: 구글 OTP 대신 본인 USB 열쇠 파일로 2단계 인증 (+ 개인정보 열림)
+    const ticket = crypto.randomBytes(18).toString('hex');
+    loginPending.set(ticket, { adminId: a.id, method: 'usb', exp: Date.now() + 5 * 60e3, tries: 0 });
+    return res.json({ otp: true, method: 'usb', ticket });
+  }
   if (totp.isOn(a)) {
     // 구글 OTP(인증 앱)를 등록한 관리자: 앱의 6자리로 (무료). 앱을 못 쓰면 문자로 받기 가능
     const ticket = crypto.randomBytes(18).toString('hex');
@@ -433,17 +446,19 @@ app.post('/api/admin/login', async (req, res) => {
       return res.json({ otp: true, method: 'sms', ticket, to: phone.replace(/(\d{3})\d{3,4}(\d{4})/, '$1-****-$2'), ...(process.env.VAULT_TEST_OTP === '1' ? { testCode: code } : {}) });
     } catch (e) {
       // 문자 설정이 아직 안 된 경우: 로그인은 되지만 개인정보는 잠긴 채로
-      return res.json({ ...startSession(req, res, a, false), notice: '문자를 보내지 못해 휴대폰 인증 없이 로그인했습니다. 고객 개인정보는 잠긴 채로 보입니다. (상담 알림(메일·문자)에서 문자 설정을 확인하세요)' });
+      return res.json({ ...noSid(startSession(req, res, a, false)), notice: '문자를 보내지 못해 휴대폰 인증 없이 로그인했습니다. 고객 개인정보는 잠긴 채로 보입니다. (상담 알림(메일·문자)에서 문자 설정을 확인하세요)' });
     }
   }
-  res.json({ ...startSession(req, res, a, false), notice: '구글 OTP·휴대폰 인증 없이 로그인했습니다. 고객 개인정보는 잠긴 채로 보입니다. [설정 > 비밀번호·구글 OTP]에서 구글 OTP를 등록한 뒤 다시 로그인하세요.' });
+  res.json({ ...noSid(startSession(req, res, a, false)), notice: '구글 OTP·휴대폰 인증 없이 로그인했습니다. 고객 개인정보는 잠긴 채로 보입니다. [설정 > 비밀번호·구글 OTP]에서 구글 OTP를 등록한 뒤 다시 로그인하세요.' });
 });
 app.post('/api/admin/login/verify', (req, res) => {
   const { ticket, code } = req.body || {};
   const p = ticket && loginPending.get(String(ticket));
   if (!p || p.exp < Date.now()) { loginPending.delete(String(ticket)); return res.status(400).json({ error: '인증번호가 만료되었습니다. 처음부터 다시 로그인하세요.', restart: true }); }
   const pa = db.admins.find((x) => x.id === p.adminId && x.active !== false);
-  const good = p.method === 'totp' ? totp.check(pa, code) : otpHash(String(code || '').replace(/\D/g, '')) === p.codeHash;
+  let usbPem = null;
+  if (p.method === 'usb') usbPem = vault.unwrapFile(pa, (req.body || {}).file);
+  const good = p.method === 'usb' ? !!usbPem : p.method === 'totp' ? totp.check(pa, code) : otpHash(String(code || '').replace(/\D/g, '')) === p.codeHash;
   if (!good) {
     p.tries++; if (p.tries >= 5) { loginPending.delete(String(ticket)); return res.status(400).json({ error: '5번 틀려 취소되었습니다. 처음부터 다시 로그인하세요.', restart: true }); }
     return res.status(400).json({ error: `인증번호가 맞지 않습니다. (${5 - p.tries}번 남음)` });
@@ -451,7 +466,10 @@ app.post('/api/admin/login/verify', (req, res) => {
   loginPending.delete(String(ticket));
   const a = db.admins.find((x) => x.id === p.adminId && x.active !== false);
   if (!a) return res.status(400).json({ error: '계정을 찾을 수 없습니다.', restart: true });
-  res.json(startSession(req, res, a, true, p.method));
+  const out = startSession(req, res, a, true, p.method);
+  if (usbPem) out.piiOpen = vault.openWithFile(out._sid, a.id, usbPem, (req.body || {}).file, !!(req.body || {}).presence);
+  delete out._sid;
+  res.json(out);
 });
 /* 구글 OTP 앱을 못 쓸 때: 같은 로그인 단계에서 문자로 받기 */
 app.post('/api/admin/login/sms', async (req, res) => {
@@ -476,7 +494,9 @@ app.post('/api/admin/logout', (req, res) => {
 });
 app.get('/api/admin/session', (req, res) => {
   const t = parseCookies(req).sid; const s2 = t && sessions.get(t);
+  if (s2 && (s2.lastAct || 0) + idleMs() < Date.now()) { sessions.delete(t); try { vault.endSession(s2.sid); } catch {} return res.json({ loggedIn: false, idle: true }); }
   const a = s2 && s2.exp > Date.now() && db.admins.find((x) => x.id === s2.adminId && x.active !== false);
+  if (a && req.headers['x-bg'] !== '1') s2.lastAct = Date.now();
   res.json(a ? { loggedIn: true, admin: publicAdmin(a) } : { loggedIn: false });
 });
 app.get('/favicon.ico', (req, res) => res.redirect(301, '/img/site/favicon.png'));
@@ -612,6 +632,9 @@ notifier = require('./notify')({ app, auth, db, save, DATA_DIR });
 const VAULT_KEY = (() => { const kf = path.join(DATA_DIR, 'secret.key'); if (process.env.SNS_SECRET) return crypto.createHash('sha256').update(process.env.SNS_SECRET).digest(); if (!fs.existsSync(kf)) fs.writeFileSync(kf, crypto.randomBytes(32).toString('hex'), { mode: 0o600 }); return Buffer.from(fs.readFileSync(kf, 'utf8').trim(), 'hex'); })();
 const vault = require('./vault')({ app, auth, db, save, sendSms: (to, text) => notifier.sendSms(to, text), logActivity, isMaster: ACCESS.isMaster, KEY: VAULT_KEY, DATA_DIR });
 const totp = require('./totp')({ app, auth, db, save, logActivity, KEY: VAULT_KEY });
+/* 마스터: 관리자 접속 보안(VPN 허용 주소) */
+app.get('/api/admin/access', auth, (req, res) => res.json({ ...gate.status(req), idleMinutes: Math.round(idleMs() / 60e3) }));
+app.put('/api/admin/access', auth, (req, res) => { const r = gate.update(req, req.body || {}); if (r.error) return res.status(400).json(r); res.json({ ...gate.status(req), ok: true }); });
 require('./retention')({ app, auth, db, save, now, vault });
 require('./membership')({ app, auth, db, save, DATA_DIR, notifier, defaults: MEMBERSHIP_CONFIG, vault });
 
