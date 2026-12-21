@@ -1081,8 +1081,12 @@ function showLogin(msg) {
   document.body.innerHTML = `<div class="login"><form><h1>3일의약속</h1><p>관리자 로그인</p>${msg ? `<p class="hint" role="alert" style="margin:0 0 12px;color:var(--bad)">${esc(msg)}</p>` : ''}
     <div class="fld"><input class="inp" name="u" placeholder="아이디" autocomplete="username" style="height:46px"></div>
     <div class="fld"><input class="inp" name="p" type="password" placeholder="비밀번호" autocomplete="current-password" style="height:46px"></div>
-    <button class="btn btn-p">로그인</button><button type="button" class="btn" id="vpnHelp" style="margin-top:8px;width:100%">📲 다른 기기에 VPN 앱 설치하기</button>${window.BASE !== undefined ? '<p class="hint" style="margin-top:14px">데모 마스터: admin / admin1234<br>데모 일반 관리자: manager / manager1234</p>' : ''}</form></div>`;
+    <button class="btn btn-p">로그인</button><button type="button" class="btn" id="vpnHelp" style="margin-top:8px;width:100%">📲 다른 기기에 VPN 앱 설치하기</button>${window.AddHome && AddHome.canShow() ? '<div class="row" style="gap:8px;margin-top:8px"><button type="button" class="btn" id="homeAdmin" style="flex:1">🏠 관리자 바로가기</button><button type="button" class="btn" id="homeSite" style="flex:1">🌐 홈페이지 바로가기</button></div>' : ''}${window.BASE !== undefined ? '<p class="hint" style="margin-top:14px">데모 마스터: admin / admin1234<br>데모 일반 관리자: manager / manager1234</p>' : ''}</form></div>`;
   const form = $('form');
+  if ($('#homeAdmin')) {
+    $('#homeAdmin').onclick = () => AddHome.open({ name: '3일의약속 관리', icon: 'icons/icon-192.png', note: '바로가기를 눌러도 <b>VPN을 켠 상태</b>에서만 관리자 화면이 열립니다.' });
+    $('#homeSite').onclick = () => open('../?addhome=1', '_blank');
+  }
   $('#vpnHelp').onclick = () => dialog('VPN 앱 설치 안내', '<iframe src="vpn-help.html" title="VPN 앱 설치 안내" style="width:100%;height:68vh;border:0;border-radius:10px;background:#f6f3ee"></iframe>', [['닫기', 'btn-p', (c) => c()]]);
   form.onsubmit = async (e) => {
     e.preventDefault();
