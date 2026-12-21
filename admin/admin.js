@@ -1260,7 +1260,7 @@ SCREENS.settings = async (root) => {
     { key: 'kakaoClientSecret', label: '카카오 Client Secret (사용 시)', type: 'text', inputType: 'password' },
     { type: 'readonly', key: '_kh', label: '카카오 개발자 콘솔 설정', full: true, render: (d) => `플랫폼 Web 도메인: ${d.siteUrl || '홈페이지 주소'} · 카카오 로그인 Redirect URI: ${(d.siteUrl || 'https://도메인')}/api/kakao/callback · 동의항목: 카카오톡 메시지 전송` },
     { type: 'section', label: '사업자 정보 (하단)' }, { key: 'company', label: '상호', type: 'text' }, { key: 'ceo', label: '대표자', type: 'text' }, { key: 'address', label: '주소', type: 'text', full: true },
-    { key: 'bizNo', label: '사업자등록번호', type: 'text' }, { key: 'mailOrderNo', label: '통신판매업신고', type: 'text' }, { key: 'fax', label: '팩스', type: 'text' }, { key: 'email', label: '이메일', type: 'text' }, { key: 'corpEmail', label: '기업 제휴 담당 이메일', type: 'text' },
+    { key: 'bizNo', label: '사업자등록번호', type: 'text' }, { key: 'payAccount', label: '정산서 입금 계좌', type: 'text', placeholder: '예) ○○은행 000-000-000000 ㈜헬스조선', hint: '종이 정산서 결제정보 칸에 인쇄됩니다.' }, { key: 'mailOrderNo', label: '통신판매업신고', type: 'text' }, { key: 'fax', label: '팩스', type: 'text' }, { key: 'email', label: '이메일', type: 'text' }, { key: 'corpEmail', label: '기업 제휴 담당 이메일', type: 'text' },
     { key: 'privacyOfficer', label: '개인정보 보호책임자', type: 'text' }, { key: 'copyright', label: '저작권 문구', type: 'text' },
     { type: 'section', label: '장례 준비 체크리스트 (전화번호·상담 동의 후 다운로드)' },
     { key: 'checklistUrl', label: '체크리스트 파일', type: 'file', hint: 'PDF 권장 (20MB 이하). 고객이 전화번호를 넣고 상담에 동의하면 바로 내려받습니다. 신청 내역은 상담 관리에 유형 "체크리스트"로 쌓입니다.' },
@@ -1704,8 +1704,76 @@ SCREENS.retention = async (root) => {
   };
 };
 
+/** 고객 정산서: 종이 「상조서비스 비용정산서」와 같은 모양으로 A4 한 장 인쇄 */
+async function printPaperForm(f) {
+  const s = await api('/api/admin/settings');
+  if (!CACHE.staff) CACHE.staff = await api('/api/admin/staff').catch(() => []);
+  const st = (CACHE.staff || []).find((x) => x.id === f.staffId) || {};
+  const plain = (v) => (typeof v === 'string' && /^[\d\-\s]+$/.test(v) ? v : ''); // 잠겨 있으면(가림) 빈칸
+  const sv = f.services || {};
+  const box = (on) => `<span class="bx">${on ? '☑' : '☐'}</span>`;
+  const opt = (name, o) => `${box((sv[name] || []).includes(o))}${esc(o)}`;
+  const num = (name, k, u) => `${box(!!sv[name + '.' + k])}${esc(k)} <u>${esc(sv[name + '.' + k] || '\u00a0\u00a0\u00a0')}</u> ${esc(u)}`;
+  const svcRows = SVC.map(([g, rows]) => rows.map(([name, opts, nums = []], i) => {
+    const parts = name === '상복' || name === '접객도우미' ? [...nums.map(([k, u]) => num(name, k, u)), ...opts.map((o) => opt(name, o))] : [...opts.map((o) => opt(name, o)), ...nums.map(([k, u]) => num(name, k, u))];
+    return `<tr>${i === 0 ? `<th class="g" rowspan="${rows.length}">${esc(g)}</th>` : ''}<td class="it">${esc(name)}</td><td colspan="2" class="sv">${parts.join(' ')}</td></tr>`;
+  }).join('')).join('');
+  const lines = (rows, min) => { const r = (rows || []).slice(); while (r.length < min) r.push({}); return r.map((x) => `<tr><td class="c">${esc(x.name || '')}</td><td class="r">${x.price ? won(Math.abs(x.price)) : ''}</td><td>${esc(x.detail || '')}</td></tr>`).join(''); };
+  const ex = f.extraItems2 || [], dc = f.discountItems || [];
+  const total = settleTotal(f), grade = f.memberGrade || '일반회원';
+  const pm = f.payMethod || '', paid = +f.paidAmount || 0;
+  const cashOn = /현금|계좌|복합/.test(pm), cardOn = /카드|복합/.test(pm);
+  const pd = (f.payPromiseDate || '').split('-');
+  const logo = s.logoImage ? new URL(asset(s.logoImage), location.href).href : '';
+  track('고객 정산서 출력', '장례 진행', funeralFileBase(f));
+  const w = open('', '_blank');
+  const css = `@page{size:A4;margin:9mm 10mm}*{box-sizing:border-box}body{font-family:'Pretendard','Noto Sans KR','Noto Sans CJK KR',sans-serif;color:#111;margin:0 auto;max-width:190mm;font-size:10.5pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .top{position:relative;text-align:center;margin:4px 0 10px}.top h1{font-size:17pt;margin:0;letter-spacing:.04em}.top img{position:absolute;right:0;top:-6px;height:34px}
+    h2{font-size:11.5pt;margin:8px 0 3px}h2:before{content:'■ '}h2 small{float:right;font-weight:400;font-size:9.5pt}
+    table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #333;padding:2px 5px;height:20px;vertical-align:middle;word-break:keep-all}
+    th{background:#e9e9e9;font-weight:700;text-align:center}.g{width:13%}.it{width:13%;text-align:center}.sv{font-size:9.5pt}.c{text-align:center}.r{text-align:right;padding-right:8px}
+    .bx{font-size:11pt;margin:0 1px 0 4px}.sv .bx:first-child{margin-left:0}u{text-decoration:none;border-bottom:1px solid #333;display:inline-block;min-width:22px;text-align:center}
+    .dk{background:#555!important;color:#fff}.tot td,.tot th{font-weight:800}.big{font-size:12pt;font-weight:800}
+    .oath{break-inside:avoid;margin:10px 0 0;line-height:2;font-size:10.5pt;display:flex;justify-content:space-between}.oath .sg{text-align:right}.oath .sg span{display:inline-block;min-width:90px;border-bottom:1px solid #333;text-align:center}
+    .bar{position:sticky;top:0;background:#fff;padding:8px 0;text-align:right}.bar button{padding:8px 18px;font-size:14px;cursor:pointer}@media print{.bar{display:none}}`;
+  w.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${esc(funeralFileBase(f))}_상조서비스비용정산서</title><style>${css}</style></head><body>
+  <div class="bar"><button onclick="print()">인쇄 / PDF 저장</button></div><div class="sheet">
+  <div class="top"><h1>[상조서비스 비용정산서]</h1>${logo ? `<img src="${esc(logo)}" alt="${esc(s.siteName || '')}">` : ''}</div>
+  <h2>고객정보</h2>
+  <table><colgroup><col style="width:13%"><col style="width:37%"><col style="width:13%"><col style="width:37%"></colgroup>
+    <tr><th>회원명</th><td class="c">${esc(f.memberName || '')}</td><th>연락처</th><td class="c">${esc(f.memberPhone || '')}</td></tr>
+    <tr><th>회원등급</th><td>${box(grade === '플러스회원')}플러스회원 ${box(grade === '노란우산')}노란우산 ${box(grade === '일반회원')}일반회원</td><th>이용상품</th><td class="c">${esc(f.productName || '')}${f.baseAmount ? ` &lt;${grade !== '일반회원' ? esc(grade) + ' ' : ''}${won(f.baseAmount)}&gt;` : ''}</td></tr>
+    <tr><th>고인명</th><td>${esc(f.deceased || '')} <span style="float:right">(관계: ${esc(f.relation || '\u00a0\u00a0\u00a0\u00a0')})</span></td><th>장례식장</th><td class="c">${esc(f.funeralHall || '')}${f.hallRoom ? ` ${esc(f.hallRoom)} 호실` : ''}</td></tr></table>
+  <table style="border-top:0"><colgroup><col style="width:13%"><col style="width:17%"><col style="width:13%"><col style="width:22%"><col style="width:13%"><col style="width:22%"></colgroup>
+    <tr><th style="border-top:0">장례지도사</th><td class="c" style="border-top:0">${esc(f.staffName || '')}</td><th style="border-top:0">휴대폰번호</th><td class="c" style="border-top:0">${esc(plain(st.phone))}</td><th style="border-top:0">장례기간</th><td class="c" style="border-top:0">${esc((f.startDate || '').slice(5).replace('-', '/'))} ~ ${esc((f.endDate || '').slice(5).replace('-', '/'))}</td></tr></table>
+  <h2>정산금액</h2>
+  <table><colgroup><col style="width:13%"><col style="width:13%"><col style="width:22%"><col style="width:52%"></colgroup>
+    <tr><th colspan="2">구분</th><th colspan="2">서비스내용</th></tr>
+    ${svcRows}
+    <tr class="tot"><th colspan="2">상조 이용금액</th><td class="r big">${won(f.baseAmount)}</td><td class="dk"></td></tr>
+    <tr><th class="g" rowspan="${Math.max(4, ex.length) + 2}">추가품목</th><th>품목</th><th>금액</th><th>세부내용</th></tr>
+    ${lines(ex, 4)}
+    <tr class="tot"><th>Total</th><td class="r">${won(sumAmt(ex))}</td><td class="dk"></td></tr>
+    <tr><th class="g" rowspan="${Math.max(3, dc.length) + 2}">할인 및<br>미사용<br>품목</th><th>품목</th><th>금액</th><th>세부내용</th></tr>
+    ${lines(dc, 3)}
+    <tr class="tot"><th>Total</th><td class="r">${won(sumAmt(dc))}</td><td class="dk"></td></tr>
+    <tr class="tot"><th colspan="2">고객 정산금액</th><td class="r big">${won(total)}</td><td class="dk"></td></tr>
+    <tr><th colspan="2">의전팀장<br>기타사항</th><td colspan="2" style="height:44px;white-space:pre-wrap">${esc(f.staffNote || '')}</td></tr></table>
+  <h2>결제정보 ${s.payAccount ? `<small>(계좌정보 : ${esc(s.payAccount)})</small>` : ''}</h2>
+  <table><colgroup><col style="width:13%"><col style="width:22%"><col style="width:17%"><col style="width:16%"><col style="width:32%"></colgroup>
+    <tr><th>${box(cashOn)}현금</th><td class="r">${cashOn && paid ? `${pm && pm !== '현금' ? esc(pm) + ' ' : ''}${won(paid)}` : ''}원</td><th>현금영수증 발행</th><th>발행인 성명</th><th>발행번호</th></tr>
+    <tr><th>${box(cardOn)}카드</th><td class="r">${cardOn && !cashOn && paid ? won(paid) : ''}원</td><td class="c">${box(f.cashReceipt === '발행')}발행 ${box(f.cashReceipt === '미발행')}미발행</td><td class="c">${esc(f.receiptName || '')}</td><td class="c">${esc(f.receiptNo || '')}</td></tr></table>
+  <div class="oath"><div>본인은 상기 정산내역에 대해 설명을 들었으며,<br>정산금액을 <u>${esc((pd[0] || '').slice(2))}</u> 년 <u>${esc(pd[1] ? String(+pd[1]) : '')}</u> 월 <u>${esc(pd[2] ? String(+pd[2]) : '')}</u> 일 전액 지불하기로 합니다.</div>
+    <div class="sg">회원(상주) <span>&nbsp;</span> (서명)<br>장례지도사 <span>${esc(f.staffName || '')}</span> (서명)</div></div></div>
+  <script>/* 무조건 A4 한 장: 항목이 많으면 그만큼 줄여서 인쇄 */
+  const fit = () => { const el = document.querySelector('.sheet'), max = 1030; el.style.zoom = 1; if (el.scrollHeight > max) el.style.zoom = (max / el.scrollHeight - 0.005).toFixed(3); }; addEventListener('load', fit); addEventListener('beforeprint', fit);<\/script>
+  </body></html>`);
+  w.document.close();
+}
+
 /* 정산서 인쇄 (고객 결제정산서 / 의전팀 정산서) */
 async function printStatement(f, kind = 'customer') {
+  if (kind !== 'team') return printPaperForm(f);
   const s = await api('/api/admin/settings');
   const isTeam = kind === 'team';
   const items = isTeam ? f.teamItems || [] : f.customerItems || [];
@@ -1723,17 +1791,7 @@ async function printStatement(f, kind = 'customer') {
     <tr><th>장례식장</th><td>${esc(f.funeralHall)}</td><th>일정</th><td>${esc(f.startDate || '')} ~ ${esc(f.endDate || '')}</td></tr>
     <tr><th>장지</th><td>${esc(f.burial || '')}</td><th>의전팀장</th><td>${esc(f.staffName || '')}</td></tr></table>`;
   let body;
-  if (!isTeam) {
-    body = `<table><tr><th style="width:13%">구분</th><th>항목</th><th>내용</th><th class="c" style="width:7%">수량</th><th class="r" style="width:13%">단가</th><th class="r" style="width:14%">금액</th></tr>
-      ${items.map((r) => `<tr><td>${esc(r.category)}</td><td>${esc(r.name)}</td><td>${esc(r.detail || '')}</td><td class="c">${esc(r.qty)}</td><td class="r">${won(r.price)}</td><td class="r">${won(lineAmt(r))}</td></tr>`).join('')}
-      <tr><td colspan="5">소계</td><td class="r">${won(sub)}</td></tr>
-      ${+f.discount ? `<tr><td colspan="5">할인</td><td class="r">-${won(f.discount)}</td></tr>` : ''}
-      <tr class="tot"><td colspan="5">결제 합계</td><td class="r">${won(sub - (+f.discount || 0))}원</td></tr>
-      <tr><td colspan="5">입금액 ${f.payMethod ? '(' + esc(f.payMethod) + ')' : ''}</td><td class="r">${won(f.paidAmount)}원</td></tr>
-      <tr><td colspan="5"><b>남은 금액</b></td><td class="r"><b>${won(Math.max(0, sub - (+f.discount || 0) - (+f.paidAmount || 0)))}원</b></td></tr></table>
-      <p class="note">※ 장례식장 시설 사용료·식대, 화장장·장지 비용은 해당 시설에 직접 지불하시는 비용으로 본 정산서에 포함되지 않습니다.<br>※ 정찰 가격표 기준이며, 사용하신 항목만 정산되었습니다.</p>
-      <div class="sign"><div>상주 확인 (서명)</div><div>${esc(s.company)} 담당 ${esc(f.staffName || '')} (인)</div></div>`;
-  } else {
+  {
     const byPayee = {}; items.forEach((r) => { const k = r.payee || '(미지정)'; byPayee[k] = (byPayee[k] || 0) + lineAmt(r); });
     const paid = items.filter((r) => r.paid).reduce((a, r) => a + lineAmt(r), 0);
     body = `<table><tr><th style="width:10%">구분</th><th>항목</th><th style="width:16%">지급 대상</th><th class="c" style="width:7%">수량</th><th class="r" style="width:12%">단가</th><th class="r" style="width:13%">금액</th><th class="c" style="width:8%">지급</th></tr>
