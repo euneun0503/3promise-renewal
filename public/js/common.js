@@ -167,7 +167,7 @@ function renderFloat(site) {
   $('.top-btn', f).onclick = () => scrollTo({ top: 0, behavior: 'smooth' });
   const m = document.createElement('div');
   m.className = 'mbar';
-  m.innerHTML = `<button type="button" class="cs" data-consult>${icon('receipt')} 상담하기</button><a href="${tel(s.phoneConsult)}">${icon('chat')} 장례상담</a><a class="emg" href="${tel(s.phoneEmergency)}">${icon('phone')} 긴급접수 ${esc(s.phoneEmergency)}</a>`;
+  m.innerHTML = `<button type="button" class="cs" data-consult>${icon('receipt')} 상담하기</button><a href="${tel(s.phoneConsult)}">${icon('chat')} 장례상담</a><a class="emg" href="${tel(s.phoneEmergency)}" aria-label="24시간 긴급접수 ${esc(s.phoneEmergency)} 전화걸기">${icon('phone')} 긴급접수</a>`;
   document.body.appendChild(m);
 }
 
