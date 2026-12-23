@@ -607,7 +607,7 @@ async function listScreen(root, cfg) {
   if (cfg.desc) root.appendChild(h(`<p class="desc">${cfg.desc}</p>`));
   if (cfg.top) { const slot = h('<div class="list-top"></div>'); root.appendChild(slot); setTimeout(() => cfg.top(slot, () => reload())); }
   const tb = h(`<div class="toolbar"><input class="inp search" placeholder="검색 (${esc((cfg.searchLabel || '이름, 제목'))})">${(cfg.filters || []).map((f) => `<select class="sel" data-f="${f.key}"><option value="">${esc(f.label)} 전체</option>${(typeof f.options === 'function' ? f.options() : f.options).map((o) => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}">${esc(l)}</option>`; }).join('')}</select>`).join('')}<span class="sp"></span></div>`);
-  if (cfg.csv) tb.appendChild(btn('엑셀 다운로드', '', () => downloadXlsx(cfg, lastList)));
+  if (cfg.csv) tb.appendChild(btn(cfg.bulkActions ? '전체 엑셀' : '엑셀 다운로드', '', () => downloadXlsx(cfg, lastList)));
   (cfg.tools || []).forEach((t) => tb.appendChild(btn(t.label, t.cls, () => t.fn(reload))));
   if (cfg.fields && cfg.create !== false) tb.appendChild(btn('＋ 새로 등록', 'btn-p', () => openForm(cfg, null, reload)));
   root.appendChild(tb);
@@ -632,15 +632,19 @@ async function listScreen(root, cfg) {
     let ok = 0; for (const id of ids) { try { await api(`/api/admin/${cfg.col}/${id}`, { method: 'DELETE' }); ok++; } catch {} }
     sel.clear(); toast(`${ok}건을 삭제했습니다`); reload();
   }) : null;
-  if (bulkBtn) { bulkBtn.disabled = true; tb.insertBefore(bulkBtn, $('.sp', tb).nextSibling); }
+  if (bulkBtn && !cfg.bulkActions) { bulkBtn.disabled = true; tb.insertBefore(bulkBtn, $('.sp', tb).nextSibling); }
+  // 체크한 항목에 할 일 (엑셀·정산서 등) — 왼쪽 체크칸으로 고른 뒤 상단 버튼으로 실행
+  const bulkActs = (cfg.bulkActions || []).map((a) => { const b = btn(a.label, a.cls || '', async () => { const picked = rows.filter((r) => sel.has(r.id)); if (!picked.length) return toast('먼저 왼쪽 칸을 체크해 주세요', 1); if (a.single && picked.length > 1) return toast(`${a.label}는 한 건씩 체크해 주세요`, 1); await a.fn(picked, reload); }); b.disabled = true; b.dataset.bulk = a.label; return b; });
+  if (bulkActs.length) { const grp = h('<div class="bulk-bar" hidden><b class="bulk-n"></b><span class="bulk-sep"></span></div>'); bulkActs.forEach((b) => grp.appendChild(b)); if (bulkBtn) { bulkBtn.textContent = '삭제'; grp.appendChild(bulkBtn); } const clr = h('<button type="button" class="bulk-clear">선택 해제</button>'); clr.onclick = () => { sel.clear(); draw(); }; grp.appendChild(clr); root.appendChild(grp); }
   const card = h('<div class="card"><div class="tw"><table class="t"><thead></thead><tbody></tbody></table></div><div class="toolbar" style="padding:12px 16px;margin:0"><span class="cnt hint" style="margin:0"></span><span class="sp"></span><span class="pg"></span></div></div>');
   root.appendChild(card);
   if (cfg.filterPreset) Object.entries(cfg.filterPreset).forEach(([k, v]) => { const s = $(`[data-f="${k}"]`, tb); if (s) s.value = v; });
 
   const cols = cfg.columns;
-  const ck = !!cfg.bulkDelete;
-  $('thead', card).innerHTML = `<tr>${ck ? '<th class="ck"><input type="checkbox" data-ckall aria-label="이 쪽 전체 선택"></th>' : ''}${cols.map((c) => `<th class="${c.num ? 'num' : ''}">${esc(c.label)}</th>`).join('')}<th></th></tr>`;
-  const syncSel = () => { if (!ck) return; const boxes = $$('[data-ck]', card); const all = $('[data-ckall]', card); all.checked = boxes.length > 0 && boxes.every((b) => b.checked); all.indeterminate = !all.checked && boxes.some((b) => b.checked); bulkBtn.disabled = !sel.size; bulkBtn.textContent = sel.size ? `선택 삭제 (${sel.size})` : '선택 삭제'; };
+  const ck = !!(cfg.bulkDelete || cfg.bulkActions);
+  const hasActs = !!((cfg.rowActions || []).length || cfg.copy || cfg.del !== false);
+  $('thead', card).innerHTML = `<tr>${ck ? '<th class="ck"><input type="checkbox" data-ckall aria-label="이 쪽 전체 선택"></th>' : ''}${cols.map((c) => `<th class="${c.num ? 'num' : ''}">${esc(c.label)}</th>`).join('')}${hasActs ? '<th></th>' : ''}</tr>`;
+  const syncSel = () => { if (!ck) return; const boxes = $$('[data-ck]', card); const all = $('[data-ckall]', card); all.checked = boxes.length > 0 && boxes.every((b) => b.checked); all.indeterminate = !all.checked && boxes.some((b) => b.checked); if (bulkActs.length) { const bar = $('.bulk-bar', root); bar.hidden = !sel.size; $('.bulk-n', bar).textContent = `${sel.size}건 선택됨`; bulkActs.forEach((b) => { b.disabled = !sel.size; }); if (bulkBtn) bulkBtn.disabled = !sel.size; } else if (bulkBtn) { bulkBtn.disabled = !sel.size; bulkBtn.textContent = sel.size ? `선택 삭제 (${sel.size})` : '선택 삭제'; } };
   const draw = () => {
     const q = $('.search', tb).value.trim();
     const fs = $$('[data-f]', tb).filter((s) => s.value);
@@ -650,7 +654,7 @@ async function listScreen(root, cfg) {
     const pages = Math.max(1, Math.ceil(list.length / per)); page = Math.min(page, pages);
     const view = list.slice((page - 1) * per, page * per);
     $('tbody', card).innerHTML = view.length ? view.map((r) => `<tr data-id="${r.id}" class="${cfg.fields || cfg.onRow ? 'click' : ''}">${ck ? `<td class="ck"><input type="checkbox" data-ck ${sel.has(r.id) ? 'checked' : ''} aria-label="선택"></td>` : ''}${cols.map((c) => `<td class="${c.num ? 'num' : ''}">${c.toggle ? `<label class="sw" data-tg="${c.key}"><input type="checkbox" ${r[c.key] ? 'checked' : ''}><span></span></label>` : c.render ? c.render(r) : esc(r[c.key] ?? '')}</td>`).join('')}
-      <td class="acts">${(cfg.rowActions || []).map((a) => `<button class="btn btn-xs" data-ra="${a.key}">${a.label}</button>`).join('')}${cfg.copy ? '<button class="btn btn-xs" data-act="copy">복제</button>' : ''}${cfg.del !== false ? '<button class="btn btn-xs btn-d" data-act="del">삭제</button>' : ''}</td></tr>`).join('') : `<tr><td colspan="${cols.length + 1 + (ck ? 1 : 0)}" class="empty">${q || fs.length ? '검색 결과가 없습니다.' : '등록된 항목이 없습니다.'}</td></tr>`;
+      ${hasActs ? `<td class="acts">${(cfg.rowActions || []).map((a) => `<button class="btn btn-xs" data-ra="${a.key}">${a.label}</button>`).join('')}${cfg.copy ? '<button class="btn btn-xs" data-act="copy">복제</button>' : ''}${cfg.del !== false ? '<button class="btn btn-xs btn-d" data-act="del">삭제</button>' : ''}</td>` : ''}</tr>`).join('') : `<tr><td colspan="${cols.length + (hasActs ? 1 : 0) + (ck ? 1 : 0)}" class="empty">${q || fs.length ? '검색 결과가 없습니다.' : '등록된 항목이 없습니다.'}</td></tr>`;
     $('.cnt', card).textContent = `총 ${list.length}건`;
     $('.pg', card).innerHTML = pages > 1 ? Array.from({ length: pages }, (_, i) => `<button class="btn btn-xs ${i + 1 === page ? 'btn-p' : ''}" data-pg="${i + 1}">${i + 1}</button>`).join(' ') : '';
     syncSel();
@@ -1605,10 +1609,11 @@ SCREENS.funerals = async (root) => {
     col: 'funerals', title: '장례', wide: true, csv: true, search: ['no', 'deceased', 'chiefMourner', 'chiefPhone', 'funeralHall'], searchLabel: '접수번호, 고인, 상주, 장례식장',
     desc: '장례 접수부터 발인·정산까지 관리합니다. <b>고객 결제 정산</b>과 <b>의전팀 정산</b>을 항목별 금액으로 따로 적고, 각각 정산서를 인쇄할 수 있습니다.',
     filters: [{ key: 'status', label: '진행', options: Object.keys(ST_FUN) }, { key: 'payStatus', label: '고객 정산', options: Object.keys(ST_PAY) }, { key: 'payoutStatus', label: '팀장 지급', options: Object.keys(ST_PAYOUT) }],
-    rowActions: [{ key: 'xl', label: '엑셀', fn: (r) => downloadFuneralXlsx(r) }, { key: 'pc', label: '고객 정산서', fn: (r) => printStatement(migrateFuneral({ ...r }), 'customer') }, { key: 'pt', label: '의전팀 정산서', fn: (r) => printStatement(migrateFuneral({ ...r }), 'team') }],
+    bulkDelete: true, del: false,
+    bulkActions: [{ label: '선택 엑셀', fn: (list) => (list.length === 1 ? downloadFuneralXlsx(list[0]) : downloadXlsx(cfg, list, '장례_선택')) }, { label: '고객 정산서', single: true, fn: (list) => printStatement(migrateFuneral({ ...list[0] }), 'customer') }, { label: '의전팀 정산서', single: true, fn: (list) => printStatement(migrateFuneral({ ...list[0] }), 'team') }],
     sort: (a, b) => (b.startDate || '').localeCompare(a.startDate || ''),
-    columns: [{ label: '진행', render: (r) => pill(r.status, ST_FUN) }, { label: '접수번호', key: 'no' }, { label: '고인', render: (r) => `<span class="strong">${esc(r.deceased || '-')}</span>` }, { label: '상주', render: (r) => `${esc(r.chiefMourner)}<div class="sub">${esc(maskP(r.chiefPhone))}</div>` }, { label: '장례식장', key: 'funeralHall' }, { label: '상품', key: 'productName' }, { label: '의전팀', render: (r) => r.staffId ? `${esc(r.staffTeam || '')}<div class="sub">${esc(r.staffName || '')}</div>` : '<span class="hint" style="margin:0">미배정</span>' }, { label: '일정', render: (r) => `${esc(r.startDate || '')} ~ ${esc(r.endDate || '')}` },
-      { label: '고객 정산', num: true, render: (r) => `<b>${won(r.totalAmount)}</b><div class="sub">${pill(r.payStatus, ST_PAY)}</div>` }, { label: '팀장 지급', num: true, render: (r) => r.staffId ? `${won(r.payout ?? 0)}<div class="sub">${pill(r.payoutStatus || '미지급', ST_PAYOUT)}${r.fee ? ` <span class="hint" style="margin:0">수수료 ${won(r.fee)}</span>` : ''}</div>` : '<span class="hint" style="margin:0">미배정</span>' }],
+    columns: [{ label: '진행', render: (r) => pill(r.status, ST_FUN) }, { label: '접수번호', render: (r) => `<span class="no-s">${esc(r.no || '')}</span>` }, { label: '고인', render: (r) => `<span class="strong" style="white-space:nowrap">${esc(r.deceased || '-')}</span>` }, { label: '상주', render: (r) => `<span style="white-space:nowrap">${esc(r.chiefMourner)}</span><div class="sub" style="white-space:nowrap">${esc(maskP(r.chiefPhone))}</div>` }, { label: '장례식장', render: (r) => `<span style="display:inline-block;min-width:118px;word-break:keep-all">${esc(r.funeralHall || '')}</span>` }, { label: '상품', render: (r) => `<span style="white-space:nowrap">${esc(r.productName || '')}</span>` }, { label: '의전팀', render: (r) => r.staffId ? `<span style="white-space:nowrap">${esc(r.staffTeam || '')}</span><div class="sub" style="white-space:nowrap">${esc(r.staffName || '')}</div>` : '<span class="hint" style="margin:0">미배정</span>' }, { label: '일정', render: (r) => `<span class="rg2">${esc(r.startDate || '')}${r.endDate ? `<small>~ ${esc(r.endDate)}</small>` : ''}</span>` },
+      { label: '고객 정산', num: true, render: (r) => `<b style="white-space:nowrap">${won(r.totalAmount)}</b><div class="sub">${pill(r.payStatus, ST_PAY)}</div>` }, { label: '팀장 지급', num: true, render: (r) => r.staffId ? `<b style="white-space:nowrap">${won(r.payout ?? 0)}</b><div class="sub">${pill(r.payoutStatus || '미지급', ST_PAYOUT)}</div>${r.fee ? `<div class="sub" style="white-space:nowrap">수수료 ${won(r.fee)}</div>` : ''}` : '<span class="hint" style="margin:0">미배정</span>' }],
     defaults: () => ({ status: '접수', payStatus: '미납', startDate: new Date().toISOString().slice(0, 10), memberGrade: '일반회원', services: {}, extraItems2: [], discountItems: [], teamItems: [], paidAmount: 0, feeType: '비율', feeValue: 0, payoutStatus: '미지급', photos: [] }),
     fields: [
       { type: 'section', label: '■ 고객정보 (종이 정산서와 같은 순서)' },
