@@ -47,24 +47,17 @@ cd "$APP_DIR" && npm ci --omit=dev
 # ── 3. 서버 설정 파일 (비밀 값은 여기에만) ─────────────────
 say "3/7 서버 설정 파일"
 mkdir -p "$BACKUP_DIR/logs"; chmod 700 "$BACKUP_DIR"
-if [ ! -f ecosystem.config.js ]; then
-  VAULT_KEY=$(openssl rand -base64 48 | tr -d '\n')
-  cat > ecosystem.config.js <<EOF
-module.exports = { apps: [{ name: '3promise', script: 'server.js', cwd: '$APP_DIR',
-  env: {
-    PORT: '$PORT',
-    BEHIND_PROXY: '1',
-    COOKIE_SECURE: '$([ -n "$DOMAIN" ] && echo 1 || echo 0)',
-    ADMIN_ALLOW_IPS: '10.8.0.0/24',
-    VAULT_KEY: '$VAULT_KEY',
-    LOG_BACKUP_DIR: '$BACKUP_DIR/logs',
-  } }] };
-EOF
-  chmod 600 ecosystem.config.js
-else warn "설정 파일이 이미 있어 그대로 둡니다 (서버 열쇠 유지)"; fi
-# 같은 값을 server.env 에도 둠 (홈페이지 프로그램이 직접 읽음 — PM2가 설정을 못 넘겨도 VPN 제한·서버 열쇠 적용)
-node -e 'const e=require(process.argv[1]).apps[0].env;require("fs").writeFileSync(process.argv[2],Object.entries(e).map(([k,v])=>k+"="+v).join("\n")+"\n",{mode:0o600})' "$APP_DIR/ecosystem.config.js" "$APP_DIR/server.env"
-chmod 600 "$APP_DIR/server.env"
+# 비밀 값·서버 설정은 server.env 한 곳에 (git 에 안 올라감). 이미 있는 값은 그대로 두고 빠진 것만 채움 → 다시 실행해도 서버 열쇠 유지
+ENVF="$APP_DIR/server.env"; touch "$ENVF"; chmod 600 "$ENVF"
+addkv() { grep -q "^$1=" "$ENVF" || echo "$1=$2" >> "$ENVF"; }
+addkv NODE_ENV production
+addkv PORT "$PORT"
+addkv BEHIND_PROXY 1
+addkv COOKIE_SECURE "$([ -n "$DOMAIN" ] && echo 1 || echo 0)"
+addkv ADMIN_ALLOW_IPS 10.8.0.0/24
+addkv LOG_BACKUP_DIR "$BACKUP_DIR/logs"
+grep -q '^VAULT_KEY=' "$ENVF" || echo "VAULT_KEY=$(openssl rand -base64 48 | tr -d '\n')" >> "$ENVF"
+echo "서버 설정 파일: $ENVF ($(grep -c = "$ENVF")개 항목)"
 
 # ── 4. 실행 (재부팅해도 자동) ─────────────────────────────
 say "4/7 홈페이지 켜기"
@@ -155,6 +148,6 @@ cat <<EOF
  5) 샘플 데이터·데모 manager 계정 지우기, 결제·문자·메일·정산서 입금 계좌 입력
 
 업데이트할 때:  sudo bash $APP_DIR/scripts/server-setup.sh   (데이터·서버 열쇠는 그대로)
-급할 때 VPN 제한 풀기:  $APP_DIR/ecosystem.config.js 에 ADMIN_GATE_OFF: '1' 추가 → (카페24) sudo -u appuser pm2 reload 3promise
+급할 때 VPN 제한 풀기:  $APP_DIR/server.env 에 ADMIN_GATE_OFF=1 한 줄 추가 → (카페24) sudo -u appuser pm2 restart 3promise
 =================================================
 EOF
