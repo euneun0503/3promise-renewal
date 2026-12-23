@@ -1094,7 +1094,9 @@ body:has(.consult-modal) .mbar, body:has(.consult-modal) .float { display: none;
    · 카드 제목→본문 8 / 6  · 목록 줄 사이 8 / 6        · 안내문(※) 위 24 / 20                        */
 html.tight { --fs: calc(var(--fs-pc) * 1.2); --muted: #4d4c46; }
 html.tight body { line-height: 1.6; letter-spacing: -0.02em; }
-html.tight .sec-title, html.tight .hero h1, html.tight .sub-hero h1, html.tight h2, html.tight h3 { letter-spacing: -0.035em; line-height: 1.32; }
+html.tight .sec-title, html.tight .hero h1, html.tight .sub-hero h1, html.tight h2, html.tight h3 { letter-spacing: -0.035em; line-height: 1.32; text-wrap: balance; }
+/* 제목이 넘칠 때 뜻이 끊기지 않게: 낱말 단위 + 두 줄 길이를 비슷하게 (예: 장례 이후까지 / 이어지는 약속) */
+html.tight .sec-desc, html.tight .hero p { text-wrap: pretty; }
 html.tight .eyebrow { font-size: calc(15px * var(--fs-pc)); letter-spacing: .04em; text-transform: none; margin-bottom: 10px; }
 html.tight .hero-eyebrow { letter-spacing: .02em; margin-bottom: 14px; }
 html.tight .sec-desc, html.tight .hero p, html.tight .promise-grid p, html.tight .prod li, html.tight .prod .sum, html.tight .inc-grid p, html.tight .sec p, html.tight .stats span { font-weight: 500; }
