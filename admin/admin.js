@@ -1401,9 +1401,13 @@ SCREENS.content = async (root) => {
 /* 상담신청 */
 const INQ_CATS = ['일반상담', '플러스회원', '법인제휴'];
 const INQ_TYPES = ['긴급접수', '사전상담', '장지상담', '체크리스트', '기타'];
-function inqCat(r) { return pill(r.category || '일반상담', { 플러스회원: 'acc', 법인제휴: 'info' }) + (r._cus && r._cus.member && r.category === '법인제휴' ? ' ' + pill('플러스회원', { 플러스회원: 'acc' }) : ''); }
+const CAT_SHORT = { 일반상담: '일반', 플러스회원: '플러스', 법인제휴: '법인' };
+const catPill = (c) => `<span class="pill ${{ 플러스회원: 'acc', 법인제휴: 'info' }[c] || ''}" title="${esc(c)}" style="white-space:nowrap">${esc(CAT_SHORT[c] || c)}</span>`;
+function inqCat(r) { const c = r.category || '일반상담'; return catPill(c) + (r._cus && r._cus.member && c === '법인제휴' ? ' ' + catPill('플러스회원') : ''); }
+/** 지역 두 줄: "서울 중구" → 서울 / 중구 */
+function regionCell(v) { const t = String(v || '').trim(); if (!t) return ''; const [a, ...b] = t.split(/\s+/); return `<span class="rg2">${esc(a)}${b.length ? `<small>${esc(b.join(' '))}</small>` : ''}</span>`; }
 /** 상담 목록: 이 사람이 기존 고객인지·장례를 했는지 한눈에 */
-function inqCus(r) { const x = r._cus || {}; const t = []; if (x.customerNo) t.push(`<span title="고객 DB에 등록된 사람입니다 (고객번호 ${esc(x.customerNo)})">${pill('고객DB 등록', { 고객DB등록: 'info', '고객DB 등록': 'info' })}<span class="sub" style="display:inline;margin-left:4px">${esc(x.customerNo)}</span></span>`); else t.push('<span class="hint" style="margin:0">상담만</span>'); if (x.funerals) t.push(`⚱ ${x.funerals}회`); if (x.prior) t.push(`<span class="sub">이전 상담 ${x.prior}회</span>`); return t.join(' '); }
+function inqCus(r) { const x = r._cus || {}; const t = []; if (x.customerNo) t.push(`<span title="고객 DB에 등록된 사람입니다 (고객번호 ${esc(x.customerNo)})">${pill('고객DB 등록', { 고객DB등록: 'info', '고객DB 등록': 'info' })}<span class="sub" style="display:inline;margin-left:4px">${esc(x.customerNo)}</span></span>`); else t.push('<span class="hint" style="margin:0">상담만</span>'); if (x.funerals) t.push(`<span style="white-space:nowrap">⚱ 장례 ${x.funerals}회</span>`); if (x.prior) t.push(`<span class="sub" style="white-space:nowrap">이전 상담 ${x.prior}회</span>`); return `<div style="display:grid;gap:3px;justify-items:start">${t.join('')}</div>`; }
 SCREENS.inquiries = async (root) => {
   await listScreen(root, {
     col: 'inquiries', csv: true, search: ['name', 'phone', 'message', 'no', 'region'], searchLabel: '이름, 연락처(뒷자리 4자리), 내용',
@@ -1412,7 +1416,7 @@ SCREENS.inquiries = async (root) => {
     tabs: { key: 'category', options: () => [['', '전체'], ...INQ_CATS.map((c) => [c, c])] },
     filters: [{ key: 'type', label: '접수 유형', options: INQ_TYPES }, { key: 'status', label: '상태', options: Object.keys(ST_INQ) }],
     sort: (a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''),
-    columns: [{ label: '상태', render: (r) => pill(r.status, ST_INQ) }, { label: '접수번호', key: 'no' }, { label: '이름', render: (r) => `<span class="strong" style="white-space:nowrap">${esc(r.name)}</span>` }, { label: '연락처', render: (r) => `<span style="white-space:nowrap">${esc(maskP(r.phone))}</span>` }, { label: '구분', render: inqCat }, { label: '접수 유형', render: (r) => (r.type === '긴급접수' ? pill('긴급접수', { 긴급접수: 'bad' }) : esc(r.type || '')) }, { label: '고객 여부', render: inqCus }, { label: '관심상품', key: 'product' }, { label: '지역', key: 'region' }, { label: '담당', render: (r) => `<span style="white-space:nowrap">${esc(r.manager || '')}</span>` }, { label: '접수일시', render: (r) => dt(r.createdAt) }],
+    columns: [{ label: '상태', render: (r) => pill(r.status, ST_INQ) }, { label: '접수번호', render: (r) => `<span class="no-s">${esc(r.no || '')}</span>` }, { label: '이름', render: (r) => `<span class="strong" style="white-space:nowrap">${esc(r.name)}</span>` }, { label: '연락처', render: (r) => `<span style="white-space:nowrap">${esc(maskP(r.phone))}</span>` }, { label: '구분', render: inqCat }, { label: '접수 유형', render: (r) => (r.type === '긴급접수' ? pill('긴급접수', { 긴급접수: 'bad' }) : esc(r.type || '')) }, { label: '고객 여부', render: inqCus }, { label: '관심상품', render: (r) => `<span style="white-space:nowrap">${esc(r.product || '')}</span>` }, { label: '지역', render: (r) => regionCell(r.region) }, { label: '담당', render: (r) => `<span style="white-space:nowrap">${esc(r.manager || '')}</span>` }, { label: '접수일시', render: (r) => { const d = dt(r.createdAt); const [a, b] = d.split(/\s+(?=\d{1,2}:)/); return `<span class="rg2">${esc(a || '')}${b ? `<small>${esc(b)}</small>` : ''}</span>`; } }],
     tools: [{ label: '＋ 전화 상담 등록', cls: 'btn-p', fn: (reload) => inquiryDetail(null, reload) }],
     onRow: (r, reload) => inquiryDetail(r, reload),
   });
