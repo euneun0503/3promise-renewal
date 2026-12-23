@@ -138,7 +138,7 @@ EOF
 cat <<EOF
 
 ==================== 설치 끝 ====================
-홈페이지 : ${DOMAIN:+https://$DOMAIN}${DOMAIN:-http://$PUBIP}
+홈페이지 : $([ -n "$DOMAIN" ] && echo "https://$DOMAIN" || echo "http://$PUBIP")
 관리자   : 위 주소 + /admin  (VPN을 켠 기기에서만 열립니다)
 
 남은 일 (사람이 직접):
