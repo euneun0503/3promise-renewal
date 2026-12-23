@@ -73,6 +73,12 @@ const lg = await call(`/api/admin/customers/${cu.body.id}/log`, { method: 'POST'
     const html=await (await fetch(base+'/page.html?p=jangji')).text();assert.match(html,/<title>장지 안내 검증<\/title>/);assert.match(html,/data-geo-rendered="1"/);
     const publicHome=await (await fetch(base+'/')).text();assert.doesNotMatch(publicHome,/PRIVATE_GEO_TEST|PRIVATE_QUESTION_TEST/);
     const siteAfter=await call('/api/site');assert.doesNotMatch(JSON.stringify(siteAfter.body),/PRIVATE_GEO_TEST|PRIVATE_QUESTION_TEST/);
+    // 장례 준비 체크리스트 끄기 → 모든 페이지 공통 데이터에서 상단 띠·파일이 빠지고, 켜면 돌아옴
+    const ck0 = (await call('/api/site')).body; assert.ok(ck0.settings.checklistUrl && ck0.banners.some((b) => /checklist/.test(b.buttonLink || '')), '체크리스트 켜짐');
+    await call('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ checklistOn: false }) });
+    const ck1 = (await call('/api/site')).body; assert.equal(ck1.settings.checklistUrl, ''); assert.ok(!ck1.banners.some((b) => /checklist|체크리스트/.test(`${b.buttonLink} ${b.title}`)), '끄면 상단 띠 빠짐');
+    await call('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ checklistOn: true }) });
+    assert.ok((await call('/api/site')).body.settings.checklistUrl, '켜면 다시 나옴');
     const acc = await call('/api/admin/sns/accounts', { method: 'POST', body: JSON.stringify({ channel: 'naverblog', accountName: 't', password: 'secret' }) });
     assert.equal(acc.body.passwordSet, true); assert.equal(acc.body.password, undefined);
     const raw = JSON.parse(fs.readFileSync(dbFile, 'utf8'));

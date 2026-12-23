@@ -273,15 +273,18 @@ app.get('/sitemap.xml',(req,res)=>res.type('application/xml').send(geo().sitemap
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h', setHeaders: (res, f) => { if (/\.(html?|js|css)$/.test(f) && !/[\\/]vendor[\\/]/.test(f)) res.set('Cache-Control', 'no-cache'); else if (/[\\/](vendor|fonts)[\\/]/.test(f)) res.set('Cache-Control', 'public, max-age=604800'); } }));
 
 /* ===== 공개 API ===== */
+const isCkBanner = (b) => /checklist|체크리스트/i.test(`${b.buttonLink || ''} ${b.title || ''} ${b.subtitle || ''}`);
 app.get('/api/site', (req, res) => {
   const d = today();
   const inPeriod = (x) => (!x.startDate || x.startDate <= d) && (!x.endDate || x.endDate >= d);
   const sortBy = (a, b) => (a.order ?? 0) - (b.order ?? 0);
   const { kakaoRestKey, kakaoClientSecret, teamRates, retentionDays, ...pub } = db.settings;
+  // 장례 준비 체크리스트를 끄면 모든 페이지에서 상단 띠·버튼·카드·다운로드가 함께 빠짐
+  const ckOff = db.settings.checklistOn === false;
   res.json({
-    settings: { ...pub, kakaoMemo: !!kakaoRestKey },
+    settings: { ...pub, kakaoMemo: !!kakaoRestKey, ...(ckOff ? { checklistUrl: '' } : {}) },
     content: db.content,
-    banners: db.banners.filter((b) => b.active && inPeriod(b)).sort(sortBy),
+    banners: db.banners.filter((b) => b.active && inPeriod(b) && !(ckOff && isCkBanner(b))).sort(sortBy),
     popups: db.popups.filter((p) => p.active && inPeriod(p)).sort(sortBy),
     products: db.products.filter((p) => p.visible).sort(sortBy),
     extras: db.extras.filter((p) => p.visible !== false).sort(sortBy),

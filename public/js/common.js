@@ -79,7 +79,8 @@ try { const t = JSON.parse(localStorage.getItem('site_typo') || 'null'); if (t &
 async function bootSite() {
   const site = await api('/api/site');
   // 장례 준비 체크리스트 끄기: 관리자 설정에서 끄면 상단 띠·오른쪽 버튼·홈 카드·다운로드 창이 모두 사라짐
-  if (site.settings && site.settings.checklistOn === false) { site.settings.checklistUrl = ''; site.banners = (site.banners || []).filter((b) => !/#checklist/.test(b.buttonLink || '')); }
+  if (site.settings && site.settings.checklistOn === false) { site.settings.checklistUrl = ''; site.banners = (site.banners || []).filter((b) => !/checklist|체크리스트/i.test(`${b.buttonLink || ''} ${b.title || ''} ${b.subtitle || ''}`)); }
+  document.documentElement.classList.toggle('ck-off', !!(site.settings && (site.settings.checklistOn === false || !site.settings.checklistUrl)));
   window.SITE = site;
   const s = site.settings;
   document.documentElement.style.setProperty('--accent', s.accentColor || '#a8834f');
