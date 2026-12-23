@@ -5,7 +5,10 @@ set -euo pipefail
 
 REPO="https://github.com/euneun0503/3promise-renewal.git"
 APP_DIR="${APP_DIR:-/opt/3promise}"
-PORT="${PORT:-3100}"
+# 카페24 개발언어 VPS: nginx(HTTPS)가 127.0.0.1:3000 으로 넘기고, PM2는 appuser 계정으로 돈다 → 그 자리를 그대로 씀
+CAFE24=0; [ -f /etc/nginx/cafe24-proxy.conf ] && id appuser >/dev/null 2>&1 && CAFE24=1
+if [ "$CAFE24" = 1 ]; then PORT=3000; else PORT="${PORT:-3100}"; fi
+PM2() { if [ "$CAFE24" = 1 ]; then sudo -u appuser -H pm2 "$@"; else pm2 "$@"; fi; }
 BACKUP_DIR="/var/backups/3promise"
 say() { printf '\n\033[1;32m▶ %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m※ %s\033[0m\n' "$*"; }
@@ -13,7 +16,12 @@ warn() { printf '\033[1;33m※ %s\033[0m\n' "$*"; }
 
 # ── 0. 물어볼 것 ──────────────────────────────────────────
 PUBIP=$(curl -fsS4 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')
-read -rp "홈페이지 도메인 (예: 3promise.com, 없으면 엔터): " DOMAIN
+if [ "$CAFE24" = 1 ]; then
+  DOMAIN=$(grep -h server_name /etc/nginx/sites-enabled/* 2>/dev/null | head -1 | awk '{print $2}' | tr -d ';')
+  echo "카페24 서버로 확인했습니다. 기본 주소: https://$DOMAIN (HTTPS는 카페24가 이미 설정)"
+else
+  read -rp "홈페이지 도메인 (예: 3promise.com, 없으면 엔터): " DOMAIN
+fi
 read -rp "서버 공인 IP [$PUBIP]: " IN; PUBIP="${IN:-$PUBIP}"
 if [ ! -f /opt/wg-easy/.pw ]; then
   read -rsp "VPN 관리 화면 비밀번호 (새로 정하기, 화면에 안 보임): " VPNPW; echo
@@ -32,6 +40,7 @@ command -v docker >/dev/null || curl -fsSL https://get.docker.com | sh
 
 # ── 2. 코드 ───────────────────────────────────────────────
 say "2/7 코드 받기 ($APP_DIR)"
+git config --global --add safe.directory "$APP_DIR" 2>/dev/null || true
 if [ -d "$APP_DIR/.git" ]; then git -C "$APP_DIR" pull --ff-only; else git clone "$REPO" "$APP_DIR"; fi
 cd "$APP_DIR" && npm ci --omit=dev
 
@@ -56,12 +65,32 @@ else warn "설정 파일이 이미 있어 그대로 둡니다 (서버 열쇠 유
 
 # ── 4. 실행 (재부팅해도 자동) ─────────────────────────────
 say "4/7 홈페이지 켜기"
-pm2 startOrReload ecosystem.config.js && pm2 save
-pm2 startup systemd -u root --hp /root >/dev/null 2>&1 || true
-sleep 3; curl -fsS -o /dev/null "http://127.0.0.1:$PORT/" && echo "홈페이지 응답 OK" || warn "홈페이지 응답이 없습니다: pm2 logs 3promise"
+if [ "$CAFE24" = 1 ]; then
+  # 카페24 예제 앱을 끄고 같은 자리(3000)에 우리 홈페이지를 띄움 (appuser 계정, 서버 재부팅 시 자동)
+  for a in $(PM2 jlist 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{JSON.parse(s).forEach(x=>{if(x.name!=="3promise")console.log(x.name)})}catch{}})'); do PM2 delete "$a" >/dev/null && echo "카페24 예제 앱 '$a' 을(를) 껐습니다"; done
+  chown -R appuser:appuser "$APP_DIR" "$BACKUP_DIR/logs"
+  PM2 startOrReload "$APP_DIR/ecosystem.config.js" && PM2 save
+else
+  pm2 startOrReload ecosystem.config.js && pm2 save
+  pm2 startup systemd -u root --hp /root >/dev/null 2>&1 || true
+fi
+sleep 3; curl -fsS -o /dev/null "http://127.0.0.1:$PORT/" && echo "홈페이지 응답 OK" || warn "홈페이지 응답이 없습니다: sudo -u appuser pm2 logs 3promise (카페24) / pm2 logs 3promise"
 
 # ── 5. nginx + HTTPS ─────────────────────────────────────
 say "5/7 nginx 연결"
+if [ "$CAFE24" = 1 ]; then
+  # 카페24 nginx 설정은 그대로 쓰고 세 곳만 고침 (원본은 백업)
+  BK=/root/nginx-backup-$(date +%F-%H%M); mkdir -p "$BK"; cp -a /etc/nginx "$BK/"
+  SITE=$(ls /etc/nginx/sites-enabled/* | head -1)
+  # ① 첫 화면(/)이 카페24 환영 페이지 대신 우리 홈페이지로
+  perl -0pi -e 's/\n[ \t]*location = \/ \{\s*root \/var\/www\/cafe24-welcome;\s*try_files[^}]*\}//' "$(readlink -f "$SITE")"
+  # ② 정산서 사진 올리기: 한 번에 10MB → 20MB
+  grep -rl "client_max_body_size" /etc/nginx | xargs -r sed -i -E 's/client_max_body_size[[:space:]]+10m;/client_max_body_size 20m;/'
+  # ③ 관리자 화면은 처음 열 때 파일을 많이 받으므로 접속 횟수 제한을 조금 넉넉히 (초당 10 → 30, 몰림 20 → 100)
+  grep -rl "zone=req_general" /etc/nginx | xargs -r sed -i -E 's/rate=10r\/s/rate=30r\/s/; s/burst=20 nodelay/burst=100 nodelay/'
+  grep -rl "limit_conn[[:space:]]\+conn_general" /etc/nginx | xargs -r sed -i -E 's/(limit_conn[[:space:]]+conn_general[[:space:]]+)10;/\130;/'
+  if nginx -t; then systemctl reload nginx; echo "nginx 설정 반영 (백업: $BK)"; else warn "nginx 설정 오류 → 원래대로 되돌립니다"; rm -rf /etc/nginx && cp -a "$BK/nginx" /etc/nginx && systemctl reload nginx; fi
+else
 NAME="${DOMAIN:+$DOMAIN www.$DOMAIN}"; NAME="${NAME:-_}"
 cat > /etc/nginx/conf.d/3promise.conf <<EOF
 server {
@@ -80,6 +109,7 @@ nginx -t && systemctl reload nginx
 if [ -n "$DOMAIN" ]; then
   certbot --nginx --non-interactive --agree-tos --register-unsafely-without-email --redirect -d "$DOMAIN" -d "www.$DOMAIN" \
     || warn "HTTPS 발급 실패: 도메인이 이 서버 IP를 가리키는지 확인 후 다시 실행하세요"
+fi
 fi
 
 # ── 6. VPN (WireGuard + wg-easy) ─────────────────────────
@@ -121,6 +151,6 @@ cat <<EOF
  5) 샘플 데이터·데모 manager 계정 지우기, 결제·문자·메일·정산서 입금 계좌 입력
 
 업데이트할 때:  sudo bash $APP_DIR/scripts/server-setup.sh   (데이터·서버 열쇠는 그대로)
-급할 때 VPN 제한 풀기:  ecosystem.config.js 에 ADMIN_GATE_OFF: '1' 추가 → pm2 reload 3promise
+급할 때 VPN 제한 풀기:  $APP_DIR/ecosystem.config.js 에 ADMIN_GATE_OFF: '1' 추가 → (카페24) sudo -u appuser pm2 reload 3promise
 =================================================
 EOF
