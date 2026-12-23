@@ -210,7 +210,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: calc(14px * var(-
 .svc p { color: var(--muted); margin: 10px 0 18px; }
 .svc ul { list-style: none; margin-bottom: 26px; flex: 1; }
 .svc li { padding: 6px 0; border-bottom: 1px dashed var(--line); font-size: calc(15px * var(--fs)); display: flex; gap: 10px; }
-.svc li::before { content: '—'; color: var(--accent); }
+.svc li::before { content: ''; flex: none; width: 8px; height: 1.5px; background: var(--accent); margin-top: .8em; }
 .svc .btn { align-self: flex-start; }
 
 /* reviews */
