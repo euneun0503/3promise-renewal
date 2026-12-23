@@ -1090,7 +1090,7 @@ body:has(.consult-modal) .mbar, body:has(.consult-modal) .float { display: none;
 
 /* ===== 촘촘한 모양 (2026-12 반영) — 기존 3promise.com 기준: 본문 크게, 여백 줄임 =====
    간격 규칙 (PC / 모바일)
-   · 섹션 위아래 72 / 52   · 작은 제목→큰 제목 10 / 8   · 큰 제목→설명 12 / 10   · 머리→내용 36 / 24
+   · 섹션 위아래 72 / 52   · 작은 제목→큰 제목 10 / 8   · 큰 제목→설명 20 / 14   · 머리→내용 36 / 24
    · 카드 제목→본문 8 / 6  · 목록 줄 사이 8 / 6        · 안내문(※) 위 24 / 20                        */
 :root { --fs: calc(var(--fs-pc) * 1.2); --muted: #4d4c46; }
 :root body { line-height: 1.6; letter-spacing: -0.02em; }
@@ -1101,7 +1101,7 @@ body:has(.consult-modal) .mbar, body:has(.consult-modal) .float { display: none;
 :root .hero-eyebrow { letter-spacing: .02em; margin-bottom: 14px; }
 :root .sec-desc, :root .hero p, :root .promise-grid p, :root .prod li, :root .prod .sum, :root .inc-grid p, :root .sec p, :root .stats span { font-weight: 500; }
 :root .hero p { opacity: 1; margin-top: 18px; }
-:root .sec-desc { margin-top: 12px; max-width: 760px; }
+:root .sec-desc { margin-top: 20px; max-width: 760px; }
 :root .intro .txt .sec-desc { line-height: 1.75; }
 :root .promise-grid h3 { margin-bottom: 8px; }
 :root .prod li { padding: 4px 0 4px 20px; }
@@ -1147,7 +1147,7 @@ body:has(.consult-modal) .mbar, body:has(.consult-modal) .float { display: none;
   :root section.sec { padding: 52px 0; }
   :root .sec-head, :root .promise-head { margin-bottom: 24px; }
   :root .eyebrow { font-size: calc(14px * var(--fs-mo)); margin-bottom: 8px; }
-  :root .sec-desc { margin-top: 10px; }
+  :root .sec-desc { margin-top: 14px; }
   :root .hero { min-height: 460px; }
   :root .sec-title { font-size: calc(clamp(24px, 7vw, 28px) * var(--fs-mo) * var(--fs-h) * var(--fs-sec)); }
   :root .promise-grid .item, :root .promise-grid .item + .item { padding: 20px 0; }
