@@ -62,6 +62,9 @@ module.exports = { apps: [{ name: '3promise', script: 'server.js', cwd: '$APP_DI
 EOF
   chmod 600 ecosystem.config.js
 else warn "설정 파일이 이미 있어 그대로 둡니다 (서버 열쇠 유지)"; fi
+# 같은 값을 server.env 에도 둠 (홈페이지 프로그램이 직접 읽음 — PM2가 설정을 못 넘겨도 VPN 제한·서버 열쇠 적용)
+node -e 'const e=require(process.argv[1]).apps[0].env;require("fs").writeFileSync(process.argv[2],Object.entries(e).map(([k,v])=>k+"="+v).join("\n")+"\n",{mode:0o600})' "$APP_DIR/ecosystem.config.js" "$APP_DIR/server.env"
+chmod 600 "$APP_DIR/server.env"
 
 # ── 4. 실행 (재부팅해도 자동) ─────────────────────────────
 say "4/7 홈페이지 켜기"
@@ -69,7 +72,8 @@ if [ "$CAFE24" = 1 ]; then
   # 카페24 예제 앱을 끄고 같은 자리(3000)에 우리 홈페이지를 띄움 (appuser 계정, 서버 재부팅 시 자동)
   for a in $(PM2 jlist 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{JSON.parse(s).forEach(x=>{if(x.name!=="3promise")console.log(x.name)})}catch{}})'); do PM2 delete "$a" >/dev/null && echo "카페24 예제 앱 '$a' 을(를) 껐습니다"; done
   chown -R appuser:appuser "$APP_DIR" "$BACKUP_DIR/logs"
-  PM2 startOrReload "$APP_DIR/ecosystem.config.js" && PM2 save
+  PM2 delete 3promise >/dev/null 2>&1 || true
+  PM2 start "$APP_DIR/ecosystem.config.js" && PM2 save
 else
   pm2 startOrReload ecosystem.config.js && pm2 save
   pm2 startup systemd -u root --hp /root >/dev/null 2>&1 || true

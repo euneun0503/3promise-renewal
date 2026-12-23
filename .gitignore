@@ -12,3 +12,4 @@ public/uploads/*
 data/private/
 data/logs/
 ecosystem.config.js
+server.env

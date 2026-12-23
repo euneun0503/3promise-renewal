@@ -2,6 +2,8 @@
  * 3일의약속 후불제상조 - 홈페이지 + 관리자(CMS/CRM) 서버
  * 실행: npm install && npm start  →  http://localhost:3000 , 관리자: /admin
  */
+// 서버 설정 파일(server.env, KEY=값 한 줄씩)을 먼저 읽음 — PM2 설정과 상관없이 VPN 제한·서버 열쇠가 항상 적용되게
+(() => { try { require('fs').readFileSync(require('path').join(__dirname, 'server.env'), 'utf8').split(/\r?\n/).forEach((l) => { const m = l.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/); if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^['"]|['"]$/g, ''); }); } catch {} })();
 const express = require('express');
 const multer = require('multer');
 const crypto = require('crypto');
