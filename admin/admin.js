@@ -1294,6 +1294,7 @@ SCREENS.settings = async (root) => {
     { key: 'bizNo', label: '사업자등록번호', type: 'text' }, { key: 'payAccount', label: '정산서 입금 계좌', type: 'text', placeholder: '예) ○○은행 000-000-000000 ㈜헬스조선', hint: '종이 정산서 결제정보 칸에 인쇄됩니다.' }, { key: 'mailOrderNo', label: '통신판매업신고', type: 'text' }, { key: 'fax', label: '팩스', type: 'text' }, { key: 'email', label: '이메일', type: 'text' }, { key: 'corpEmail', label: '기업 제휴 담당 이메일', type: 'text' },
     { key: 'privacyOfficer', label: '개인정보 보호책임자', type: 'text' }, { key: 'copyright', label: '저작권 문구', type: 'text' },
     { type: 'section', label: '장례 준비 체크리스트 (전화번호·상담 동의 후 다운로드)' },
+    { key: 'checklistOn', label: '체크리스트 홈페이지에 보이기', type: 'switch', default: true, hint: '끄면 맨 위 안내 띠, 오른쪽 "체크리스트 받기" 버튼, 홈 화면 체크리스트 카드가 한꺼번에 사라집니다. 파일은 지워지지 않고, 다시 켜면 그대로 나옵니다.' },
     { key: 'checklistUrl', label: '체크리스트 파일', type: 'file', hint: 'PDF 권장 (20MB 이하). 고객이 전화번호를 넣고 상담에 동의하면 바로 내려받습니다. 신청 내역은 상담 관리에 유형 "체크리스트"로 쌓입니다.' },
     { key: 'checklistName', label: '내려받을 때 파일 이름', type: 'text', hint: '예) 3일의약속_장례준비_체크리스트.pdf' },
     { type: 'section', label: '의전팀 단가표 (장례 진행 > 의전팀 정산에서 불러와 씁니다)' },

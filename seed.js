@@ -169,7 +169,7 @@ function buildSeed(hash, initPw = 'admin1234') {
       fax: '',
       email: '3promise@chosun.com',
       corpEmail: 'yth@chosun.com',
-      checklistUrl: '/files/3promise_funeral_checklist.pdf', checklistName: '3일의약속_장례준비_체크리스트.pdf',
+      checklistOn: true, checklistUrl: '/files/3promise_funeral_checklist.pdf', checklistName: '3일의약속_장례준비_체크리스트.pdf',
       privacyOfficer: '',
       copyright: '© 3일의약속. All rights reserved.',
       seoTitle: '3일의약속 후불제상조 | 가입비 없는 정찰제 장례서비스',
