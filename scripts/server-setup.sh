@@ -124,6 +124,10 @@ docker run -d --name wg-easy --restart unless-stopped --network host \
   -v /opt/wg-easy:/etc/wireguard --cap-add NET_ADMIN --cap-add SYS_MODULE \
   ghcr.io/wg-easy/wg-easy:14 >/dev/null
 sysctl -qw net.ipv4.ip_forward=1
+# VPN 관리 화면은 SSH 통로(ssh -L)로만 엶 → 내 PC→서버 방향 통로만 허용 (카페24 기본값은 막힘)
+if [ "$(sshd -T 2>/dev/null | awk '/^allowtcpforwarding/{print $2}')" = "no" ]; then
+  echo "AllowTcpForwarding local" > /etc/ssh/sshd_config.d/01-3promise-tunnel.conf && sshd -t && systemctl reload ssh && echo "SSH 통로(local) 허용"
+fi
 if command -v ufw >/dev/null && grep -q "Status: active" <<<"$(ufw status)"; then ufw allow 51820/udp >/dev/null; fi
 
 # ── 7. 매일 백업 ──────────────────────────────────────────
