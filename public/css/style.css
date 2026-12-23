@@ -1087,3 +1087,33 @@ body:has(.consult-modal) .mbar, body:has(.consult-modal) .float { display: none;
 .contact .cs-side .ck-card { margin-top: 0; }
 /* 헬스플러스 배너: 태블릿 너비에서 글과 그림이 겹치지 않게 */
 @media (min-width: 761px) and (max-width: 1100px) { .mem-hero { background-size: auto 78%; background-position: right 12px center; } .mem-hero-in { max-width: 54%; } }
+
+/* ===== 촘촘한 모양 시안 (주소 뒤 ?tight=1 일 때만) — 기존 3promise.com 기준: 본문 크게, 여백 줄임 ===== */
+html.tight { --fs: calc(var(--fs-pc) * 1.2); }
+html.tight section.sec { padding: 72px 0; }
+html.tight .sec-head { margin-bottom: 36px; }
+html.tight .promise-head { margin-bottom: 36px; }
+html.tight .sec-title { font-size: calc(clamp(28px, 3vw, 42px) * var(--fs-pc) * var(--fs-h) * var(--fs-sec)); }
+html.tight .sec-desc { margin-top: 12px; max-width: 760px; }
+html.tight .hero { height: min(640px, calc(100vh - var(--header-h))); min-height: 500px; }
+html.tight .hero h1 { font-size: calc(clamp(34px, 4.2vw, 54px) * var(--fs-pc) * var(--fs-h) * var(--fs-hero)); }
+html.tight .hero .btns { margin-top: 30px; }
+html.tight .sub-hero { padding: 76px 0 62px; }
+html.tight .sub-hero h1 { font-size: calc(clamp(30px, 3.4vw, 44px) * var(--fs-pc) * var(--fs-h) * var(--fs-hero)); }
+html.tight .promise-grid .item { padding: 32px 30px 34px 0; }
+html.tight .inc-grid .item { padding: 32px 30px; }
+html.tight .form { padding: 34px; }
+html.tight .prose { padding: 32px 10px 44px; }
+html.tight .page-cta { margin-top: 30px; padding: 32px; }
+html.tight .gnb > li > a { font-size: calc(17px * var(--fs-pc) * var(--fs-menu)); }
+html.tight .prod .price strong { font-size: calc(28px * var(--fs-pc) * var(--fs-h) * var(--fs-price)); }
+html.tight .prod .price.two strong { font-size: calc(23px * var(--fs-pc) * var(--fs-h) * var(--fs-price)); }
+html.tight .prod h3 { font-size: calc(24px * var(--fs-pc) * var(--fs-h) * var(--fs-price)); }
+html.tight .prod .price.two em { min-width: 58px; }
+@media (max-width: 760px) {
+  html.tight { --fs: calc(var(--fs-mo) * 1.06); }
+  html.tight section.sec { padding: 48px 0; }
+  html.tight .sec-head { margin-bottom: 24px; }
+  html.tight .hero { min-height: 460px; }
+  html.tight .mbar a, html.tight .mbar button { font-size: calc(15px * var(--fs-mo)); white-space: nowrap; }
+}
