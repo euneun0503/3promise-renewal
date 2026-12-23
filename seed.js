@@ -436,7 +436,7 @@ function buildSeed(hash, initPw = 'admin1234') {
     // 샘플: 종이 「상조서비스 비용정산서」 3장과 같은 구조·금액 (이름·번호는 가상)
     funerals: [
       { id: 'fun_s1', no: 'F-SAMPLE-001', customerId: 'cus_s1', memberName: '김영희', memberPhone: '010-0000-2222', memberGrade: '노란우산', productId: 'prd_259', productName: '정직한 259',
-        deceased: '안○○', relation: '빙부상', funeralHall: '○○성모병원 장례식장', hallRoom: '5', staffId: 'stf_1', staffName: '최정훈', startDate: '2025-04-09', endDate: '2025-04-12', status: '완료',
+        deceased: '안○○', relation: '빙부상', funeralHall: '○○성모병원 장례식장', hallRoom: '5', staffId: 'stf_1', staffName: '최정훈', staffTeam: '서울남부 1팀', startDate: '2025-04-09', endDate: '2025-04-12', status: '완료',
         chiefMourner: '안○○', chiefPhone: '010-0000-2223',
         services: { 관: ['오동나무1.0치(화장)'], 수의: ['사용'], 유골함: ['변경'], '상복.남': '4', '상복.여': '5', 빈소용품: ['빈소용품 일체'], 입관용품: ['입관용품 일체'], 꽃관장식: ['관내 꽃장식'], 장례지도사: ['3일간 1명/입관시 2명'], '접객도우미.기본': '4', '접객도우미.추가': '2', 버스: ['왕복200km'], 엠블런스: ['관내제공'], 제단장식: ['지원금10만원'], 헌화꽃: ['미지원'] },
         baseAmount: 2440000,
@@ -445,7 +445,7 @@ function buildSeed(hash, initPw = 'admin1234') {
         totalAmount: 4010000, payMethod: '카드', paidAmount: 4010000, payStatus: '완납', cashReceipt: '', payPromiseDate: '2025-04-11',
         feeType: '비율', feeValue: 15, fee: 601500, payout: 3408500, payoutStatus: '지급완료', payoutDate: '2025-04-15', teamItems: [], memo: '샘플 데이터', createdAt: t, updatedAt: t },
       { id: 'fun_s2', no: 'F-SAMPLE-002', memberName: '오○○', memberPhone: '010-0000-4509', memberGrade: '플러스회원', productId: 'prd_259', productName: '정직한 259',
-        deceased: '박○○', relation: '빙부상', funeralHall: '서울○○병원 장례식장', hallRoom: '35', staffId: 'stf_2', staffName: '박수진', startDate: '2025-05-16', endDate: '2025-05-18', status: '완료',
+        deceased: '박○○', relation: '빙부상', funeralHall: '서울○○병원 장례식장', hallRoom: '35', staffId: 'stf_2', staffName: '박수진', staffTeam: '서울북부 1팀', startDate: '2025-05-16', endDate: '2025-05-18', status: '완료',
         chiefMourner: '박○○', chiefPhone: '010-0000-4510',
         services: { 관: ['오동나무1.0치(화장)'], 수의: ['변경'], 유골함: ['변경'], '상복.남': '2', '상복.여': '3', 빈소용품: ['빈소용품 일체'], 입관용품: ['입관용품 일체'], 꽃관장식: ['관내 꽃장식'], 장례지도사: ['3일간 1명/입관시 2명'], '접객도우미.기본': '4', 버스: ['왕복200km'], 엠블런스: ['관내제공'], 제단장식: ['지원금10만원'] },
         baseAmount: 2590000,
@@ -454,7 +454,7 @@ function buildSeed(hash, initPw = 'admin1234') {
         totalAmount: 5640000, payMethod: '현금', paidAmount: 5640000, payStatus: '완납', cashReceipt: '발행', receiptName: '박○○', receiptNo: '010-0000-4510', payPromiseDate: '2025-05-18',
         feeType: '정액', feeValue: 500000, fee: 500000, payout: 5140000, payoutStatus: '미지급', teamItems: [], memo: '샘플 데이터', createdAt: t, updatedAt: t },
       { id: 'fun_s3', no: 'F-SAMPLE-003', memberName: '안○○', memberPhone: '010-0000-1790', memberGrade: '플러스회원', productId: 'prd_259', productName: '정직한 259',
-        deceased: '정○○', relation: '장모', funeralHall: '○○세브란스 장례식장', hallRoom: '17', staffId: 'stf_3', staffName: '정민호', startDate: '2025-04-02', endDate: '2025-04-04', status: '완료',
+        deceased: '정○○', relation: '장모', funeralHall: '○○세브란스 장례식장', hallRoom: '17', staffId: 'stf_3', staffName: '정민호', staffTeam: '인천 1팀', startDate: '2025-04-02', endDate: '2025-04-04', status: '완료',
         chiefMourner: '안○○', chiefPhone: '010-0000-1790',
         services: { 관: ['오동나무1.0치(화장)'], 수의: ['사용안함'], 유골함: ['변경'], '상복.남': '7', '상복.여': '10', 빈소용품: ['빈소용품 일체'], 입관용품: ['입관용품 일체'], 꽃관장식: ['관내 꽃장식'], 장례지도사: ['3일간 1명/입관시 2명'], '접객도우미.기본': '4', '접객도우미.추가': '2', 버스: ['왕복200km'], 리무진: ['미지원'], 엠블런스: ['관내제공'], 헌화꽃: ['미지원'] },
         baseAmount: 2440000,
@@ -465,9 +465,9 @@ function buildSeed(hash, initPw = 'admin1234') {
     ],
 
     staff: [
-      { id: 'stf_1', name: '최정훈', role: '의전팀장', phone: '010-0000-9001', region: '서울·경기 남부', license: '장례지도사 1급', status: '대기', defaultFeeType: '비율', defaultFeeValue: 15, bank: '샘플은행', bankAccount: '000-0000-0001', accountHolder: '최정훈', memo: '', createdAt: t, updatedAt: t },
-      { id: 'stf_2', name: '박수진', role: '의전팀장', phone: '010-0000-9002', region: '서울·경기 북부', license: '장례지도사', status: '대기', defaultFeeType: '정액', defaultFeeValue: 500000, bank: '샘플은행', bankAccount: '000-0000-0002', accountHolder: '박수진', memo: '', createdAt: t, updatedAt: t },
-      { id: 'stf_3', name: '정민호', role: '의전팀장', phone: '010-0000-9003', region: '인천·부천', license: '장례지도사', status: '대기', defaultFeeType: '비율', defaultFeeValue: 12, bank: '샘플은행', bankAccount: '000-0000-0003', accountHolder: '정민호', memo: '', createdAt: t, updatedAt: t },
+      { id: 'stf_1', teamName: '서울남부 1팀', name: '최정훈', role: '의전팀장', phone: '010-0000-9001', regions: ['서울', '경기남부'], license: '장례지도사 1급', status: '대기', defaultFeeType: '비율', defaultFeeValue: 15, bank: '샘플은행', bankAccount: '000-0000-0001', accountHolder: '최정훈', memo: '', createdAt: t, updatedAt: t },
+      { id: 'stf_2', teamName: '서울북부 1팀', name: '박수진', role: '의전팀장', phone: '010-0000-9002', regions: ['서울', '경기북부'], license: '장례지도사', status: '대기', defaultFeeType: '정액', defaultFeeValue: 500000, bank: '샘플은행', bankAccount: '000-0000-0002', accountHolder: '박수진', memo: '', createdAt: t, updatedAt: t },
+      { id: 'stf_3', teamName: '인천 1팀', name: '정민호', role: '의전팀장', phone: '010-0000-9003', regions: ['인천', '경기남부'], license: '장례지도사', status: '대기', defaultFeeType: '비율', defaultFeeValue: 12, bank: '샘플은행', bankAccount: '000-0000-0003', accountHolder: '정민호', memo: '', createdAt: t, updatedAt: t },
     ],
 
     admins: [

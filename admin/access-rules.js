@@ -10,7 +10,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   // 권한을 줄 수 있는 메뉴 (마스터 전용 메뉴는 여기 없음)
   const MENU_GROUPS = [
-    ['고객관리', [['inquiries', '상담신청'], ['customers', '고객 DB'], ['funerals', '장례 진행'], ['settlement', '정산·매출'], ['staff', '의전팀장'], ['retention', '보관기간·파기']]],
+    ['고객관리', [['inquiries', '상담신청'], ['customers', '고객 DB'], ['funerals', '장례 진행'], ['settlement', '정산·매출'], ['staff', '의전팀'], ['retention', '보관기간·파기']]],
     ['사이트 관리', [['settings', '기본정보·SEO'], ['typography', '글씨체·글자 크기'], ['geo', 'AI 검색·GEO 최적화'], ['menus', '메뉴 관리'], ['sections', '메인 섹션 노출'], ['content', '화면 콘텐츠'], ['pages', '페이지 관리'], ['brochure', '소개서(PPT) 관리'], ['notify', '상담 알림(메일·문자)']]],
     ['배너·팝업', [['banners', '배너 관리'], ['popups', '팝업 관리']]],
     ['상품', [['products', '상품 관리'], ['extras', '추가품목 정찰가']]],

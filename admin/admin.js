@@ -384,6 +384,11 @@ function buildForm(fields, data = {}, ctx = {}) {
         $('[data-clear]', inner).onclick = () => { if (!ta.value.trim() || confirm('이 HTML을 지우면 칸에 입력한 원래 모양으로 돌아갑니다. 지울까요?')) ta.value = ''; };
         getters[f.key] = () => ta.value; break;
       }
+      case 'regions': {
+        const cur = new Set(f.value || (Array.isArray(v) ? v : []));
+        inner = h(`<div class="rg-pick" style="display:grid;gap:8px">${REGION_GROUPS.map(([g, l]) => `<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center"><b style="width:56px;font-size:12.5px;color:var(--muted,#888)">${esc(g)}</b>${l.map((k) => `<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" value="${esc(k)}" ${cur.has(k) ? 'checked' : ''}> ${esc(k)}</label>`).join('')}</div>`).join('')}</div>`);
+        getters[f.key] = () => $$('input:checked', inner).map((x) => x.value); break;
+      }
       case 'checks': {
         const cur = new Set(Array.isArray(v) ? v : []);
         inner = h(`<div class="row" style="flex-wrap:wrap;gap:14px">${f.options.map(([k, t]) => `<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" value="${esc(k)}" ${cur.has(k) ? 'checked' : ''}> ${esc(t)}</label>`).join('')}</div>`);
@@ -512,13 +517,25 @@ function memberXlsxUp(reload) {
     [['서식 샘플 다운받기', '', () => memberXlsxTemplate()], ['파일 선택', 'btn-p', (cl) => { cl(); pickFile(); }]]);
 }
 
-/* ===== 의전팀장 엑셀 내려받기 · 올리기 ===== */
-const STAFF_XL = [['name', '이름 (필수)', 12], ['role', '직책', 12], ['phone', '연락처', 16], ['region', '담당 지역', 18], ['license', '자격', 16], ['status', '상태', 10], ['memo', '메모', 40], ['id', '관리번호 (바꾸지 마세요 · 새 사람은 비워두기)', 26]];
+/* ===== 의전팀 담당지역 (기사식 표기 · 경기만 남부/북부) ===== */
+const REGION_GROUPS = [['수도권', ['서울', '인천', '경기남부', '경기북부']], ['강원', ['강원']], ['충청', ['대전', '세종', '충북', '충남']], ['호남', ['광주', '전북', '전남']], ['영남', ['부산', '대구', '울산', '경북', '경남']], ['제주', ['제주']]];
+const REGIONS = REGION_GROUPS.flatMap(([, l]) => l);
+/** 글로 적힌 지역("서울·경기 남부", "인천, 부천")을 목록 이름으로 바꿈 */
+function parseRegions(v) {
+  if (Array.isArray(v)) return REGIONS.filter((x) => v.includes(x));
+  const t = String(v || '').replace(/\s+/g, '').replace(/경기도?남부/g, '경기남부').replace(/경기도?북부/g, '경기북부').replace(/부천|수원|성남|용인|안산|안양|화성|평택|시흥|광명|군포|오산|이천|안성|하남|과천|의왕|여주/g, '경기남부').replace(/고양|의정부|파주|남양주|구리|양주|포천|동두천|가평|연천/g, '경기북부');
+  return REGIONS.filter((x) => t.includes(x));
+}
+const regionsOf = (r) => (Array.isArray(r.regions) && r.regions.length ? REGIONS.filter((x) => r.regions.includes(x)) : parseRegions(r.region));
+const regionTags = (r) => regionsOf(r).map((x) => `<span class="pill" style="margin:1px 2px 1px 0">${esc(x)}</span>`).join('') || '<span class="hint" style="margin:0">미지정</span>';
+
+/* ===== 의전팀 엑셀 내려받기 · 올리기 ===== */
+const STAFF_XL = [['teamName', '의전팀 이름', 16], ['name', '의전팀장 이름 (필수)', 14], ['phone', '연락처', 16], ['regions', '담당지역 (쉼표로 여러 개)', 26], ['license', '자격증', 20], ['status', '상태', 10], ['memo', '메모', 40], ['id', '관리번호 (바꾸지 마세요 · 새 팀은 비워두기)', 26]];
 const STAFF_ROLES = ['의전팀장', '부팀장', '입관보조', '접객도우미', '상담사'], STAFF_ST = ['대기', '출동중', '휴무'];
 async function staffXlsxDown() {
   const rows = await api('/api/admin/staff');
-  await xlSave(`3일의약속_의전팀장_${new Date().toISOString().slice(0, 10)}`, (wb) => {
-    const ws = xlSheet(wb, '의전팀장', STAFF_XL.map(([key, label, width]) => ({ key, label, width })), rows);
+  await xlSave(`3일의약속_의전팀_${new Date().toISOString().slice(0, 10)}`, (wb) => {
+    const ws = xlSheet(wb, '의전팀', STAFF_XL.map(([key, label, width]) => ({ key, label, width })), rows.map((r) => ({ ...r, regions: regionsOf(r).join(', ') })));
     // 직책·상태는 목록에서 고르게 (엑셀에서 칸을 누르면 화살표가 나옴)
     for (let r = 2; r <= Math.max(rows.length + 200, 300); r++) {
       ws.getCell(r, 2).dataValidation = { type: 'list', allowBlank: true, formulae: ['"' + STAFF_ROLES.join(',') + '"'] };
@@ -527,7 +544,7 @@ async function staffXlsxDown() {
     ws.getColumn(8).font = { color: { argb: 'FF9A9A9A' } };
     const g = wb.addWorksheet('작성 안내');
     g.columns = [{ width: 90 }];
-    ['① 새 사람은 맨 아래 줄에 이름부터 적고, "관리번호" 칸은 비워 두세요.', '② 있는 사람을 고칠 때는 그 줄의 내용만 바꾸고 "관리번호"는 그대로 두세요.', '③ 직책·상태 칸을 누르면 고를 수 있는 목록이 나옵니다.', '④ 다 고쳤으면 저장한 뒤 관리자 > 의전팀장 > "엑셀 업로드"로 올리세요.', '※ 엑셀에서 줄을 지워도 관리자에서는 삭제되지 않습니다. 삭제는 관리자 화면에서 하세요.']
+    ['① 새 팀은 맨 아래 줄에 팀 이름·팀장 이름부터 적고, "관리번호" 칸은 비워 두세요.', '② 있는 팀을 고칠 때는 그 줄의 내용만 바꾸고 "관리번호"는 그대로 두세요.', '③ 담당지역은 쉼표로 여러 개 적습니다. 쓸 수 있는 이름: ' + REGIONS.join(', '), '④ 상태 칸을 누르면 고를 수 있는 목록이 나옵니다.', '⑤ 다 고쳤으면 저장한 뒤 관리자 > 의전팀 > "엑셀 업로드"로 올리세요.', '※ 엑셀에서 줄을 지워도 관리자에서는 삭제되지 않습니다. 삭제는 관리자 화면에서 하세요.']
       .forEach((t) => g.addRow([t]));
   }, rows.length);
 }
@@ -538,11 +555,11 @@ async function staffXlsxUp(reload) {
     try {
       const ExcelJS = await loadExcel();
       const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await f.arrayBuffer());
-      const ws = wb.worksheets.find((w) => w.name === '의전팀장') || wb.worksheets[0];
+      const ws = wb.worksheets.find((w) => w.name === '의전팀' || w.name === '의전팀장') || wb.worksheets[0];
       if (!ws) throw new Error('엑셀에 시트가 없습니다.');
       // 첫 줄 제목으로 칸 찾기 (순서가 바뀌어도 됨)
       const head = {}; ws.getRow(1).eachCell((cell, i) => { const t = String(cell.text || '').replace(/\s+/g, ''); const hit = STAFF_XL.find(([, label]) => t && (t === label.replace(/\s+/g, '') || t.startsWith(label.split(' ')[0].replace(/\s+/g, '')))); if (hit) head[hit[0]] = i; });
-      if (!head.name) throw new Error('첫 줄에 "이름" 칸이 없습니다. "엑셀 다운로드"로 받은 파일 양식을 써 주세요.');
+      if (!head.name) throw new Error('첫 줄에 "의전팀장 이름" 칸이 없습니다. "엑셀 다운로드"로 받은 파일 양식을 써 주세요.');
       const cur = await api('/api/admin/staff');
       const byId = Object.fromEntries(cur.map((x) => [x.id, x]));
       const digits = (s) => String(s || '').replace(/\D/g, '');
@@ -553,17 +570,17 @@ async function staffXlsxUp(reload) {
         const get = (k) => (head[k] ? String(row.getCell(head[k]).text || '').trim() : undefined);
         const name = get('name'); if (!name) return;
         const o = { name };
-        ['role', 'phone', 'region', 'license', 'status', 'memo'].forEach((k) => { const v = get(k); if (v !== undefined) o[k] = k === 'phone' ? fmtPhone(v) : v; });
-        if (o.role && !STAFF_ROLES.includes(o.role)) { warns.push(`${n}번째 줄 ${name}: 직책 "${o.role}" → 목록에 없어 그대로 둡니다`); delete o.role; }
+        ['teamName', 'phone', 'regions', 'license', 'status', 'memo'].forEach((k) => { const v = get(k); if (v !== undefined) o[k] = k === 'phone' ? fmtPhone(v) : k === 'regions' ? parseRegions(v) : v; });
+        if (head.regions) { const raw = get('regions') || ''; const bad = raw.split(/[,·\/]/).map((x) => x.trim()).filter((x) => x && !parseRegions(x).length); if (bad.length) warns.push(`${n}번째 줄 ${name}: 담당지역 "${bad.join(', ')}" → 목록에 없어 뺐습니다`); }
         if (o.status && !STAFF_ST.includes(o.status)) { warns.push(`${n}번째 줄 ${name}: 상태 "${o.status}" → 목록에 없어 그대로 둡니다`); delete o.status; }
         const id = get('id');
         // 관리번호가 없으면 이름+연락처가 같은 사람을 찾아 중복 등록을 막음
         const ex = (id && byId[id]) || (!id && o.phone ? cur.find((x) => x.name === name && digits(x.phone) === digits(o.phone)) : null);
-        if (ex) { const diff = Object.keys(o).some((k) => String(ex[k] || '') !== String(o[k] || '')); if (diff) upds.push([ex, o]); else same++; }
-        else { if (id) warns.push(`${n}번째 줄 ${name}: 관리번호가 없는 번호라 새 사람으로 추가합니다`); adds.push({ role: '의전팀장', status: '대기', ...o }); }
+        if (ex) { const diff = Object.keys(o).some((k) => (k === 'regions' ? regionsOf(ex).join() !== o.regions.join() : String(ex[k] || '') !== String(o[k] || ''))); if (diff) upds.push([ex, o]); else same++; }
+        else { if (id) warns.push(`${n}번째 줄 ${name}: 관리번호가 없는 번호라 새 팀으로 추가합니다`); adds.push({ role: '의전팀장', status: '대기', ...o }); }
       });
-      if (!adds.length && !upds.length) return toast(`바뀐 내용이 없습니다 (그대로 ${same}명)`);
-      const msg = `엑셀 내용을 반영할까요?\n\n· 새로 추가: ${adds.length}명${adds.length ? ' (' + adds.slice(0, 5).map((x) => x.name).join(', ') + (adds.length > 5 ? ' …' : '') + ')' : ''}\n· 수정: ${upds.length}명${upds.length ? ' (' + upds.slice(0, 5).map(([x]) => x.name).join(', ') + (upds.length > 5 ? ' …' : '') + ')' : ''}\n· 그대로: ${same}명${warns.length ? '\n\n확인할 점:\n' + warns.slice(0, 6).join('\n') : ''}`;
+      if (!adds.length && !upds.length) return toast(`바뀐 내용이 없습니다 (그대로 ${same}팀)`);
+      const msg = `엑셀 내용을 반영할까요?\n\n· 새로 추가: ${adds.length}팀${adds.length ? ' (' + adds.slice(0, 5).map((x) => x.name).join(', ') + (adds.length > 5 ? ' …' : '') + ')' : ''}\n· 수정: ${upds.length}팀${upds.length ? ' (' + upds.slice(0, 5).map(([x]) => x.name).join(', ') + (upds.length > 5 ? ' …' : '') + ')' : ''}\n· 그대로: ${same}팀${warns.length ? '\n\n확인할 점:\n' + warns.slice(0, 6).join('\n') : ''}`;
       if (!(await confirmBox(msg))) return;
       let ok = 0, fail = 0;
       for (const a of adds) { try { await api('/api/admin/staff', { method: 'POST', body: a }); ok++; } catch { fail++; } }
@@ -627,7 +644,7 @@ async function listScreen(root, cfg) {
   const draw = () => {
     const q = $('.search', tb).value.trim();
     const fs = $$('[data-f]', tb).filter((s) => s.value);
-    let list = rows.filter((r) => (!tabBar || tab === '' || String(r[cfg.tabs.key]) === tab) && (!q || (cfg.search || ['name', 'title']).some((k) => String(r[k] ?? '').includes(q))) && fs.every((s) => String(r[s.dataset.f]) === s.value));
+    let list = rows.filter((r) => (!tabBar || tab === '' || String(r[cfg.tabs.key]) === tab) && (!q || (cfg.search || ['name', 'title']).some((k) => String(r[k] ?? '').includes(q))) && fs.every((s) => { const fd = (cfg.filters || []).find((x) => x.key === s.dataset.f); return fd && fd.match ? fd.match(r, s.value) : String(r[s.dataset.f]) === s.value; }));
     if (cfg.sort) list.sort(cfg.sort);
     lastList = list;
     const pages = Math.max(1, Math.ceil(list.length / per)); page = Math.min(page, pages);
@@ -1034,12 +1051,15 @@ const R = {
     ],
   },
   staff: {
-    col: 'staff', title: '의전팀장', search: ['name', 'phone', 'region'],
-    desc: '의전팀장·도우미 명단입니다. <b>엑셀 다운로드</b>로 받은 파일에 사람을 추가하거나 고친 뒤 <b>엑셀 업로드</b>로 올리면 한 번에 반영됩니다. (관리번호가 있는 줄은 수정, 없는 줄은 새로 추가 · 엑셀에서 지운 사람은 삭제되지 않습니다)',
+    col: 'staff', title: '의전팀', search: ['teamName', 'name', 'phone', 'regions', 'region'], searchLabel: '팀 이름, 팀장 이름, 연락처, 지역',
+    desc: '의전팀 명단입니다. 팀마다 <b>담당지역(여러 개)</b>과 <b>의전팀장</b>을 적습니다. 장례 진행에서 이 팀을 고르면 출동·지급 대상이 정해집니다. <b>엑셀 다운로드</b>로 받은 파일을 고쳐 <b>엑셀 업로드</b>로 올리면 한 번에 반영됩니다. (관리번호가 있는 줄은 수정, 없는 줄은 새로 추가 · 엑셀에서 지운 팀은 삭제되지 않습니다)',
     tools: [{ label: '엑셀 다운로드', fn: () => staffXlsxDown() }, { label: '엑셀 업로드', fn: (reload) => staffXlsxUp(reload) }],
-    columns: [{ label: '이름', render: (r) => `<span class="strong">${esc(r.name)}</span>` }, { label: '직책', key: 'role' }, { label: '연락처', key: 'phone' }, { label: '담당 지역', key: 'region' }, { label: '자격', key: 'license' }, { label: '상태', render: (r) => pill(r.status, { 대기: 'ok', 출동중: 'acc', 휴무: '' }) }, { label: '진행 건', num: true, render: (r) => (CACHE.funerals || []).filter((f) => f.staffId === r.id && ['접수', '진행중'].includes(f.status)).length }],
-    defaults: { role: '의전팀장', status: '대기', defaultFeeType: '비율', defaultFeeValue: 0 },
-    fields: [{ key: 'name', label: '이름', type: 'text', required: true }, { key: 'role', label: '직책', type: 'select', options: ['의전팀장', '부팀장', '입관보조', '접객도우미', '상담사'] }, { key: 'phone', label: '연락처', type: 'text' }, { key: 'region', label: '담당 지역', type: 'text' }, { key: 'license', label: '자격', type: 'text' }, { key: 'status', label: '상태', type: 'select', options: ['대기', '출동중', '휴무'] },
+    filters: [{ key: '_region', label: '담당지역', options: REGIONS, match: (r, v) => regionsOf(r).includes(v) }],
+    columns: [{ label: '의전팀 이름', render: (r) => `<span class="strong">${esc(r.teamName || '-')}</span>` }, { label: '담당지역', render: regionTags }, { label: '의전팀장', key: 'name' }, { label: '연락처', key: 'phone' }, { label: '상태', render: (r) => pill(r.status, { 대기: 'ok', 출동중: 'acc', 휴무: '' }) }, { label: '진행 건', num: true, render: (r) => (CACHE.funerals || []).filter((f) => f.staffId === r.id && ['접수', '진행중'].includes(f.status)).length }],
+    defaults: { role: '의전팀장', status: '대기', regions: [], defaultFeeType: '비율', defaultFeeValue: 0 },
+    fields: (d) => [{ key: 'teamName', label: '의전팀 이름', type: 'text', required: true, placeholder: '예: 서울남부 1팀' }, { key: 'name', label: '의전팀장 이름', type: 'text', required: true }, { key: 'phone', label: '연락처', type: 'text', placeholder: '010-0000-0000' }, { key: 'status', label: '상태', type: 'select', options: ['대기', '출동중', '휴무'] },
+      { key: 'regions', label: '담당지역 (여러 개 선택)', type: 'regions', full: true, value: regionsOf(d) },
+      { key: 'license', label: '자격증', type: 'textarea', rows: 2, full: true, placeholder: '예: 장례지도사 1급 (2015 취득), 장례지도사 국가자격 등', hint: '목록에는 안 보이고 이 상세 화면에서만 봅니다' },
       { type: 'section', label: '정산·지급 정보' },
       { key: 'defaultFeeType', label: '기본 수수료 방식', type: 'select', options: ['비율', '정액'], hint: '행사마다 장례 진행 화면에서 바꿀 수 있습니다' }, { key: 'defaultFeeValue', label: '기본 수수료', type: 'number', hint: '비율이면 % (예: 15), 정액이면 원 (예: 500000)' },
       { key: 'bank', label: '은행', type: 'text', placeholder: '국민은행' }, { key: 'bankAccount', label: '계좌번호', type: 'text', noAutofill: true }, { key: 'accountHolder', label: '예금주', type: 'text' },
@@ -1065,7 +1085,7 @@ const NAV_SECTIONS = [
 ];
 const NAV = [
   ['', [['dashboard', '대시보드', 'dash']]],
-  ['상담·고객', [['inquiries', '상담신청', 'inq'], ['customers', '고객 DB', 'users'], ['funerals', '장례 진행', 'flower'], ['settlement', '정산·매출', 'won'], ['staff', '의전팀장', 'staff'], ['retention', '보관기간·파기', 'lock']]],
+  ['상담·고객', [['inquiries', '상담신청', 'inq'], ['customers', '고객 DB', 'users'], ['funerals', '장례 진행', 'flower'], ['settlement', '정산·매출', 'won'], ['staff', '의전팀', 'staff'], ['retention', '보관기간·파기', 'lock']]],
   ['헬스플러스', [['members', '헬스플러스 회원', 'user'], ['membership', '가입·결제 설정', 'set']]],
   ['상품', [['products', '상품 관리', 'box'], ['extras', '추가품목 정찰가', 'tag']]],
   ['배너·팝업', [['banners', '배너 관리', 'banner'], ['popups', '팝업 관리', 'pop']]],
@@ -1583,7 +1603,7 @@ SCREENS.funerals = async (root) => {
     filters: [{ key: 'status', label: '진행', options: Object.keys(ST_FUN) }, { key: 'payStatus', label: '고객 정산', options: Object.keys(ST_PAY) }, { key: 'payoutStatus', label: '팀장 지급', options: Object.keys(ST_PAYOUT) }],
     rowActions: [{ key: 'xl', label: '엑셀', fn: (r) => downloadFuneralXlsx(r) }, { key: 'pc', label: '고객 정산서', fn: (r) => printStatement(migrateFuneral({ ...r }), 'customer') }, { key: 'pt', label: '의전팀 정산서', fn: (r) => printStatement(migrateFuneral({ ...r }), 'team') }],
     sort: (a, b) => (b.startDate || '').localeCompare(a.startDate || ''),
-    columns: [{ label: '진행', render: (r) => pill(r.status, ST_FUN) }, { label: '접수번호', key: 'no' }, { label: '고인', render: (r) => `<span class="strong">${esc(r.deceased || '-')}</span>` }, { label: '상주', render: (r) => `${esc(r.chiefMourner)}<div class="sub">${esc(maskP(r.chiefPhone))}</div>` }, { label: '장례식장', key: 'funeralHall' }, { label: '상품', key: 'productName' }, { label: '의전팀장', key: 'staffName' }, { label: '일정', render: (r) => `${esc(r.startDate || '')} ~ ${esc(r.endDate || '')}` },
+    columns: [{ label: '진행', render: (r) => pill(r.status, ST_FUN) }, { label: '접수번호', key: 'no' }, { label: '고인', render: (r) => `<span class="strong">${esc(r.deceased || '-')}</span>` }, { label: '상주', render: (r) => `${esc(r.chiefMourner)}<div class="sub">${esc(maskP(r.chiefPhone))}</div>` }, { label: '장례식장', key: 'funeralHall' }, { label: '상품', key: 'productName' }, { label: '의전팀', render: (r) => r.staffId ? `${esc(r.staffTeam || '')}<div class="sub">${esc(r.staffName || '')}</div>` : '<span class="hint" style="margin:0">미배정</span>' }, { label: '일정', render: (r) => `${esc(r.startDate || '')} ~ ${esc(r.endDate || '')}` },
       { label: '고객 정산', num: true, render: (r) => `<b>${won(r.totalAmount)}</b><div class="sub">${pill(r.payStatus, ST_PAY)}</div>` }, { label: '팀장 지급', num: true, render: (r) => r.staffId ? `${won(r.payout ?? 0)}<div class="sub">${pill(r.payoutStatus || '미지급', ST_PAYOUT)}${r.fee ? ` <span class="hint" style="margin:0">수수료 ${won(r.fee)}</span>` : ''}</div>` : '<span class="hint" style="margin:0">미배정</span>' }],
     defaults: () => ({ status: '접수', payStatus: '미납', startDate: new Date().toISOString().slice(0, 10), memberGrade: '일반회원', services: {}, extraItems2: [], discountItems: [], teamItems: [], paidAmount: 0, feeType: '비율', feeValue: 0, payoutStatus: '미지급', photos: [] }),
     fields: [
@@ -1593,7 +1613,7 @@ SCREENS.funerals = async (root) => {
       { key: 'productId', label: '이용상품', type: 'select', options: () => [['', '선택'], ...CACHE.products.map((p) => [p.id, `${p.name} (일반 ${won(p.price)} · 회원 ${won(p.memberPrice || p.price)})`])] },
       { key: 'deceased', label: '고인명', type: 'text', required: true }, { key: 'relation', label: '관계 (회원과)', type: 'text', placeholder: '빙부상 / 장모 / 부친 …' },
       { key: 'funeralHall', label: '장례식장', type: 'text', placeholder: '은평성모병원 장례식장' }, { key: 'hallRoom', label: '호실', type: 'text', placeholder: '5' },
-      { key: 'staffId', label: '장례지도사 (의전팀장)', type: 'select', options: () => [['', '미배정'], ...CACHE.staff.map((s2) => [s2.id, `${s2.name} (${s2.status})`])] },
+      { key: 'staffId', label: '의전팀', type: 'select', options: () => [['', '미배정'], ...CACHE.staff.map((s2) => [s2.id, `${s2.teamName ? s2.teamName + ' · ' : ''}${s2.name} (${[regionsOf(s2).join('·'), s2.status].filter(Boolean).join(' / ')})`])] },
       { key: 'startDate', label: '장례기간 시작', type: 'date' }, { key: 'endDate', label: '장례기간 끝 (발인)', type: 'date' },
       { key: 'chiefMourner', label: '상주 (서명자)', type: 'text', required: true, hint: '회원과 같으면 같은 이름' }, { key: 'chiefPhone', label: '상주 연락처', type: 'text', required: true },
       { key: 'status', label: '진행 상태', type: 'select', options: Object.keys(ST_FUN) }, { key: 'customerId', label: '고객 DB 연결', type: 'select', options: () => [['', '연결 안 함'], ...CACHE.customers.map((c) => [c.id, `${c.name} (${maskP(c.phone)})`])] },
@@ -1681,7 +1701,7 @@ SCREENS.funerals = async (root) => {
     },
     beforeSave: (b) => {
       const p = CACHE.products.find((x) => x.id === b.productId); const s2 = CACHE.staff.find((x) => x.id === b.staffId);
-      b.productName = p?.name || ''; b.staffName = s2?.name || ''; b.basePrice = p?.price || 0;
+      b.productName = p?.name || ''; b.staffName = s2?.name || ''; b.staffTeam = s2?.teamName || ''; b.basePrice = p?.price || 0;
       b.extraItems2 = (b.extraItems2 || []).filter((r) => r.name || +r.price); b.discountItems = (b.discountItems || []).filter((r) => r.name || +r.price).map((r) => ({ ...r, price: Math.abs(+r.price || 0) }));
       b.totalAmount = settleTotal(b); b.discount = 0;
       // 정산서 인쇄·엑셀용 항목 (종이 정산서 구조 → 한 줄씩)
