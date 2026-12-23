@@ -30,6 +30,17 @@ const srv = app.listen(0, async () => {
     assert.equal((await call('/api/admin/login', { method: 'POST', body: JSON.stringify({ username: 'admin', password: 'admin1234' }) })).status, 200);
     for (const col of ['banners', 'popups', 'products', 'menus', 'boards', 'posts', 'pages', 'inquiries', 'customers', 'funerals']) assert.equal((await call('/api/admin/' + col)).status, 200, col);
     assert.equal((await call('/api/admin/dashboard')).status, 200);
+    // 페이지를 숨기면 그 페이지로 가는 메뉴도 빠짐
+    const mp = (await call('/api/admin/pages')).body.find((x) => x.slug === 'membership');
+    if (mp) {
+      await call('/api/admin/pages/' + mp.id, { method: 'PUT', body: JSON.stringify({ ...mp, visible: false }) });
+      const site1 = await (await fetch(base + '/api/site')).json();
+      assert.ok(!site1.menus.some((m) => m.type === 'page' && m.target === 'membership'), '숨긴 페이지의 메뉴가 빠짐');
+      assert.equal((await fetch(base + '/page.html?p=membership')).status, 404);
+      await call('/api/admin/pages/' + mp.id, { method: 'PUT', body: JSON.stringify({ ...mp, visible: true }) });
+      const site2 = await (await fetch(base + '/api/site')).json();
+      assert.ok(site2.menus.some((m) => m.type === 'page' && m.target === 'membership'), '다시 켜면 메뉴도 돌아옴');
+    }
     // 고객 한 사람의 상담·행사 이력: 같은 전화번호로 상담·장례·옛 기록이 묶이는지
     const cu = await call('/api/admin/customers', { method: 'POST', body: JSON.stringify({ name: '테스트', phone: '010-1234-5678', status: '상담중', memo: '[2018-03 장례] 고인 옛고인 · 정직한 259' }) });
     assert.equal(cu.status, 200);

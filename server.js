@@ -286,7 +286,8 @@ app.get('/api/site', (req, res) => {
     reviews: db.reviews.filter((r) => r.visible).sort((a, b) => (b.date || '').localeCompare(a.date || '')),
     faqs: db.faqs.filter((f) => f.visible).sort(sortBy),
     notices: db.notices.filter((n) => n.visible).sort((a, b) => (b.date || '').localeCompare(a.date || '')),
-    menus: db.menus.filter((m) => m.visible).sort(sortBy),
+    // 숨긴 페이지로 가는 메뉴는 함께 숨김 (페이지 관리에서 노출을 끄면 메뉴에서도 빠짐)
+    menus: db.menus.filter((m) => m.visible && (m.type !== 'page' || db.pages.some((p) => p.slug === m.target && p.visible))).sort(sortBy),
     mainSections: db.mainSections || [],
     boards: db.boards.filter((b) => b.visible).sort(sortBy).map((b) => ({ ...b,
       latest: db.posts.filter((p) => p.boardId === b.id && p.visible).sort(postSort).slice(0, 4).map(postSummary) })),
