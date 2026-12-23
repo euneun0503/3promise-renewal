@@ -15,7 +15,7 @@ const EVENT_POST = (t = new Date().toISOString()) => ({
   ].join(''),
 });
 const EVENT_POPUP = () => ({
-  id: 'pop_evt_preconsult', title: '사전상담 이벤트', content: '', image: '/img/notice/popup_preconsult.jpg',
+  id: 'pop_evt_preconsult', title: '사전상담 이벤트', content: '', image: '/img/notice/popup_preconsult_v2.jpg',
   link: `board.html?b=notice&id=${EVENT_POST_ID}`, linkText: '자세히 보기', width: 400, positionX: 40, positionY: 140, device: 'all', active: true, startDate: '', endDate: '', order: 0,
 });
 /* 홍보관: 블로그·인스타그램·유튜브 글을 같은 크기 썸네일로 모아 보여주고, 누르면 그 채널로 이동 */

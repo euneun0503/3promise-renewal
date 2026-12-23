@@ -155,6 +155,8 @@ if (!db.eventPreconsult) {
   db.eventPreconsult = new Date().toISOString();
   save();
 }
+// 사전상담 이벤트 팝업: 글자를 키운 새 이미지로 교체 (관리자가 다른 이미지로 바꿨으면 그대로 둠)
+{ const pp = db.popups.find((x) => x.id === 'pop_evt_preconsult' && x.image === '/img/notice/popup_preconsult.jpg'); if (pp) { pp.image = '/img/notice/popup_preconsult_v2.jpg'; save(); } }
 // 홍보관 게시판 추가 · 언론홍보는 관리자에만 남기고 비활성화 (한 번만)
 if (!db.promoBoard) {
   const { PROMO_BOARD, PROMO_MENU } = require('./seed-events');
