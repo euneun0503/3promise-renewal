@@ -3037,6 +3037,12 @@ SCREENS.pg = async (root) => {
   const acts = $('.pg-acts', card);
   acts.append(btn('저장만', '', async () => { try { await api('/api/admin/pg', { method: 'PUT', body: body() }); toast('저장했습니다'); SCREENS.pg(root); } catch (er) { toast(er.message, 1); } }));
   acts.append(btn('연결 테스트', '', run(false)));
+  acts.append(btn('내 브라우저로 확인', '', async () => {
+    const url = (form.get().sdkUrl || '').trim() || p.sdk || 'https://pg.innopay.co.kr/tpay/js/innopay.js';
+    try { delete window.innopay; } catch {}
+    const ok = await new Promise((res) => { const sc = document.createElement('script'); sc.src = url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(); sc.onload = () => res(!!(window.innopay && typeof window.innopay.goPay === 'function')); sc.onerror = () => res(false); document.head.appendChild(sc); setTimeout(() => res(false), 10000); });
+    toast(ok ? '이 브라우저에서 결제창 스크립트가 정상으로 열립니다 (innopay.goPay 확인)' : '이 브라우저에서도 결제창 스크립트를 열지 못했습니다. 주소를 확인하거나 이노페이(1688-1250)에 이 사이트 주소 등록을 요청해 주세요.', !ok);
+  }));
   if (p.enabled) acts.append(btn('사용 끄기', '', async () => { if (!confirm('결제를 끄면 가입 화면은 "가입 신청(결제 전)"으로 바뀝니다. 끌까요?')) return; try { await api('/api/admin/pg/enable', { method: 'POST', body: { enabled: false } }); toast('결제를 껐습니다'); SCREENS.pg(root); } catch (er) { toast(er.message, 1); } }));
   else if (p.verifiedNow) acts.append(btn('사용 켜기', 'btn-p', async () => { try { await api('/api/admin/pg/enable', { method: 'POST', body: { enabled: true } }); toast('결제를 켰습니다'); SCREENS.pg(root); } catch (er) { toast(er.message, 1); } }));
   if (!p.enabled) acts.append(btn('연결 테스트 후 사용 켜기', 'btn-p', run(true)));

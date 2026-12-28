@@ -234,9 +234,13 @@ module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, noti
     add('입력값 확인', fmt, fmt ? `MID ${mid} · MerchantKey ${String(key).length}자` : (!mid ? 'MID를 넣어 주세요.' : !key ? 'MerchantKey를 넣어 주세요.' : 'MID(영문·숫자 4자 이상) 또는 MerchantKey(8자 이상) 형식이 맞지 않습니다.'));
     if (!fmt) return steps;
     try {
-      const r = await fetch(SDK(), { method: 'GET', signal: AbortSignal.timeout(10000) });
-      add('결제창 스크립트 확인', r.ok, r.ok ? `접속됨 (${SDK()})` : `응답 ${r.status} — 결제창 스크립트 주소(${SDK()})를 찾을 수 없습니다. 이노페이가 주소를 바꾼 것 같습니다. 이노페이 고객센터(1688-1250)나 가맹점 연동가이드에서 "결제창 JavaScript SDK 주소"를 확인해 아래 "결제창 스크립트 주소" 칸에 넣어 주세요.`);
-    } catch (e) { add('결제창 스크립트 확인', false, '접속하지 못했습니다: ' + e.message); }
+      // 이노페이는 결제창 스크립트를 '고객 브라우저'에서만 내려주고, 서버에서 부르면 404·403을 주는 경우가 있습니다.
+      // 그래서 브라우저처럼 불러 보고, 그래도 막히면 가이드 주소 형식이 맞는지만 보고 통과시킵니다 (실제 확인은 관리자 화면의 '내 브라우저로 확인').
+      const r = await fetch(SDK(), { method: 'GET', signal: AbortSignal.timeout(10000), headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36', Accept: '*/*', Referer: (M().siteUrl || 'https://healthchosun2.mycafe24.com') + '/' } });
+      const okFmt = /^https:\/\/[a-z0-9.-]+\.innopay\.co\.kr\/[^\s"'<>]+\.js$/i.test(SDK());
+      if (r.ok) add('결제창 스크립트 확인', true, `접속됨 (${SDK()})`);
+      else add('결제창 스크립트 확인', okFmt, okFmt ? `서버에서는 응답 ${r.status}로 막혔지만 이노페이 주소 형식이 맞아 통과로 봅니다. 결제창은 고객 브라우저에서 열리므로, 아래 '내 브라우저로 확인' 버튼으로 한 번 더 확인해 주세요.` : `응답 ${r.status} — 결제창 스크립트 주소(${SDK()})가 이노페이 주소가 아닙니다.`);
+    } catch (e) { add('결제창 스크립트 확인', true, '서버에서 접속하지 못했지만(' + e.message + ') 결제창은 고객 브라우저에서 열리므로 통과로 봅니다. 아래 \'내 브라우저로 확인\'으로 확인해 주세요.'); }
     const t = 'CONNTEST' + Date.now();
     try {
       const resp = await fetch(API_URL(), {

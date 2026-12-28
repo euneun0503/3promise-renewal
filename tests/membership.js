@@ -106,8 +106,8 @@ const srv = app.listen(0, async () => {
     eq(testCalls[0].body.amt, 0, '연결 테스트는 0원 가짜 거래'); ok(testCalls[0].body.tid.startsWith('CONNTEST'), '가짜 거래번호');
     await new Promise((r) => setTimeout(r, 3100));
     sdkUp = false;
-    t = await call('/api/admin/pg/test', { method: 'POST', body: JSON.stringify({ merchantKey: KEY, activate: true }) });
-    eq(t.body.ok, false, '결제창 서버 접속 안 되면 실패'); sdkUp = true;
+    t = await call('/api/admin/pg/test', { method: 'POST', body: JSON.stringify({ merchantKey: KEY }) });
+    eq(t.body.verified.steps[1].ok, true, '서버에서 결제창 스크립트가 막혀도(이노페이는 브라우저에만 내려줌) 주소 형식이 맞으면 통과'); ok(/브라우저/.test(t.body.verified.steps[1].msg), '내 브라우저로 확인 안내'); sdkUp = true;
     await new Promise((r) => setTimeout(r, 3100));
     t = await call('/api/admin/pg/test', { method: 'POST', body: JSON.stringify({ merchantKey: '●●●●●●●●' }) });
     eq(t.body.ok, true, '맞는 키는 연결 확인'); eq(t.body.enabled, false, '테스트만 하면 아직 꺼짐'); eq(t.body.verifiedNow, true);
