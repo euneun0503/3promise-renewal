@@ -892,9 +892,10 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .jf .addr-row { display: flex; gap: 8px; }
 .jf .addr-row input { flex: 1; min-width: 0; }
 .jf .addr-row .btn { height: 50px; flex-shrink: 0; }
-.seg-radio { display: flex; gap: 8px; }
-.seg-radio label { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; height: 50px; border: 1px solid #d8d1c4; border-radius: 8px; cursor: pointer; font-weight: 600; }
-.seg-radio label:has(input:checked) { border-color: var(--accent); background: #faf4ea; }
+.seg-radio { display: flex; gap: 28px; align-items: center; min-height: 50px; }
+.seg-radio label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px; cursor: pointer; font-weight: 600; font-size: calc(16px * var(--fs)); }
+.seg-radio label:has(input:checked) { color: var(--ink); }
+.seg-radio label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
 .join-pay .pay-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .join-pay .pay-row span { font-weight: 700; }
 .join-pay .pay-row strong { font-size: calc(30px * var(--fs) * var(--fs-h)); color: var(--accent); }
