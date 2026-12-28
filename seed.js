@@ -175,7 +175,7 @@ function buildSeed(hash, initPw = 'admin1234') {
       seoTitle: '3일의약속 후불제상조 | 가입비 없는 정찰제 장례서비스',
       seoDescription: '가입비·선납금 없이 장례 후 정산하는 후불제상조. 언론사가 만든 투명한 정찰제, 2시간 내 의전팀장 출동, 전국 24시간 장례접수 1668-0332.',
       accentColor: '#a8834f',
-      kakaoUrl: '',
+      kakaoUrl: 'https://pf.kakao.com/_nhxjwT/chat',
       kakaoJsKey: '',
       kakaoRestKey: '',
       kakaoClientSecret: '',

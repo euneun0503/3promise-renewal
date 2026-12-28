@@ -77,6 +77,8 @@ const COLLECTIONS = {
   admins: { label: '관리자계정', super: true },
 };
 for (const k of Object.keys(COLLECTIONS)) if (!Array.isArray(db[k])) db[k] = [];
+// 카카오톡 상담: 비어 있으면 3일의약속 카카오톡 채널 채팅으로
+if (db.settings && !db.settings.kakaoUrl) db.settings.kakaoUrl = 'https://pf.kakao.com/_nhxjwT/chat';
 if (db.settings && db.settings.retentionDays == null) db.settings.retentionDays = 90;
 if (!db.brochure) db.brochure = buildSeed(hashPassword).brochure;
 const ACCESS = require('./admin/access-rules.js');

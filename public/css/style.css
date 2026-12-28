@@ -1183,3 +1183,9 @@ body:has(.consult-modal) .mbar, body:has(.consult-modal) .float { display: none;
 .btn-kakao { background: #fee500; color: #191919; font-weight: 700; border: 0; }
 .btn-kakao:hover { background: #f5dc00; }
 .ck-kakao .btn { text-decoration: none; }
+.pay-fail { margin-top: 16px; padding: 16px 18px; border: 1px solid #e8b4ad; background: #fdf3f1; border-radius: 10px; color: #7a2a20; }
+.pay-fail p { margin: 6px 0 0; color: #5b3a34; }
+/* 카카오톡 상담 바로가기 */
+.float a.kakao { background: #fee500; color: #191919; }
+.mbar a.mb-kakao { background: #fee500 !important; color: #191919 !important; font-weight: 700; }
+.mbar a.mb-kakao svg { color: #191919; }

@@ -91,7 +91,7 @@
     const ok = qs.get('done') && o && ['결제완료', '신청(결제 전)'].includes(o.status);
     main.innerHTML = hero + `<div class="content-area"><div class="wrap join-wrap"><div class="join-result ${ok ? 'ok' : 'fail'}">
       <div class="jr-ico">${ok ? '✓' : '!'}</div>
-      <h2>${ok ? (o.status === '결제완료' ? '가입이 완료되었습니다' : '가입 신청이 접수되었습니다') : '결제가 완료되지 않았습니다'}</h2>
+      <h2>${ok ? (o.status === '결제완료' ? '회원가입 처리가 완료되었습니다' : '가입 신청이 접수되었습니다') : '결제가 완료되지 않았습니다'}</h2>
       ${ok ? `<p>${esc(o.status === '결제완료' ? (o.doneMessage || '') : '담당자가 확인 후 결제 방법을 안내해 드립니다.')}</p>
         <dl><dt>신청인</dt><dd>${esc(o.name)}</dd><dt>상품</dt><dd>${esc(o.goodsName)}</dd><dt>금액</dt><dd>${won(o.amount)}원</dd>${o.paidAt ? `<dt>결제일시</dt><dd>${esc(String(o.paidAt).replace('T', ' ').slice(0, 16))}</dd>` : ''}<dt>주문번호</dt><dd>${esc(o.moid)}</dd></dl>
         ${o.receiptUrl ? `<a class="btn btn-line" href="${esc(o.receiptUrl)}" target="_blank" rel="noopener">카드 영수증 보기</a>` : ''}`
@@ -182,9 +182,13 @@
       }
       try { await loadSdk(r.sdk); if (!window.innopay || typeof window.innopay.goPay !== 'function') throw new Error('결제창 없음'); }
       catch (sdkErr) {
-        // 결제창을 못 열면 신청서는 받아 두고, 담당자가 결제 방법을 따로 안내
-        await api(`/api/membership/orders/${encodeURIComponent(r.moid)}/fallback`, { method: 'POST', body: { reason: '결제창 열기 실패' } }).catch(() => {});
-        location.href = 'join.html?done=' + encodeURIComponent(r.moid); return;
+        // 결제창을 못 열면 그냥 '신청'으로 끝내지 않고, 고객에게 다시 시도 / 신청만 남기기를 고르게 함
+        const box = form.querySelector('.join-pay'); box.querySelector('.pay-fail')?.remove();
+        box.insertAdjacentHTML('beforeend', `<div class="pay-fail" role="alert"><b>결제창을 열지 못했습니다.</b><p>카드 결제창 연결이 잠시 원활하지 않습니다. 잠시 후 다시 눌러 주시거나, 신청만 남겨 주시면 담당자가 결제 방법을 전화로 안내해 드립니다.</p><div class="ck-acts" style="margin-top:12px"><button type="button" class="btn btn-accent" data-retry>다시 결제하기</button><button type="button" class="btn btn-line" data-only>신청만 남기기</button></div></div>`);
+        box.querySelector('[data-retry]').onclick = () => { box.querySelector('.pay-fail').remove(); form.requestSubmit(); };
+        box.querySelector('[data-only]').onclick = async () => { await api(`/api/membership/orders/${encodeURIComponent(r.moid)}/fallback`, { method: 'POST', body: { reason: '결제창 열기 실패 · 고객이 신청만 선택' } }).catch(() => {}); location.href = 'join.html?done=' + encodeURIComponent(r.moid); };
+        box.querySelector('.pay-fail').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        btn.disabled = false; return;
       }
       window.innopay.goPay(r.pay);
     } catch (err) { toast(err.message); }
