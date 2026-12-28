@@ -54,7 +54,7 @@
     if (a === 'main-sections') return ['sections'];
     if (a === 'brochure') return ['brochure'];
     if (a === 'notify') return ['notify'];
-    if (a === 'custmsg') return ['custmsg', 'notify'];
+    if (a === 'custmsg') return (b === 'send' || (read && !b)) ? ['custmsg', 'notify', 'staff', 'funerals', 'members', 'customers', 'inquiries'] : ['custmsg', 'notify'];
     if (a === 'members' && (c === 'cert-link' || c === 'cert-send')) return ['members'];
     if (a === 'retention') return b === 'count' ? null : ['retention'];
     if (a === 'sns') {

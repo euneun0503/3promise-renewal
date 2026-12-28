@@ -88,7 +88,9 @@ const lg = await call(`/api/admin/customers/${cu.body.id}/log`, { method: 'POST'
     assert.equal((await fetch(base + '/api/cert/wrongtoken')).status, 404, '틀린 링크는 못 엶');
     assert.ok(!JSON.stringify(JSON.parse(fs.readFileSync(dbFile, 'utf8')).certs || []).includes('증서테스트'), '증서 내용은 암호화 보관');
     assert.equal((await call(`/api/admin/members/${nm.body.id}/cert-link`, { method: 'POST', body: JSON.stringify({ name: '김○○', no: 'P1' }) })).status, 400, '가린 이름은 거부');
-    const cmg = await call('/api/admin/custmsg'); assert.equal(cmg.status, 200); assert.equal(cmg.body.on.join, false, '자동 문자는 처음엔 꺼짐');
+    const cmg = await call('/api/admin/custmsg'); assert.equal(cmg.status, 200); assert.equal(cmg.body.on.join, false, '자동 문자는 처음엔 꺼짐'); assert.ok(cmg.body.custom.length, '저장 문구 기본값');
+    const cup = await call('/api/admin/custmsg', { method: 'PUT', body: JSON.stringify({ custom: [{ title: '새 문구', text: '안녕하세요 {이름}님' }] }) }); assert.equal(cup.body.custom[0].title, '새 문구');
+    assert.equal((await call('/api/admin/custmsg/send', { method: 'POST', body: JSON.stringify({ phone: '010-****-1234', text: 'x' }) })).status, 400, '가린 번호로는 못 보냄');
     // 장례 준비 체크리스트 끄기 → 모든 페이지 공통 데이터에서 상단 띠·파일이 빠지고, 켜면 돌아옴
     const ck0 = (await call('/api/site')).body; assert.ok(ck0.settings.checklistUrl && ck0.banners.some((b) => /checklist/.test(b.buttonLink || '')), '체크리스트 켜짐');
     await call('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ checklistOn: false }) });

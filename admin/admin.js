@@ -1016,7 +1016,7 @@ const R = {
     defaults: () => ({ status: '정상', fee: 100000, usedCount: 0 }),
     top: (slot, reload) => vaultBar(slot, reload),
     tools: [{ label: '엑셀 업로드', fn: (reload) => memberXlsxUp(reload) }],
-    rowActions: [{ key: 'cert', label: '회원증서', fn: (r) => openCert(r) }],
+    rowActions: [{ key: 'cert', label: '회원증서', fn: (r) => openCert(r) }, { key: 'msg', label: '문자·카톡', fn: async (r) => { let m = r; if (r.encrypted && !r._pii) { if (!vaultOpen()) return toast('휴대폰 번호가 암호화되어 있습니다. 위쪽 "개인정보" 열쇠로 연 뒤 다시 눌러 주세요.', 1); m = { ...r, ...(await api(`/api/admin/members/${r.id}/pii`)) }; } msgDialog({ phone: m.phone, name: m.name, label: '헬스플러스 회원', vars: { 회원번호: m.no } }); } }],
     loadItem: async (r) => {
       if (r.seen === false) { api('/api/admin/members/' + r.id, { method: 'PUT', body: { seen: true } }).then(() => safeList('members')).then((ms) => paintCnt('members', ms.filter((m) => m.seen === false).length)).catch(() => {}); r = { ...r, seen: true }; }
       if (!r.encrypted || !vaultOpen()) return { ...r, _pii: !r.encrypted };
@@ -1069,7 +1069,7 @@ const R = {
     desc: '의전팀 명단입니다. 팀마다 <b>담당지역(여러 개)</b>과 <b>의전팀장</b>을 적습니다. 장례 진행에서 이 팀을 고르면 출동·지급 대상이 정해집니다. <b>엑셀 다운로드</b>로 받은 파일을 고쳐 <b>엑셀 업로드</b>로 올리면 한 번에 반영됩니다. (관리번호가 있는 줄은 수정, 없는 줄은 새로 추가 · 엑셀에서 지운 팀은 삭제되지 않습니다)',
     tools: [{ label: '엑셀 다운로드', fn: () => staffXlsxDown() }, { label: '엑셀 업로드', fn: (reload) => staffXlsxUp(reload) }],
     filters: [{ key: '_region', label: '담당지역', options: REGIONS, match: (r, v) => regionsOf(r).includes(v) }],
-    columns: [{ label: '의전팀 이름', render: (r) => `<span class="strong">${esc(r.teamName || '-')}</span>` }, { label: '담당지역', render: regionTags }, { label: '의전팀장', key: 'name' }, { label: '연락처', key: 'phone' }, { label: '상태', render: (r) => pill(r.status, { 대기: 'ok', 출동중: 'acc', 휴무: '' }) }, { label: '진행 건', num: true, render: (r) => (CACHE.funerals || []).filter((f) => f.staffId === r.id && ['접수', '진행중'].includes(f.status)).length }],
+    columns: [{ label: '의전팀 이름', render: (r) => `<span class="strong">${esc(r.teamName || '-')}</span>` }, { label: '담당지역', render: regionTags }, { label: '의전팀장', key: 'name' }, { label: '연락처', render: (r) => `<span style="white-space:nowrap">${esc(r.phone || '')}</span>${msgBtns(r.phone, r.name, { label: '의전팀장', vars: { 의전팀: r.teamName || '', 팀장: r.name || '' } })}` }, { label: '상태', render: (r) => pill(r.status, { 대기: 'ok', 출동중: 'acc', 휴무: '' }) }, { label: '진행 건', num: true, render: (r) => (CACHE.funerals || []).filter((f) => f.staffId === r.id && ['접수', '진행중'].includes(f.status)).length }],
     defaults: { role: '의전팀장', status: '대기', regions: [], defaultFeeType: '비율', defaultFeeValue: 0 },
     fields: (d) => [{ key: 'teamName', label: '의전팀 이름', type: 'text', required: true, placeholder: '예: 서울남부 1팀' }, { key: 'name', label: '의전팀장 이름', type: 'text', required: true }, { key: 'phone', label: '연락처', type: 'text', placeholder: '010-0000-0000' }, { key: 'status', label: '상태', type: 'select', options: ['대기', '출동중', '휴무'] },
       { key: 'regions', label: '담당지역 (여러 개 선택)', type: 'regions', full: true, value: regionsOf(d) },
@@ -2401,6 +2401,47 @@ async function openCert(r) {
   );
 }
 
+/* ===== 직접 문자·카톡 보내기 (의전팀장 연락처 옆 버튼 등) ===== */
+async function msgDialog({ phone = '', name = '', vars = {}, label = '' } = {}) {
+  let d = { custom: [], common: {} }; try { d = await api('/api/admin/custmsg'); } catch (e) { /* 문구 없이 직접 쓰기 */ }
+  const V = { 이름: name, ...d.common, ...vars };
+  const fill = (t) => String(t || '').replace(/\{([^}]+)\}/g, (m, k) => (V[k] != null ? V[k] : m));
+  const dg = dialog(`${name ? name + '님에게 ' : ''}문자·카톡 보내기`, `<div class="fg" style="grid-template-columns:1fr">
+    <div class="f"><label>받는 휴대폰</label><input class="inp" data-m="phone" value="${esc(phone)}" inputmode="tel" placeholder="010-0000-0000"></div>
+    <div class="f"><label>저장한 문구</label><select class="sel" data-m="tpl"><option value="">직접 쓰기</option>${(d.custom || []).map((c) => `<option value="${esc(c.id)}">${esc(c.title)}</option>`).join('')}</select></div>
+    <div class="f"><label>보낼 내용</label><textarea class="inp" data-m="text" style="min-height:150px;height:auto;line-height:1.6;padding:10px 12px;font-family:inherit"></textarea><p class="hint" style="margin:4px 0 0" data-m="len"></p></div>
+    <p class="hint" style="margin:0">문구는 <a href="#/custmsg">고객 안내 문자</a> 화면에서 추가·수정합니다. <b>카톡 보내기</b>는 카카오톡이 열리면 받을 사람을 직접 골라 보냅니다.</p></div>`, []);
+  const q = (k) => $(`[data-m="${k}"]`, dg.body);
+  const len = () => { const b = [...q('text').value].reduce((n, ch) => n + (ch.charCodeAt(0) < 128 ? 1 : 2), 0); q('len').textContent = `${q('text').value.length}자 · ${b > 90 ? '장문(LMS)' : '단문(SMS)'}`; };
+  q('tpl').onchange = () => { const c = (d.custom || []).find((x) => x.id === q('tpl').value); if (c) q('text').value = fill(c.text); len(); };
+  q('text').oninput = len; len();
+  const df = $('.df', dg.ov);
+  df.append(
+    btn('카톡 보내기', '', async () => {
+      const text = q('text').value.trim(); if (!text) return toast('보낼 내용을 써 주세요', 1);
+      try {
+        const st = (await api('/api/site').catch(() => ({ settings: {} }))).settings || {};
+        if (st.kakaoJsKey) {
+          if (!window.Kakao) await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'https://t1.kakaocdn.net/kakao_js_sdk/2.7.4/kakao.min.js'; sc.crossOrigin = 'anonymous'; sc.onload = ok; sc.onerror = () => no(new Error('카카오를 불러오지 못했습니다.')); document.head.appendChild(sc); });
+          if (!Kakao.isInitialized()) Kakao.init(st.kakaoJsKey);
+          const home = location.origin + '/';
+          Kakao.Share.sendDefault({ objectType: 'text', text: text.slice(0, 200), link: { mobileWebUrl: home, webUrl: home } });
+        } else if (navigator.share) await navigator.share({ text });
+        else { await navigator.clipboard.writeText(text); toast('내용을 복사했습니다. 카카오톡 대화창에 붙여넣어 주세요. (설정에 카카오 JavaScript 키를 넣으면 바로 열립니다)'); }
+      } catch (e) { if (e && e.name !== 'AbortError') toast(e.message, 1); }
+    }),
+    btn('문자 보내기', 'btn-p', async () => {
+      const p2 = q('phone').value.trim(), text = q('text').value.trim();
+      if (!text) return toast('보낼 내용을 써 주세요', 1);
+      if (!(await confirmBox(`${p2} 번호로 문자를 보낼까요?\n\n${text.slice(0, 120)}${text.length > 120 ? '…' : ''}`))) return;
+      try { await api('/api/admin/custmsg/send', { method: 'POST', body: { phone: p2, text, label } }); toast('문자를 보냈습니다'); dg.close(); } catch (e) { toast(e.message, 1); }
+    }),
+  );
+}
+/** 연락처 옆 [문자][카톡] 작은 버튼 (표 안에서 눌러도 줄이 열리지 않음) */
+const msgBtns = (phone, name, extra = {}) => (String(phone || '').replace(/\D/g, '').length >= 9 ? ` <button type="button" class="btn btn-xs" data-msg='${esc(JSON.stringify({ phone, name, ...extra }))}' title="문자·카톡 보내기">✉ 문자·카톡</button>` : '');
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-msg]'); if (!b) return; e.preventDefault(); e.stopPropagation(); try { msgDialog(JSON.parse(b.dataset.msg)); } catch (err) { toast(err.message, 1); } }, true);
+
 /* ===== 고객 안내 문자 (가입 · 장례 접수 · 종료 · 회원증서) ===== */
 SCREENS.custmsg = async (root) => {
   const d = await api('/api/admin/custmsg');
@@ -2413,8 +2454,12 @@ SCREENS.custmsg = async (root) => {
       <textarea class="inp" data-tpl rows="5" style="font-family:inherit;min-height:120px;height:auto;line-height:1.6;padding:10px 12px">${esc(d.tpl[k])}</textarea>
       <div class="hint" style="margin:0">넣을 수 있는 칸: ${esc(VARS[k])} · <a href="#" data-reset>처음 문구로</a></div></div>`));
   });
+  const cus = h(`<div style="display:grid;gap:10px;border-top:1px solid var(--line2);padding-top:16px"><b>저장해 두는 문구 <span class="hint" style="margin:0;font-weight:400">(의전팀장·회원 연락처 옆 "문자·카톡" 버튼에서 골라 씁니다)</span></b><div data-cus style="display:grid;gap:10px"></div><div><button type="button" class="btn btn-sm" data-add>+ 문구 추가</button></div><div class="hint" style="margin:0">넣을 수 있는 칸: {이름} {의전팀} {팀장} {상담번호} {장례접수번호}</div></div>`);
+  const addRow = (c = { id: '', title: '', text: '' }) => { const r = h(`<div data-row style="display:grid;grid-template-columns:200px 1fr auto;gap:8px;align-items:start"><input class="inp" data-t placeholder="문구 이름" value="${esc(c.title)}"><textarea class="inp" data-x style="min-height:80px;height:auto;line-height:1.6;padding:8px 10px;font-family:inherit">${esc(c.text)}</textarea><button type="button" class="btn btn-sm btn-d" data-del>삭제</button></div>`); r.dataset.id = c.id; $('[data-del]', r).onclick = () => r.remove(); $('[data-cus]', cus).appendChild(r); };
+  (d.custom || []).forEach(addRow); $('[data-add]', cus).onclick = () => addRow();
+  $('.card-b', card).appendChild(cus);
   $$('[data-reset]', card).forEach((a) => (a.onclick = (e) => { e.preventDefault(); const k = a.closest('[data-k]').dataset.k; $('[data-tpl]', a.closest('[data-k]')).value = d.defaults[k]; }));
-  const body = () => { const on = {}, tpl = {}; $$('[data-k]', card).forEach((x) => { on[x.dataset.k] = $('[data-on]', x).checked; tpl[x.dataset.k] = $('[data-tpl]', x).value; }); return { on, tpl }; };
+  const body = () => { const on = {}, tpl = {}; $$('[data-k]', card).forEach((x) => { on[x.dataset.k] = $('[data-on]', x).checked; tpl[x.dataset.k] = $('[data-tpl]', x).value; }); const custom = $$('[data-row]', card).map((r) => ({ id: r.dataset.id, title: $('[data-t]', r).value, text: $('[data-x]', r).value })); return { on, tpl, custom }; };
   $('.card-h', card).append(
     btn('내 휴대폰으로 시험 보내기', '', async () => {
       const phone = prompt('시험 문자를 받을 휴대폰 번호'); if (!phone) return;

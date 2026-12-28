@@ -32,6 +32,7 @@ module.exports = function customerMsg({ app, auth, db, save, DATA_DIR, notifier 
   const C = db.custMsg;
   C.on = { join: false, cert: true, funeralOpen: false, funeralStaff: false, funeralClose: false, ...(C.on || {}) };
   C.tpl = { ...DEFAULT_TPL, ...(C.tpl || {}) };
+  if (!Array.isArray(C.custom)) C.custom = [{ id: 'c1', title: '출동 요청 (의전팀장)', text: '[3일의약속] {이름}님, 장례 출동 요청드립니다. 확인 후 회신 부탁드립니다.\n문의 {장례접수번호}' }, { id: 'c2', title: '일반 안내', text: '[3일의약속] {이름}님, 안녕하세요.\n\n문의 {상담번호}' }];
   if (!Array.isArray(db.certs)) db.certs = [];
   if (!Array.isArray(db.notifyLog)) db.notifyLog = [];
 
@@ -112,11 +113,20 @@ module.exports = function customerMsg({ app, auth, db, save, DATA_DIR, notifier 
   }
 
   /* ---------- 관리자: 설정 ---------- */
-  app.get('/api/admin/custmsg', auth, (req, res) => res.json({ on: C.on, tpl: C.tpl, defaults: DEFAULT_TPL, labels: LABEL, provider: (db.notify || {}).smsProvider || '' }));
+  app.get('/api/admin/custmsg', auth, (req, res) => res.json({ on: C.on, tpl: C.tpl, custom: C.custom, defaults: DEFAULT_TPL, labels: LABEL, provider: (db.notify || {}).smsProvider || '', common: common() }));
+  /* 직접 문자 보내기 (의전팀장·회원·상주 등): 저장한 문구 또는 직접 쓴 내용 */
+  app.post('/api/admin/custmsg/send', auth, async (req, res) => {
+    const b = req.body || {}; const to = digits(b.phone); const text = String(b.text || '').trim().slice(0, 1000);
+    if (to.length < 9 || /\*/.test(String(b.phone))) return res.status(400).json({ error: '받는 휴대폰 번호가 없거나 가려져 있습니다.' });
+    if (!text) return res.status(400).json({ error: '보낼 내용을 써 주세요.' });
+    try { await notifier.sendSms([to], text, '3일의약속 안내'); log('직접 문자 · ' + String(b.label || '').slice(0, 30), `${req.admin.username} → ${to.slice(0, 3)}-****-${to.slice(-4)}`, '성공'); res.json({ ok: true }); }
+    catch (e) { log('직접 문자 · ' + String(b.label || '').slice(0, 30), `${req.admin.username} → ${to.slice(-4)}`, '실패: ' + e.message); res.status(400).json({ error: e.message }); }
+  });
   app.put('/api/admin/custmsg', auth, (req, res) => {
     const b = req.body || {};
     Object.keys(LABEL).forEach((k) => { if (b.on && k in b.on) C.on[k] = !!b.on[k]; if (b.tpl && typeof b.tpl[k] === 'string') C.tpl[k] = b.tpl[k].slice(0, 1000) || DEFAULT_TPL[k]; });
-    save(); res.json({ on: C.on, tpl: C.tpl });
+    if (Array.isArray(b.custom)) C.custom = b.custom.slice(0, 50).map((x, i) => ({ id: String(x.id || 'c' + Date.now().toString(36) + i).slice(0, 30), title: String(x.title || '').slice(0, 40) || '문구 ' + (i + 1), text: String(x.text || '').slice(0, 1000) })).filter((x) => x.text.trim());
+    save(); res.json({ on: C.on, tpl: C.tpl, custom: C.custom });
   });
   app.post('/api/admin/custmsg/test', auth, async (req, res) => {
     const b = req.body || {}; const kind = LABEL[b.kind] ? b.kind : 'join';
