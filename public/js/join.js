@@ -159,7 +159,10 @@
   const steps = $$('.join-steps li');
   form.addEventListener('focusin', (e) => { const on = e.target.closest('.join-card:nth-of-type(2)') ? 1 : e.target.closest('.join-pay') ? 2 : 0; steps.forEach((s, i) => s.classList.toggle('on', i <= on)); });
 
-  const loadSdk = (src) => new Promise((ok, no) => { if (window.innopay) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('결제창을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.')); document.head.appendChild(s); });
+  // 이노페이 v1 파일은 `const innopay = {...}`로 만들어 window.innopay에 붙지 않음 → 이름으로 직접 찾음
+  // eslint-disable-next-line no-undef
+  const IP = () => (typeof innopay !== 'undefined' ? innopay : window.innopay); // eslint-disable-line no-undef
+  const loadSdk = (src) => new Promise((ok, no) => { if (IP()) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('결제창을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.')); document.head.appendChild(s); });
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const miss = boxes().find((b) => b.dataset.req && !b.checked);
@@ -180,7 +183,7 @@
         await api('/api/membership/demo-complete', { method: 'POST', body: { moid: r.moid } });
         location.href = 'join.html?done=' + encodeURIComponent(r.moid); return;
       }
-      try { await loadSdk(r.sdk); if (!window.innopay || typeof window.innopay.goPay !== 'function') throw new Error('결제창 없음'); }
+      try { await loadSdk(r.sdk); if (!IP() || typeof IP().goPay !== 'function') throw new Error('결제창 없음'); }
       catch (sdkErr) {
         // 결제창을 못 열면 그냥 '신청'으로 끝내지 않고, 고객에게 다시 시도 / 신청만 남기기를 고르게 함
         const box = form.querySelector('.join-pay'); box.querySelector('.pay-fail')?.remove();
@@ -190,7 +193,7 @@
         box.querySelector('.pay-fail').scrollIntoView({ behavior: 'smooth', block: 'center' });
         btn.disabled = false; return;
       }
-      window.innopay.goPay(r.pay);
+      IP().goPay(r.pay);
     } catch (err) { toast(err.message); }
     btn.disabled = false;
   });
