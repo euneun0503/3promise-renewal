@@ -617,6 +617,34 @@ function partnerHistory(d) {
   draw(d.logs, d.updatedAt);
   return el;
 }
+/** 고객 한 사람 상세: 어느 기록에서 열어도 ① 회원정보 → ② 장례 → ③ 상담 순서, 칸은 늘 같은 모양 */
+async function personDetail(ref, reload) {
+  let d; try { d = await api(`/api/admin/person?type=${encodeURIComponent(ref.type)}&id=${encodeURIComponent(ref.id)}`); } catch (e) { return toast(e.message, 1); }
+  const c = d.customer, m = d.members[0];
+  const nm = (c && c.name) || (m && m.name) || (d.funerals[0] && d.funerals[0].chiefMourner) || (d.inquiries[0] && d.inquiries[0].name) || '';
+  const ph = (c && c.phone) || (m && m.phone) || (d.inquiries[0] && d.inquiries[0].phone) || '';
+  const kind = c ? (c.grade === '법인' || c.source === '법인제휴' ? '법인' : m ? '헬플' : '회원') : m ? '헬플' : d.inquiries.some((i) => i.partnerName || i.category === '법인제휴') ? '법인' : '비회원';
+  const row = (l, v) => `<div class="pd-r"><span>${l}</span><b>${v || '-'}</b></div>`;
+  const sec = (n, title, count, body) => `<section class="pd-s"><h4><i>${n}</i>${title}<em>${count}</em></h4>${body}</section>`;
+  const memberBox = c || m ? `<div class="pd-card">${c ? `<div class="pd-h"><b>고객 DB</b>${pill(kind, { 회원: 'info', 비회원: '', 법인: 'acc', 헬플: 'ok' })}<span class="sp"></span><button type="button" class="btn btn-sm" data-pd="cust">고객정보 수정</button></div>
+      <div class="pd-grid">${row('고객번호', esc(c.no))}${row('상태', pill(c.status || '-', { 상담중: 'warn', 장례예정: 'acc', 장례중: 'acc', 완료: 'ok', 휴면: '' }))}${row('등급', esc(c.grade))}${row('유입 경로', esc(c.source))}${row('주소·지역', esc(c.address))}${row('관심 상품', esc(c.interest))}</div>${c.memo ? `<p class="pd-memo">${esc(String(c.memo).slice(0, 300))}</p>` : ''}` : ''}
+      ${m ? `<div class="pd-h" ${c ? 'style="margin-top:14px"' : ''}><b>헬스플러스</b>${pill(m.status, { 정상: 'ok', '결제 전': 'warn', 해지: 'bad', 환불: 'bad' })}<span class="sp"></span><button type="button" class="btn btn-sm" data-pd="mem">회원 열기</button></div>
+      <div class="pd-grid">${row('회원번호', esc(m.no))}${row('가입일', esc(m.joinedAt))}${row('이용 횟수', `${m.usedCount}회`)}${row('상주 연락처', `${m.mournerCount}명 등록`)}</div>` : ''}</div>`
+    : `<div class="pd-empty">회원정보가 없습니다 (비회원).${d.inquiries[0] ? ' <button type="button" class="btn btn-sm" data-pd="conv">고객 DB에 등록</button>' : ''}</div>`;
+  const funBox = d.funerals.length ? `<div class="pd-list">${d.funerals.map((f) => `<button type="button" class="pd-li" data-fun="${esc(f.id)}">${pill(f.status, ST_FUN)}<b>${esc(f.eventNo || f.no)}</b><span>고인 ${esc(maskN(f.deceased))} · ${esc(f.funeralHall || '장례식장 미정')}</span><span class="sub">${esc(f.startDate)}${f.endDate ? ' ~ ' + esc(f.endDate) : ''}</span><span class="sp"></span><span>${f.totalAmount ? won(f.totalAmount) + '원 · ' + esc(f.payStatus) : ''}</span></button>`).join('')}</div>` : '<div class="pd-empty">장례 이력이 없습니다.</div>';
+  const inqBox = d.inquiries.length ? `<div class="pd-list">${d.inquiries.map((i) => `<button type="button" class="pd-li" data-inq="${esc(i.id)}">${pill(i.status, ST_INQ)}<b>${esc(i.no)}</b><span>${esc(i.partnerName || i.category || '')} · ${esc(i.type || '')}</span><span class="sub">${dt(i.createdAt)}</span><span class="sp"></span><span class="sub">메모 ${i.logs}건</span></button>`).join('')}</div>` : '<div class="pd-empty">상담 기록이 없습니다.</div>';
+  const dr = drawer(`${maskN(nm) || '고객'} 고객 정보`, { footer: [btn('닫기', '', () => dr.close())] });
+  dr.body.innerHTML = `<div class="pd-top"><div><b>${esc(maskN(nm) || '-')}</b> ${pill(kind, { 회원: 'info', 비회원: '', 법인: 'acc', 헬플: 'ok' })}</div><span>${esc(maskP(ph))}</span>${ph && !/\*/.test(ph) ? msgBtns(ph, nm, { label: '고객 DB', to: 'customer' }) : ''}</div>
+    ${sec(1, '회원정보', c || m ? '' : '없음', memberBox)}${sec(2, '장례', `${d.funerals.length}건`, funBox)}${sec(3, '상담', `${d.inquiries.length}건`, inqBox)}`;
+  dr.body.onclick = async (e) => {
+    const t = e.target.closest('[data-pd],[data-fun],[data-inq]'); if (!t) return;
+    if (t.dataset.fun) { dr.close(); return go('funerals?open=' + encodeURIComponent(t.dataset.fun)); }
+    if (t.dataset.inq) { const all = await api('/api/admin/inquiries'); const rec = all.find((x) => x.id === t.dataset.inq); return rec ? inquiryDetail(rec, () => { reload && reload(); }) : toast('상담 기록을 찾지 못했습니다', 1); }
+    if (t.dataset.pd === 'cust') return openForm(R.customers, c, () => { dr.close(); reload && reload(); });
+    if (t.dataset.pd === 'mem') { dr.close(); return go('members?open=' + encodeURIComponent(m.id)); }
+    if (t.dataset.pd === 'conv') { try { await api(`/api/admin/inquiries/${d.inquiries[0].id}/convert`, { method: 'POST' }); toast('고객 DB에 등록했습니다'); dr.close(); reload && reload(); } catch (er) { toast(er.message, 1); } }
+  };
+}
 /* ===== 고객 DB · 제휴 법인 DB 엑셀 다운로드 · 업로드 (같은 틀) ===== */
 const CUS_ST = ['상담중', '장례예정', '장례중', '완료', '휴면'], CUS_GRADE = ['일반', 'VIP', '법인'], CUS_SRC = ['홈페이지', '홈페이지(빠른상담)', '전화', '지인소개', '법인제휴', '병원', '기타'];
 const isMaskedV = (v) => /[○*]/.test(String(v || ''));
@@ -875,7 +903,11 @@ async function listScreen(root, cfg) {
     $('.pg', card).innerHTML = pages > 1 ? Array.from({ length: pages }, (_, i) => `<button class="btn btn-xs ${i + 1 === page ? 'btn-p' : ''}" data-pg="${i + 1}">${i + 1}</button>`).join(' ') : '';
     syncSel();
   };
-  const reload = async () => { rows = await api('/api/admin/' + cfg.col); if (cfg.transform) rows = cfg.transform(rows); if (cfg.enrich) rows = await cfg.enrich(rows).catch(() => rows); paintTabs(); draw(); cfg.onLoad?.(rows); };
+  const reload = async () => { rows = await api('/api/admin/' + cfg.col); if (cfg.transform) rows = cfg.transform(rows); if (cfg.enrich) rows = await cfg.enrich(rows).catch(() => rows); paintTabs(); draw(); cfg.onLoad?.(rows);
+    // 다른 화면에서 '#/메뉴?open=아이디'로 넘어오면 그 기록의 상세를 바로 엶
+    const openId = new URLSearchParams(location.hash.split('?')[1] || '').get('open');
+    if (openId) { history.replaceState(null, '', location.hash.split('?')[0]); const r = rows.find((x) => x.id === openId); if (r) { if (cfg.onRow) cfg.onRow(r, reload); else if (cfg.fields) openForm(cfg, r, reload); } else toast('해당 기록을 찾지 못했습니다', 1); }
+  };
   if (ck) card.addEventListener('change', (e) => {
     if (e.target.matches('[data-ckall]')) { $$('[data-ck]', card).forEach((b) => { b.checked = e.target.checked; const id = b.closest('tr').dataset.id; e.target.checked ? sel.add(id) : sel.delete(id); }); return syncSel(); }
     if (e.target.matches('[data-ck]')) { const id = e.target.closest('tr').dataset.id; e.target.checked ? sel.add(id) : sel.delete(id); syncSel(); }
@@ -1293,12 +1325,7 @@ const R = {
       const [m, x] = await Promise.all([api('/api/admin/customers-summary'), api('/api/admin/customers-extra').catch(() => ({ kinds: {}, rows: [] }))]);
       return [...rows.map((r) => ({ ...r, _kind: x.kinds[r.id] || '회원', _sum: m[r.id] || {}, _find: (m[r.id] || {}).find || '' })), ...x.rows.map((r) => ({ ...r, _sum: {}, _find: '' }))];
     },
-    onRow: async (r, reload) => {
-      if (r._x === 'inq') { const all = await api('/api/admin/inquiries'); const rec = all.find((i) => i.id === r.refId); return rec ? inquiryDetail(rec, reload) : toast('상담 기록을 찾지 못했습니다', 1); }
-      if (r._x === 'mem') return go('members');
-      if (r._x === 'fun') return go('funerals');
-      openForm(R.customers, r, reload);
-    },
+    onRow: (r, reload) => personDetail(r._x ? { type: r._x, id: r.refId } : { type: 'customer', id: r.id }, reload),
     desc: '상담·계약·장례 고객을 한곳에서 관리합니다. 이름·<b>전화 뒷자리 4자리</b>·<b>고인·상주 이름</b>으로 찾을 수 있고, 행을 누르면 그 사람의 <b>상담·장례 이력</b>이 시간순으로 모여 보입니다. 장례가 등록되면 상태는 자동으로 바뀝니다.',
     filters: [{ key: '_kind', label: '구분', options: ['회원', '비회원', '법인', '헬플'] }, { key: 'status', label: '상태', options: ['상담중', '장례예정', '장례중', '완료', '휴면'] }, { key: 'grade', label: '등급', options: ['일반', 'VIP', '법인'] }],
     columns: [{ label: '고객번호', render: (r) => `<span class="${r._x ? 'no-s' : ''}">${esc(r.no || '')}</span>` }, { label: '구분', render: (r) => pill(r._kind || '회원', { 회원: 'info', 비회원: '', 법인: 'acc', 헬플: 'ok' }) + (r._partner ? `<div class="sub" style="white-space:nowrap">${esc(r._partner)}</div>` : '') }, { label: '이름', render: (r) => `<span class="strong">${esc(maskN(r.name))}</span>` }, { label: '연락처', render: (r) => `<span style="white-space:nowrap">${esc(maskP(r.phone))}${msgBtns(r.phone, r.name, { label: '고객 DB', to: 'customer', vars: { 고객번호: r.no || '' } })}</span>` }, { label: '지역', key: 'address' }, { label: '관심상품', key: 'interest' }, { label: '등급', render: (r) => pill(r.grade, { VIP: 'acc', 법인: 'info' }) }, { label: '상태', render: (r) => pill(r.status, ST_CUS) }, { label: '장례 이력', render: histFun }, { label: '상담', render: histCon }, { label: '등록일', render: (r) => day(r.createdAt) }],
@@ -1518,31 +1545,33 @@ SCREENS.dashboard = async (root) => {
   const d = await api('/api/admin/dashboard');
   const rc = await api('/api/admin/retention/count').catch(() => ({ expired: 0 }));
   const v = d.visits || { today: { uv: 0, pv: 0 }, yesterday: { uv: 0, pv: 0 }, days: [] };
+  const m = d.members || {}, pt = d.partners || {}, bs = d.byStatus || {};
   const diff = v.today.uv - v.yesterday.uv;
-  const m = d.members || {}, pt = d.partners || {};
-  const kpi = (href, label, val, unit, sub = '', hl = false) => `<a class="kpi kpi-l ${hl ? 'hl' : ''}" href="${href}"><small>${label}</small><strong>${val}<em>${unit}</em></strong>${sub ? `<span class="kpi-sub">${sub}</span>` : ''}</a>`;
-  // 최근 14일: 방문자(연한 막대) + 상담신청(진한 막대)
+  const n = (x) => Number(x || 0).toLocaleString('ko-KR');
+  const stat = (label, val, unit, opt = {}) => `<${opt.href ? `a href="${opt.href}"` : 'div'} class="dg-stat ${opt.warn ? 'warn' : ''}"><small>${label}</small><strong>${val}<em>${unit}</em></strong>${opt.sub ? `<span>${opt.sub}</span>` : ''}</${opt.href ? 'a' : 'div'}>`;
+  const group = (ic, title, href, stats, extra = '') => `<section class="dg"><header><span class="dg-ic">${icon(ic)}</span><h3>${title}</h3><span class="sp"></span>${href ? `<a class="dg-more" href="${href}">자세히</a>` : ''}</header><div class="dg-stats">${stats.join('')}</div>${extra}</section>`;
+  // 오늘 할 일: 0이 아닌 것만 눈에 띄게
+  const todo = [['#/inquiries', '연락 전 상담', d.newInquiries, '건'], ['#/partners', '제휴 법인 접수 대기', pt.requests, '건'], ['#/partners', '포털 비밀번호 초기화', pt.resets, '건'], ['#/members', '헬스플러스 결제 전', m.unpaid, '명'], ['#/funerals', '장례 미수금', d.unpaid, '원']];
+  const todoOn = todo.filter((t) => Number(t[2]) > 0);
+  // 최근 14일 (방문자·상담신청 같은 눈금, 막대 위 숫자)
   const days = d.trend.map((t, k) => ({ day: t.day, inq: t.count, uv: (v.days[k] || {}).uv || 0 }));
-  const maxAll = Math.max(1, ...days.map((x) => Math.max(x.uv, x.inq))), maxUv = maxAll, maxInq = maxAll; // 같은 눈금 (높이로 비교 가능)
-  const todo = [
-    ['#/inquiries', '연락 전 상담 (접수)', d.newInquiries, '건', d.newInquiries > 0],
-    ['#/partners', '제휴 법인 포털 접수 대기', pt.requests || 0, '건', (pt.requests || 0) > 0],
-    ['#/partners', '포털 비밀번호 초기화 요청', pt.resets || 0, '건', (pt.resets || 0) > 0],
-    ['#/members', '헬스플러스 결제 전 (수기 결제 필요)', m.unpaid || 0, '명', (m.unpaid || 0) > 0],
-    ['#/funerals', '장례 미수금', won(d.unpaid), '원', d.unpaid > 0],
-  ];
-  root.innerHTML = (rc.expired ? `<a href="#/retention" class="card" style="display:flex;gap:10px;align-items:center;padding:14px 18px;margin-bottom:14px;border-color:#f0c4bd;background:var(--bad-bg);color:var(--bad);font-weight:600">${icon('lock')} 보관기간(${rc.days}일)이 지난 고객 ${rc.expired}명이 있습니다. 엑셀로 보관한 뒤 파기해 주세요. →</a>` : '') + `<div class="kpis kpis-6">
-    ${kpi('#/visits', '오늘 방문자', v.today.uv, '명', `어제 ${v.yesterday.uv}명 · <b class="${diff >= 0 ? 'up' : 'down'}">${diff >= 0 ? '+' : ''}${diff}</b> · 페이지 ${v.today.pv}회`)}
-    ${kpi('#/visits', '어제 방문자', v.yesterday.uv, '명', `페이지 보기 ${v.yesterday.pv}회`)}
-    ${kpi('#/inquiries', '오늘 상담신청', d.todayInquiries, '건', `연락 전 ${d.newInquiries}건`, d.newInquiries > 0)}
-    ${kpi('#/funerals', '진행 중 장례', d.ongoingFunerals, '건', `이번 달 ${d.monthFunerals}건`)}
-    ${kpi('#/settlement', '이번 달 매출', won(d.monthRevenue), '원', `장례 ${d.monthFunerals}건 기준`)}
-    ${kpi('#/members', '헬스플러스 신규 (이번 달)', m.month || 0, '명', `전체 회원 ${m.total || 0}명`)}
-  </div>
-  <div class="grid2 dash-g"><div class="card"><div class="card-h"><h3>최근 14일</h3><span class="sp"></span><span class="lg"><i class="lg-uv"></i>방문자 <i class="lg-inq"></i>상담신청</span></div><div class="card-b"><div class="chart chart2">${days.map((x) => `<div class="b" title="${x.day} · 방문자 ${x.uv}명 · 상담신청 ${x.inq}건"><div class="bars"><div class="col uv"><em>${x.uv || ''}</em><i style="height:${(x.uv / maxUv) * 110}px"></i></div><div class="col inq"><em>${x.inq || ''}</em><i style="height:${(x.inq / maxInq) * 110}px"></i></div></div><span>${x.day.slice(5).replace('-', '.')}</span></div>`).join('')}</div><p class="hint" style="margin:10px 0 0">방문자는 하루에 같은 사람을 한 번만 셉니다 (검색 로봇 제외). <a href="#/visits">접속 통계 자세히 보기</a> · 자세한 분석은 구글 애널리틱스를 연결해 보세요 (기본정보 → 검색·분석).</p></div></div>
-    <div class="card"><div class="card-h"><h3>오늘 할 일</h3></div><div class="card-b stat-rows todo">${todo.map(([href, label, n, unit, warn]) => `<a href="${href}" class="${warn ? 'warn' : ''}"><span>${label}</span><b>${n}${unit}</b></a>`).join('')}</div></div></div>
-  <div class="grid2"><div class="card"><div class="card-h"><h3>최근 상담신청</h3><span class="sp"></span><a class="btn btn-sm" href="#/inquiries">전체 보기</a></div><div class="tw"><table class="t"><tbody>${d.recentInquiries.map((i) => `<tr><td>${pill(i.status, ST_INQ)}</td><td class="strong">${esc(maskN(i.name))}</td><td>${esc(maskP(i.phone || ''))}</td><td>${esc(i.partnerName || i.category || '')}</td><td>${esc(i.partnerKind || i.type || '')}</td><td class="sub">${dt(i.createdAt)}</td></tr>`).join('') || '<tr><td class="empty">없음</td></tr>'}</tbody></table></div></div>
-    <div class="card"><div class="card-h"><h3>진행 중 장례</h3><span class="sp"></span><a class="btn btn-sm" href="#/funerals">전체 보기</a></div><div class="tw"><table class="t"><tbody>${d.activeFunerals.map((f) => `<tr><td>${pill(f.status, ST_FUN)}</td><td class="strong">${esc(maskN(f.deceased || ''))}</td><td>${esc(f.funeralHall || '')}</td><td class="sub">${esc(f.startDate || '')}${f.endDate ? ' ~ ' + esc(f.endDate) : ''}</td></tr>`).join('') || '<tr><td class="empty">진행 중인 장례가 없습니다</td></tr>'}</tbody></table></div></div></div>`;
+  const mx = Math.max(1, ...days.map((x) => Math.max(x.uv, x.inq)));
+  const chart = `<div class="dg-chart"><div class="lg"><i class="lg-uv"></i>방문자 <i class="lg-inq"></i>상담신청 <span class="sp"></span><span>최근 14일</span></div><div class="chart chart2">${days.map((x) => `<div class="b" title="${x.day} · 방문자 ${x.uv}명 · 상담신청 ${x.inq}건"><div class="bars"><div class="col uv"><em>${x.uv || ''}</em><i style="height:${(x.uv / mx) * 100}px"></i></div><div class="col inq"><em>${x.inq || ''}</em><i style="height:${(x.inq / mx) * 100}px"></i></div></div><span>${x.day.slice(5).replace('-', '.')}</span></div>`).join('')}</div></div>`;
+  const inqList = `<div class="dg-list">${d.recentInquiries.slice(0, 5).map((i) => `<a href="#/inquiries">${pill(i.status, ST_INQ)}<b>${esc(maskN(i.name))}</b><span>${esc(i.partnerName || i.category || '')} · ${esc(i.partnerKind || i.type || '')}</span><span class="sp"></span><span class="sub">${dt(i.createdAt)}</span></a>`).join('') || '<p class="dg-none">최근 상담이 없습니다</p>'}</div>`;
+  const funList = `<div class="dg-list">${d.activeFunerals.slice(0, 5).map((f) => `<a href="#/funerals?open=${esc(f.id)}">${pill(f.status, ST_FUN)}<b>${esc(maskN(f.deceased || ''))}</b><span>${esc(f.funeralHall || '장례식장 미정')}</span><span class="sp"></span><span class="sub">${esc(f.startDate || '')}</span></a>`).join('') || '<p class="dg-none">진행 중인 장례가 없습니다</p>'}</div>`;
+  const today = new Date(Date.now() + 9 * 3600e3); const W = '일월화수목금토'[today.getUTCDay()];
+  root.innerHTML = (rc.expired ? `<a href="#/retention" class="card" style="display:flex;gap:10px;align-items:center;padding:14px 18px;margin-bottom:14px;border-color:#f0c4bd;background:var(--bad-bg);color:var(--bad);font-weight:600">${icon('lock')} 보관기간(${rc.days}일)이 지난 고객 ${rc.expired}명이 있습니다. 엑셀로 보관한 뒤 파기해 주세요. →</a>` : '') + `
+  <div class="dg-top"><div><small>${today.getUTCFullYear()}년 ${today.getUTCMonth() + 1}월 ${today.getUTCDate()}일 (${W})</small><h2>오늘 할 일 ${todoOn.length ? `<b>${todoOn.length}</b>` : ''}</h2></div>
+    <div class="dg-todo">${todoOn.length ? todoOn.map(([href, l, c, u]) => `<a href="${href}"><span>${l}</span><b>${u === '원' ? won(c) : n(c)}${u}</b></a>`).join('') : '<p>밀린 일이 없습니다. 좋은 하루 보내세요.</p>'}</div></div>
+  <div class="dg-grid">
+    ${group('hist', '사이트 방문', '#/visits', [stat('오늘 방문자', n(v.today.uv), '명', { sub: `어제보다 <b class="${diff >= 0 ? 'up' : 'down'}">${diff >= 0 ? '+' : ''}${diff}</b>` }), stat('어제 방문자', n(v.yesterday.uv), '명'), stat('오늘 페이지 보기', n(v.today.pv), '회')], chart)}
+    ${group('inq', '상담·고객', '#/inquiries', [stat('오늘 상담신청', n(d.todayInquiries), '건', { href: '#/inquiries' }), stat('연락 전', n(d.newInquiries), '건', { href: '#/inquiries', warn: d.newInquiries > 0 }), stat('상담중', n(bs['상담중']), '건', { href: '#/inquiries' }), stat('고객 DB', n(d.customers), '명', { href: '#/customers' })], inqList)}
+    ${group('flower', '장례', '#/funerals', [stat('진행 중', n(d.ongoingFunerals), '건', { href: '#/funerals' }), stat('이번 달 장례', n(d.monthFunerals), '건'), stat('이번 달 매출', won(d.monthRevenue), '원', { href: '#/settlement' }), stat('미수금', won(d.unpaid), '원', { warn: d.unpaid > 0 })], funList)}
+    <div class="dg-col">
+      ${group('users', '헬스플러스', '#/members', [stat('전체 회원', n(m.total), '명', { href: '#/members' }), stat('이번 달 신규', n(m.month), '명'), stat('결제 전', n(m.unpaid), '명', { href: '#/members', warn: m.unpaid > 0, sub: m.unpaid ? '수기 결제 필요' : '' })])}
+      ${group('biz', '제휴 법인', '#/partners', [stat('제휴중 법인', n(pt.active), '곳', { href: '#/partners' }), stat('포털 접수 대기', n(pt.requests), '건', { href: '#/inquiries', warn: pt.requests > 0 }), stat('비밀번호 초기화', n(pt.resets), '건', { href: '#/partners', warn: pt.resets > 0 })])}
+    </div>
+  </div>`;
 };
 
 /* 접속 통계 (누적): 기간별 합계 · 들어온 곳 · 많이 본 페이지 · 날짜별 표 · 엑셀 */

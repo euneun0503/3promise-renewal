@@ -852,6 +852,31 @@ app.post('/api/admin/customers/:id/log', auth, (req, res) => {
   res.json({ logs: c.logs });
 });
 // 고객 목록용 요약: 상담·장례 횟수, 장례 진행 여부, 고인·상주 이름(검색용)
+/* 고객 한 사람 모아 보기: 어느 기록(고객·상담·장례·헬스플러스)에서 눌러도 연락처로 묶어 회원정보 → 장례 → 상담 순서로 */
+app.get('/api/admin/person', auth, (req, res) => {
+  const type = String(req.query.type || ''), id = String(req.query.id || '');
+  const memIdx = (m) => (m.phoneIdx && m.phoneIdx.length ? m.phoneIdx : [vault.phoneIdx(m.phone)]).filter(Boolean);
+  let base = null, ix = [];
+  if (type === 'customer') { base = db.customers.find((x) => x.id === id); if (base) ix = idxOf('customers', base); }
+  else if (type === 'inq') { base = db.inquiries.find((x) => x.id === id); if (base) ix = idxOf('inquiries', base); }
+  else if (type === 'fun') { base = db.funerals.find((x) => x.id === id); if (base) ix = idxOf('funerals', base); }
+  else if (type === 'mem') { base = (db.members || []).find((x) => x.id === id); if (base) ix = memIdx(base); }
+  if (!base) return res.status(404).json({ error: '기록을 찾지 못했습니다.' });
+  const hit = (arr) => arr.some((x) => ix.includes(x));
+  const cust = (type === 'customer' && base) || db.customers.find((c) => hit(idxOf('customers', c)) || (base.customerId && c.id === base.customerId));
+  const cid = cust && cust.id;
+  const canMem = ACCESS.allowed(req.admin, 'GET', '/api/admin/members');
+  const mems = canMem ? (db.members || []).filter((m) => (type === 'mem' && m.id === id) || hit(memIdx(m))) : [];
+  const funs = db.funerals.filter((f) => (type === 'fun' && f.id === id) || hit(idxOf('funerals', f)) || (cid && f.customerId === cid));
+  const inqs = db.inquiries.filter((i) => (type === 'inq' && i.id === id) || hit(idxOf('inquiries', i)) || (cid && i.customerId === cid));
+  const memView = (m) => { let name = m.name || m.nameMask || '', phone = m.phone || m.phoneMask || ''; if (m.enc && vault.isOpen(req)) { const pii = vault.open(m.enc, vault.privOf(req)); if (pii) { name = pii.name || name; phone = pii.phone || phone; } } return { id: m.id, no: m.no, name, phone, status: m.status, joinedAt: String(m.paidAt || m.joinedAt || m.createdAt || '').slice(0, 10), usedCount: Number(m.usedCount) || 0, mournerCount: Number(m.mournerCount) || (m.mourners || []).length }; };
+  res.json({
+    customer: cust ? out('customers', cust, req) : null,
+    members: mems.map(memView),
+    funerals: funs.sort((a, b) => String(b.startDate || b.createdAt || '').localeCompare(String(a.startDate || a.createdAt || ''))).map((f) => { const v = out('funerals', f, req); return { id: f.id, eventNo: f.eventNo || '', no: f.no, status: f.status, deceased: v.deceased || '', chiefMourner: v.chiefMourner || '', funeralHall: v.funeralHall || '', startDate: f.startDate || '', endDate: f.endDate || '', productName: f.productName || '', totalAmount: f.totalAmount || 0, payStatus: f.payStatus || '' }; }),
+    inquiries: inqs.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))).map((i) => { const v = out('inquiries', i, req); return { id: i.id, no: i.no, status: i.status, type: i.partnerKind || i.type, category: i.category, partnerName: i.partnerName || '', name: v.name || '', phone: v.phone || '', createdAt: i.createdAt, logs: (v.logs || []).length }; }),
+  });
+});
 /* 고객 DB 통합 보기: 고객 DB에 없는 상담만 한 사람(비회원·법인)과 헬스플러스 회원도 함께. 구분: 회원 / 비회원 / 법인 / 헬플 */
 app.get('/api/admin/customers-extra', auth, (req, res) => {
   const memIdx = new Set(), canMem = ACCESS.allowed(req.admin, 'GET', '/api/admin/members');

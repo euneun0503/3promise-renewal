@@ -398,6 +398,18 @@ function visibleMenus(db) {
     const liveF = () => (db.funerals || []).filter((f) => f.status !== '취소');
     const syncF = () => { db.customers.forEach((c) => { if (c.status === '휴면') return; const st = fState(liveF().filter((f) => linkC(c, f))); if (st) c.status = st; else if (c.status === '장례중') c.status = '상담중'; });
       db.inquiries.forEach((i) => { const st = fState(liveF().filter((f) => (i.customerId && f.customerId === i.customerId) || phonesOf(f).some((x) => phonesOf(i).includes(x)))); if (st === '장례중' && ['접수', '상담중', '상담완료', '장례예정', '보류'].includes(i.status)) i.status = '장례중'; else if (st === '완료' && i.status === '장례중') i.status = '완료'; else if (!st && i.status === '장례중') i.status = '상담중'; }); };
+    if (path === '/api/admin/person') {
+      const tp = qs.get('type'), id = qs.get('id'), dg3 = (v) => String(v || '').replace(/\D/g, '');
+      const base = tp === 'customer' ? db.customers.find((x) => x.id === id) : tp === 'inq' ? db.inquiries.find((x) => x.id === id) : tp === 'fun' ? db.funerals.find((x) => x.id === id) : (db.members || []).find((x) => x.id === id);
+      if (!base) return err('기록을 찾지 못했습니다.', 404);
+      const P = new Set([base.phone, base.phone2, base.chiefPhone, base.memberPhone].map(dg3).filter((x) => x.length >= 9));
+      const hit = (r) => [r.phone, r.phone2, r.chiefPhone, r.memberPhone].map(dg3).some((x) => P.has(x));
+      const cust = (tp === 'customer' && base) || db.customers.find((c) => hit(c) || (base.customerId && c.id === base.customerId)); const cid = cust && cust.id;
+      const mems = (db.members || []).filter((x) => (tp === 'mem' && x.id === id) || hit(x));
+      const funs = db.funerals.filter((f) => (tp === 'fun' && f.id === id) || hit(f) || (cid && f.customerId === cid));
+      const inqs = db.inquiries.filter((i) => (tp === 'inq' && i.id === id) || hit(i) || (cid && i.customerId === cid));
+      return json({ customer: cust || null, members: mems.map((x) => ({ id: x.id, no: x.no, name: x.name, phone: x.phone, status: x.status, joinedAt: String(x.paidAt || x.createdAt || '').slice(0, 10), usedCount: x.usedCount || 0, mournerCount: (x.mourners || []).length })), funerals: funs.map((f) => ({ id: f.id, eventNo: f.eventNo || '', no: f.no, status: f.status, deceased: f.deceased, chiefMourner: f.chiefMourner, funeralHall: f.funeralHall, startDate: f.startDate || '', endDate: f.endDate || '', totalAmount: f.totalAmount || 0, payStatus: f.payStatus || '' })), inquiries: inqs.map((i) => ({ id: i.id, no: i.no, status: i.status, type: i.partnerKind || i.type, category: i.category, partnerName: i.partnerName || '', name: i.name, phone: i.phone, createdAt: i.createdAt, logs: (i.logs || []).length })) });
+    }
     if (path === '/api/admin/customers-extra') {
       const dg2 = (v) => String(v || '').replace(/\D/g, ''); const memP = new Set((db.members || []).map((x) => dg2(x.phone)).filter(Boolean)); const custP = new Set(db.customers.map((c) => dg2(c.phone)).filter(Boolean));
       const kinds = {}; db.customers.forEach((c) => { kinds[c.id] = c.grade === '법인' || c.source === '법인제휴' ? '법인' : memP.has(dg2(c.phone)) ? '헬플' : '회원'; });
