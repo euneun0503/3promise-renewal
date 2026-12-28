@@ -13,9 +13,10 @@
   .wrap { max-width: 900px; margin: 0 auto; padding: 28px 16px 48px; text-align: center; }
   h1 { font-size: 22px; margin: 0 0 6px; }
   p { margin: 0; color: #4d4c46; font-size: 16px; line-height: 1.6; }
-  canvas { display: block; width: 100%; height: auto; margin: 20px 0 22px; box-shadow: 0 6px 24px rgba(40, 30, 10, .14); border-radius: 4px; background: #fff; }
+  .cert, canvas { display: block; -webkit-touch-callout: default; user-select: auto; width: 100%; height: auto; margin: 20px 0 22px; box-shadow: 0 6px 24px rgba(40, 30, 10, .14); border-radius: 4px; background: #fff; }
   .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 26px; border-radius: 8px; border: 0; background: #a8834f; color: #fff; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; }
   .tel { margin-top: 18px; font-size: 15px; } .tel a { color: #1d1a16; font-weight: 700; }
+  .tip { margin-top: 12px; font-size: 14.5px; } .tip a { color: #8f6d3e; font-weight: 700; }
   .err { padding: 60px 10px; font-size: 17px; }
 </style>
 </head>
@@ -30,10 +31,34 @@
     const r = await fetch('api/cert/' + encodeURIComponent(t));
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || '회원증서를 찾을 수 없습니다.');
-    main.innerHTML = '<h1>헬스플러스 회원증서</h1><p>아래 버튼을 누르면 휴대폰·컴퓨터에 그림으로 저장됩니다.</p><canvas id="cv" aria-label="회원증서"></canvas><button class="btn" id="dl">회원증서 저장하기</button><p class="tel">문의 <a href="tel:16680331">1668-0331</a> · 장례접수 <a href="tel:16680332">1668-0332</a></p>';
-    const cv = document.getElementById('cv');
+    // 휴대폰(카카오톡 등 앱 안 브라우저)은 '파일 내려받기'를 막는 곳이 많아, 증서를 PNG 그림으로 만들어 보여 주고
+    // 저장은 ① 공유(사진에 저장) ② 그림 길게 눌러 저장 ③ PC는 바로 내려받기 순서로 처리
+    const cv = document.createElement('canvas');
     await CERT.draw(cv, d, String(d.template || '/img/cert/cert_template.jpg').replace(/^\//, ''));
-    document.getElementById('dl').onclick = () => CERT.download(cv, '헬스플러스_회원증서_' + (d.no || ''));
+    const png = cv.toDataURL('image/png');
+    const fname = '헬스플러스_회원증서_' + String(d.no || '').replace(/[^\w가-힣-]/g, '') + '.png';
+    const ua = navigator.userAgent || '';
+    const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+    const inApp = /KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\/|DaumApps|SamsungBrowser\/[0-9.]+ .*CrossApp/i.test(ua);
+    const kakao = /KAKAOTALK/i.test(ua);
+    main.innerHTML = '<h1>헬스플러스 회원증서</h1><p>' + (mobile ? '아래 증서 그림을 <b>길게 눌러 "이미지 저장"</b>하거나, 버튼을 눌러 사진에 저장하세요.' : '아래 버튼을 누르면 PNG 그림으로 저장됩니다.') + '</p>'
+      + '<img id="cert" class="cert" alt="헬스플러스 회원증서" src="' + png + '">'
+      + '<button class="btn" id="dl">회원증서 저장하기 (PNG)</button>'
+      + (kakao ? '<p class="tip">저장이 안 되면 <a href="#" id="ext">다른 브라우저(크롬·사파리)로 열기</a></p>' : '')
+      + '<p class="tel">문의 <a href="tel:16680331">1668-0331</a> · 장례접수 <a href="tel:16680332">1668-0332</a></p>';
+    const saveDirect = () => { const a = document.createElement('a'); a.href = png; a.download = fname; document.body.appendChild(a); a.click(); a.remove(); };
+    document.getElementById('dl').onclick = async () => {
+      try {
+        const blob = await (await fetch(png)).blob();
+        const file = new File([blob], fname, { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: '헬스플러스 회원증서' }); return; }
+      } catch (e) { if (e && e.name === 'AbortError') return; }
+      if (mobile && inApp) { alert('증서 그림을 길게 눌러 "이미지 저장"을 선택해 주세요.'); document.getElementById('cert').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+      if (mobile && /iPhone|iPad|iPod/i.test(ua)) { const w = window.open(); if (w) { w.document.write('<title>회원증서</title><meta name="viewport" content="width=device-width,initial-scale=1"><p style="font-family:sans-serif;padding:12px">그림을 길게 눌러 "사진 앱에 저장"을 선택하세요.</p><img src="' + png + '" style="width:100%">'); return; } }
+      saveDirect();
+    };
+    const ext = document.getElementById('ext');
+    if (ext) ext.onclick = (e) => { e.preventDefault(); location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href); };
   } catch (e) {
     main.innerHTML = '<p class="err">' + String(e.message).replace(/[<>&]/g, '') + '<br><br>문의 <a href="tel:16680331">1668-0331</a></p>';
   }
