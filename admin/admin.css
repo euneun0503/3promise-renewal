@@ -583,3 +583,8 @@ body.has-photo .drawer, body.has-photo .drawer.wide { width: 54vw; } /* 왼쪽 �
 .tl-card .tl-more:hover { background: #fff; border-color: #fff; color: #8f6d3e; }
 .tl-card .tl-more:focus-visible { outline-color: #fff; }
 .tl-card .tl-list div small { color: #fff; opacity: .85; font-weight: 600; }
+/* 점: 테두리 없이 한 가지 색으로 꽉 찬 원 (메모는 흰색, 상태 변경은 상태 색) */
+.tl-track .tl-dot, .tl-card .tl-dot { border: 0; box-shadow: none; width: 12px; height: 12px; }
+.tl-track .tl-dot { top: 6px; }
+.tl-card .tl-dot.st-info { background: #fff; }
+.tl-list li > .tl-dot { margin-top: 5px; }

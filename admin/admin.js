@@ -722,7 +722,7 @@ async function listScreen(root, cfg) {
   if (cfg.fields && cfg.create !== false) tb.appendChild(btn('＋ 새로 등록', 'btn-p', () => openForm(cfg, null, reload)));
   const tline = cfg.timeline ? h('<div class="tl-card" aria-label="최근 1시간"></div>') : null;
   const updTl = () => { if (tline) tline.innerHTML = cfg.timeline(rows); };
-  if (tline) { tline.addEventListener('click', (e) => { if (!e.target.closest('[data-tl-more]')) return; window.__tlMore = !window.__tlMore; updTl(); }); root.appendChild(tline); const tk = setInterval(() => { if (!tline.isConnected) return clearInterval(tk); updTl(); }, 60000); }
+  if (tline) { window.__tlMore = false; tline.addEventListener('click', (e) => { if (!e.target.closest('[data-tl-more]')) return; window.__tlMore = !window.__tlMore; updTl(); }); root.appendChild(tline); const tk = setInterval(() => { if (!tline.isConnected) return clearInterval(tk); updTl(); }, 60000); }
   const board = cfg.statusBoard ? h('<div class="st-board" role="group" aria-label="상태별 건수"></div>') : null;
   const updBoard = () => {
     if (!board) return; const sb = cfg.statusBoard, fs = $(`[data-f="${sb.key}"]`, tb), cur = fs ? fs.value : '';
