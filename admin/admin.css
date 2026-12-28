@@ -459,3 +459,5 @@ body.has-photo .drawer, body.has-photo .drawer.wide { width: 54vw; } /* 왼쪽 �
 .bulk-bar .bulk-clear { margin-left: auto; background: none; border: 0; color: #c9ccc6; font: inherit; font-size: 13px; cursor: pointer; text-decoration: underline; }
 .t tbody tr:has(td.ck input:checked) td { background: #faf5ec; }
 .t td { word-break: keep-all; }
+.btn.msg-ic { padding: 0; width: 28px; height: 28px; min-height: 28px; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; margin-left: 4px; color: var(--accent, #a8834f); border-radius: 50%; }
+.btn.msg-ic:hover { background: var(--accent, #a8834f); color: #fff; }

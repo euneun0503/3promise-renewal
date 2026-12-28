@@ -32,7 +32,8 @@ module.exports = function customerMsg({ app, auth, db, save, DATA_DIR, notifier 
   const C = db.custMsg;
   C.on = { join: false, cert: true, funeralOpen: false, funeralStaff: false, funeralClose: false, ...(C.on || {}) };
   C.tpl = { ...DEFAULT_TPL, ...(C.tpl || {}) };
-  if (!Array.isArray(C.custom)) C.custom = [{ id: 'c1', title: '출동 요청 (의전팀장)', text: '[3일의약속] {이름}님, 장례 출동 요청드립니다. 확인 후 회신 부탁드립니다.\n문의 {장례접수번호}' }, { id: 'c2', title: '일반 안내', text: '[3일의약속] {이름}님, 안녕하세요.\n\n문의 {상담번호}' }];
+  if (Array.isArray(C.custom)) C.custom.forEach((x) => { if (!x.to) x.to = /출동|의전팀장/.test(x.title + x.text) ? 'staff' : 'customer'; });
+  if (!Array.isArray(C.custom)) C.custom = [{ id: 'c1', to: 'staff', title: '출동 요청', text: '[3일의약속] {이름}님, 장례 출동 요청드립니다. 확인 후 회신 부탁드립니다.\n문의 {장례접수번호}' }, { id: 'c2', to: 'customer', title: '일반 안내', text: '[3일의약속] {이름}님, 안녕하세요.\n\n문의 {상담번호}' }];
   if (!Array.isArray(db.certs)) db.certs = [];
   if (!Array.isArray(db.notifyLog)) db.notifyLog = [];
 
@@ -125,7 +126,7 @@ module.exports = function customerMsg({ app, auth, db, save, DATA_DIR, notifier 
   app.put('/api/admin/custmsg', auth, (req, res) => {
     const b = req.body || {};
     Object.keys(LABEL).forEach((k) => { if (b.on && k in b.on) C.on[k] = !!b.on[k]; if (b.tpl && typeof b.tpl[k] === 'string') C.tpl[k] = b.tpl[k].slice(0, 1000) || DEFAULT_TPL[k]; });
-    if (Array.isArray(b.custom)) C.custom = b.custom.slice(0, 50).map((x, i) => ({ id: String(x.id || 'c' + Date.now().toString(36) + i).slice(0, 30), title: String(x.title || '').slice(0, 40) || '문구 ' + (i + 1), text: String(x.text || '').slice(0, 1000) })).filter((x) => x.text.trim());
+    if (Array.isArray(b.custom)) C.custom = b.custom.slice(0, 50).map((x, i) => ({ id: String(x.id || 'c' + Date.now().toString(36) + i).slice(0, 30), to: ['staff', 'customer', 'all'].includes(x.to) ? x.to : 'customer', title: String(x.title || '').slice(0, 40) || '문구 ' + (i + 1), text: String(x.text || '').slice(0, 1000) })).filter((x) => x.text.trim());
     save(); res.json({ on: C.on, tpl: C.tpl, custom: C.custom });
   });
   app.post('/api/admin/custmsg/test', auth, async (req, res) => {

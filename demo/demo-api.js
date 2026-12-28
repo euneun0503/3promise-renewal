@@ -193,8 +193,8 @@ function visibleMenus(db) {
     }
     if (path === '/api/admin/custmsg') {
       db.custMsg = db.custMsg || { on: { join: false, cert: true, funeralOpen: false, funeralStaff: false, funeralClose: false }, tpl: { ...CM_DEF } };
-      if (!db.custMsg.custom) db.custMsg.custom = [{ id: 'c1', title: '출동 요청 (의전팀장)', text: '[3일의약속] {이름}님, 장례 출동 요청드립니다. 확인 후 회신 부탁드립니다.\n문의 {장례접수번호}' }, { id: 'c2', title: '일반 안내', text: '[3일의약속] {이름}님, 안녕하세요.\n\n문의 {상담번호}' }];
-      if (method === 'PUT') { Object.keys(CM_LABEL).forEach((k) => { if (body.on && k in body.on) db.custMsg.on[k] = !!body.on[k]; if (body.tpl && typeof body.tpl[k] === 'string') db.custMsg.tpl[k] = body.tpl[k] || CM_DEF[k]; }); if (Array.isArray(body.custom)) db.custMsg.custom = body.custom.map((x, i) => ({ id: x.id || 'c' + Date.now() + i, title: x.title || '문구 ' + (i + 1), text: x.text || '' })).filter((x) => x.text.trim()); save(); }
+      if (!db.custMsg.custom) db.custMsg.custom = [{ id: 'c1', to: 'staff', title: '출동 요청', text: '[3일의약속] {이름}님, 장례 출동 요청드립니다. 확인 후 회신 부탁드립니다.\n문의 {장례접수번호}' }, { id: 'c2', to: 'customer', title: '일반 안내', text: '[3일의약속] {이름}님, 안녕하세요.\n\n문의 {상담번호}' }];
+      if (method === 'PUT') { Object.keys(CM_LABEL).forEach((k) => { if (body.on && k in body.on) db.custMsg.on[k] = !!body.on[k]; if (body.tpl && typeof body.tpl[k] === 'string') db.custMsg.tpl[k] = body.tpl[k] || CM_DEF[k]; }); if (Array.isArray(body.custom)) db.custMsg.custom = body.custom.map((x, i) => ({ id: x.id || 'c' + Date.now() + i, to: x.to || 'customer', title: x.title || '문구 ' + (i + 1), text: x.text || '' })).filter((x) => x.text.trim()); save(); }
       return json({ on: db.custMsg.on, tpl: db.custMsg.tpl, custom: db.custMsg.custom, defaults: CM_DEF, labels: CM_LABEL, provider: (db.notify || {}).smsProvider || '', common: { 상담번호: db.settings.phoneConsult || '1668-0331', 장례접수번호: db.settings.phoneEmergency || '1668-0332' } });
     }
     if (path === '/api/admin/custmsg/send') return err('데모에서는 실제 문자를 보내지 않습니다. 실서버에서 문자 업체(메일링크) 정보를 넣으면 발송됩니다.');
