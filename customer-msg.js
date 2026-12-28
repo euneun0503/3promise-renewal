@@ -135,5 +135,7 @@ module.exports = function customerMsg({ app, auth, db, save, DATA_DIR, notifier 
     try { await send(kind, b.phone, sample, '테스트 ' + req.admin.username); res.json({ ok: true }); } catch (e) { res.status(400).json({ error: e.message }); }
   });
 
-  return { onJoin, onFuneral, makeCert, seal, open };
+  /** 회원이 직접 '가입 확인'에서 회원증서 문자를 요청할 때 (확인된 본인 번호로만) */
+  const sendCert = (phone, vars, target) => send('cert', phone, vars, target);
+  return { onJoin, onFuneral, makeCert, sendCert, seal, open };
 };

@@ -1204,7 +1204,11 @@ const R = {
     defaults: () => ({ status: '정상', fee: 100000, usedCount: 0 }),
     top: (slot, reload) => vaultBar(slot, reload),
     tools: [{ label: '엑셀 업로드', fn: (reload) => memberXlsxUp(reload) }],
-    rowActions: [{ key: 'cert', label: '회원증서', fn: (r) => openCert(r) }, { key: 'msg', hidden: true, label: '문자·카톡', fn: async (r) => { let m = r; if (r.encrypted && !r._pii) { if (!vaultOpen()) return toast('휴대폰 번호가 암호화되어 있습니다. 위쪽 "개인정보" 열쇠로 연 뒤 다시 눌러 주세요.', 1); m = { ...r, ...(await api(`/api/admin/members/${r.id}/pii`)) }; } msgDialog({ phone: m.phone, name: m.name, label: '헬스플러스 회원', to: 'member', vars: { 회원번호: m.no } }); } }],
+    rowActions: [{ key: 'mo', label: '상주', fn: async (r) => {
+      let list = r.mournersMask || r.mourners || [];
+      try { const pii = await api(`/api/admin/members/${r.id}/pii`); if (pii && Array.isArray(pii.mourners)) list = pii.mourners; } catch { /* 금고가 잠겨 있으면 가린 값 */ }
+      dialog(`${esc(r.no || '')} 상주 연락처`, list.length ? `<table class="t"><thead><tr><th>이름</th><th>관계</th><th>휴대폰</th></tr></thead><tbody>${list.map((x) => `<tr><td>${esc(x.name)}</td><td>${esc(x.relation || '')}</td><td>${esc(x.phone)}${/\*/.test(x.phone) ? '' : msgBtns(x.phone, x.name, { label: '헬스플러스 상주', to: 'member' })}</td></tr>`).join('')}</tbody></table><p class="hint">회원이 홈페이지 '가입 확인하기'에서 직접 등록한 연락처입니다.</p>` : '<p>아직 등록한 상주 연락처가 없습니다. 회원이 홈페이지 "가입 확인하기"에서 2명까지 등록할 수 있습니다.</p>', [['닫기', '', (c) => c()]]);
+    } }, { key: 'cert', label: '회원증서', fn: (r) => openCert(r) }, { key: 'msg', hidden: true, label: '문자·카톡', fn: async (r) => { let m = r; if (r.encrypted && !r._pii) { if (!vaultOpen()) return toast('휴대폰 번호가 암호화되어 있습니다. 위쪽 "개인정보" 열쇠로 연 뒤 다시 눌러 주세요.', 1); m = { ...r, ...(await api(`/api/admin/members/${r.id}/pii`)) }; } msgDialog({ phone: m.phone, name: m.name, label: '헬스플러스 회원', to: 'member', vars: { 회원번호: m.no } }); } }],
     loadItem: async (r) => {
       if (r.seen === false) { api('/api/admin/members/' + r.id, { method: 'PUT', body: { seen: true } }).then(() => safeList('members')).then((ms) => paintCnt('members', ms.filter((m) => m.seen === false).length)).catch(() => {}); r = { ...r, seen: true }; }
       if (!r.encrypted || !vaultOpen()) return { ...r, _pii: !r.encrypted };
@@ -1272,6 +1276,7 @@ const R = {
     onRow: async (r, reload) => {
       if (r._x === 'inq') { const all = await api('/api/admin/inquiries'); const rec = all.find((i) => i.id === r.refId); return rec ? inquiryDetail(rec, reload) : toast('상담 기록을 찾지 못했습니다', 1); }
       if (r._x === 'mem') return go('members');
+      if (r._x === 'fun') return go('funerals');
       openForm(R.customers, r, reload);
     },
     desc: '상담·계약·장례 고객을 한곳에서 관리합니다. 이름·<b>전화 뒷자리 4자리</b>·<b>고인·상주 이름</b>으로 찾을 수 있고, 행을 누르면 그 사람의 <b>상담·장례 이력</b>이 시간순으로 모여 보입니다. 장례가 등록되면 상태는 자동으로 바뀝니다.',

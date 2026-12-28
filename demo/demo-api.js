@@ -151,6 +151,14 @@ function visibleMenus(db) {
     }
     /* 헬스플러스 가입 (데모: 실제 결제 없이 완료 처리) */
     if (path === '/api/membership/config') { const m = db.membership || {}; return json({ fee: m.fee, goodsName: m.goodsName, joinTitle: m.joinTitle, joinIntro: m.joinIntro, agreements: m.agreements || [], payReady: true, payMethods: ['CARD'], demo: true }); }
+    if (path.startsWith('/api/membership/check')) {
+      window.__ck = window.__ck || {}; const mN = (n) => { const c = [...String(n || '')]; return c.length <= 1 ? c.join('') : c.length === 2 ? c[0] + '○' : c[0] + '○'.repeat(c.length - 2) + c[c.length - 1]; }; const mP = (p) => String(p || '').replace(/(\d{2,3})-?(\d{3,4})-?(\d{4})/, '$1-****-$3');
+      const view = (mm, token) => ({ found: true, token, no: mm.no || '', status: mm.status || '', joinedAt: String(mm.joinedAt || mm.paidAt || mm.createdAt || '').slice(0, 10), usedCount: Number(mm.usedCount) || 0, mourners: (mm.mourners || []).map((x) => ({ name: mN(x.name), relation: x.relation, phone: mP(x.phone) })), mournerCount: (mm.mourners || []).length });
+      if (path === '/api/membership/check') { const ph = String(body.phone || '').replace(/\D/g, ''); const mm = (db.members || []).find((x) => String(x.phone || '').replace(/\D/g, '') === ph && String(x.name || '').replace(/\s/g, '') === String(body.name || '').replace(/\s/g, '')); if (!mm) return json({ found: false }); const t = uid('ck'); window.__ck[t] = mm.id; return json(view(mm, t)); }
+      const mm = (db.members || []).find((x) => x.id === window.__ck[body.token]); if (!mm) return err('확인 시간이 지났습니다. 이름과 휴대폰 번호로 다시 확인해 주세요.', 401);
+      if (path === '/api/membership/check/cert') return body.via === 'kakao' ? json({ ok: true, url: location.origin + location.pathname.replace(/[^/]*$/, '') + 'cert.html?t=' + b64u(JSON.stringify({ name: mm.name, grade: '헬스플러스', no: mm.no, date: String(mm.createdAt || '').slice(0, 10) })) }) : err('데모에서는 실제 문자를 보내지 않습니다.');
+      if (path === '/api/membership/check/mourners') { mm.mourners = (body.list || []).slice(0, 2); mm.seen = false; save(); return json(view(mm, body.token)); }
+    }
     if (path === '/api/membership/orders' && method === 'POST') {
       const m = db.membership || {}; const ag = body.agrees || {};
       for (const a of m.agreements || []) if (a.required && !ag[a.key]) return err(`(필수) ${a.title}에 동의해 주세요.`);
@@ -388,6 +396,7 @@ function visibleMenus(db) {
       const kinds = {}; db.customers.forEach((c) => { kinds[c.id] = c.grade === '법인' || c.source === '법인제휴' ? '법인' : memP.has(dg2(c.phone)) ? '헬플' : '회원'; });
       const rows = [], seen = new Set();
       db.inquiries.filter((i) => !i.customerId).forEach((i) => { const p2 = dg2(i.phone); if (custP.has(p2) || seen.has(p2)) return; seen.add(p2); const v = gView('inquiries', i); rows.push({ id: 'x_' + i.id, _x: 'inq', refId: i.id, _kind: i.partnerId || i.category === '법인제휴' ? '법인' : memP.has(p2) ? '헬플' : '비회원', no: i.no, name: v.name, phone: v.phone, address: v.region || '', interest: i.product || '', grade: '', status: i.status, createdAt: i.createdAt, _partner: i.partnerName || '' }); });
+      (db.funerals || []).filter((f) => !f.customerId).forEach((f) => { const p2 = dg2(f.memberPhone || f.chiefPhone); if (!p2 || custP.has(p2) || seen.has(p2)) return; seen.add(p2); const v = gView('funerals', f); rows.push({ id: 'x_' + f.id, _x: 'fun', refId: f.id, _kind: /플러스/.test(f.memberGrade || '') || memP.has(p2) ? '헬플' : f.isMember === '비회원' ? '비회원' : '회원', no: f.eventNo || f.no || '', name: v.memberName || v.chiefMourner || '', phone: v.memberPhone || v.chiefPhone || '', address: v.funeralHall || '', interest: f.productName || '', grade: '', status: f.status || '', createdAt: f.createdAt || '' }); });
       (db.members || []).forEach((mm) => { const p2 = dg2(mm.phone); if (custP.has(p2) || seen.has(p2)) return; const v = memView(mm); rows.push({ id: 'x_' + mm.id, _x: 'mem', refId: mm.id, _kind: '헬플', no: mm.no || '', name: V ? v.nameMask : mm.name, phone: V ? v.phoneMask : mm.phone, address: '', interest: '', grade: '', status: mm.status || '', createdAt: mm.createdAt || '' }); });
       return json({ kinds, rows });
     }

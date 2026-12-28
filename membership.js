@@ -102,7 +102,7 @@ module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, noti
       agrees: Object.fromEntries((m.agreements || []).map((a) => [a.key, !!agrees[a.key]])), agreedAt: now(),
     };
     // 개인정보 암호화(금고 설정 후): 신청서 원문은 지우고 가린 값만 남김
-    if (vault && vault.isSetup()) { if (custMsg && pgReady()) order.welcome = custMsg.seal({ name, phone: fmtPhone }); Object.assign(order, vault.masks(order.applicant), { enc: vault.seal(order.applicant) }); delete order.applicant; }
+    if (vault && vault.isSetup()) { if (custMsg && pgReady()) order.welcome = custMsg.seal({ name, phone: fmtPhone }); Object.assign(order, vault.masks(order.applicant), { enc: vault.seal(order.applicant), phoneIdx: [vault.phoneIdx(phone)].filter(Boolean), nameIdx: vault.nameIdx(name) }); delete order.applicant; }
     db.memberOrders.unshift(order);
     if (db.memberOrders.length > 3000) db.memberOrders.length = 3000;
     if (!pgReady()) {
@@ -138,7 +138,7 @@ module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, noti
     return (db.members || []).find((x) => (idx && (x.phoneIdx || []).includes(idx)) || String(x.phone || '').replace(/\D/g, '') === digits);
   }
   function addMember(order, status) {
-    const a = order.enc ? { nameMask: order.nameMask, phoneMask: order.phoneMask, enc: order.enc } : order.applicant;
+    const a = order.enc ? { nameMask: order.nameMask, phoneMask: order.phoneMask, enc: order.enc, phoneIdx: order.phoneIdx || [], nameIdx: order.nameIdx || '' } : order.applicant;
     const mem = {
       id: 'mem_' + crypto.randomBytes(6).toString('hex'), no: global.__nextMemberNo ? global.__nextMemberNo() : 'HP' + String(db.members.length + 1).padStart(5, '0'),
       ...a, status, fee: order.amount, moid: order.moid, paidAt: order.paidAt || '', payMethod: order.payMethod || '', tid: order.tid || '', authNum: order.authNum || '', cardName: order.cardName || '', receiptUrl: order.receiptUrl || '',
@@ -215,6 +215,46 @@ module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, noti
     res.json(view());
   });
   app.get('/api/admin/member-orders', auth, (req, res) => res.json(db.memberOrders.slice(0, 500).map(({ enc, applicant, ...o }) => ({ ...o, ...(applicant && !o.nameMask && vault ? vault.masks(applicant) : {}) }))));
+
+  /* ---------- 회원이 직접: 가입 확인 (이름 + 휴대폰) → 가입 여부·사용 횟수·가입일, 회원증서 받기, 상주 연락처 등록 ---------- */
+  const checks = new Map(); // token → { memberId, phone, name, exp }
+  const checkRate = new Map();
+  const tooMany = (k, n, ms) => { const r = (checkRate.get(k) || []).filter((t) => t > Date.now() - ms); if (r.length >= n) return true; checkRate.set(k, [...r, Date.now()]); return false; };
+  const sameName = (m, name) => { const t = String(name || '').replace(/\s/g, ''); if (!t) return false; if (m.nameIdx && vault && vault.nameIdx) return m.nameIdx === vault.nameIdx(t); if (m.name) return String(m.name).replace(/\s/g, '') === t; return false; };
+  const maskN = (n) => { const c = [...String(n || '')]; return c.length <= 1 ? c.join('') : c.length === 2 ? c[0] + '○' : c[0] + '○'.repeat(c.length - 2) + c[c.length - 1]; };
+  const maskT = (p) => String(p || '').replace(/(\d{2,3})-?(\d{3,4})-?(\d{4})/, '$1-****-$3');
+  const mournersOf = (m) => (m.mourners || []).map((x) => ({ name: maskN(x.name), relation: x.relation || '', phone: maskT(x.phone) }));
+  const checkView = (m, token) => ({ found: true, token, no: m.no || '', status: m.status || '', joinedAt: String(m.joinedAt || m.paidAt || m.createdAt || '').slice(0, 10), usedCount: Number(m.usedCount) || 0, mourners: m.mournersEnc ? (m.mournersMask || []) : mournersOf(m), mournerCount: Number(m.mournerCount) || (m.mourners || []).length });
+  app.post('/api/membership/check', (req, res) => {
+    const name = clean(req.body?.name, 30), phone = onlyDigits(req.body?.phone);
+    if (tooMany('ip:' + req.ip, 8, 10 * 60e3) || tooMany('ph:' + phone, 5, 10 * 60e3)) return res.status(429).json({ error: '여러 번 시도해 잠시 막혔습니다. 10분 뒤 다시 해 주세요.' });
+    if (name.length < 2 || !/^01[016789]\d{7,8}$/.test(phone)) return res.status(400).json({ error: '이름과 휴대폰 번호를 확인해 주세요.' });
+    const m = findMemberByPhone(phone);
+    if (!m || !sameName(m, name) || ['해지', '탈퇴', '취소'].includes(m.status)) return res.json({ found: false });
+    const token = crypto.randomBytes(18).toString('hex');
+    checks.set(token, { memberId: m.id, phone, name, exp: Date.now() + 15 * 60e3 });
+    res.json(checkView(m, token));
+  });
+  const checked = (req, res) => { const c = checks.get(String(req.body?.token || '')); const m = c && c.exp > Date.now() && db.members.find((x) => x.id === c.memberId); if (!m) { res.status(401).json({ error: '확인 시간이 지났습니다. 이름과 휴대폰 번호로 다시 확인해 주세요.' }); return null; } return { c, m }; };
+  app.post('/api/membership/check/cert', async (req, res) => {
+    const v = checked(req, res); if (!v) return; const { c, m } = v;
+    if (m.status !== '정상') return res.status(400).json({ error: '결제가 끝난 회원만 회원증서를 받을 수 있습니다.' });
+    if (!custMsg || !custMsg.makeCert) return res.status(400).json({ error: '회원증서를 만들 수 없습니다.' });
+    const url = custMsg.makeCert({ name: c.name, grade: '헬스플러스', no: m.no, date: String(m.paidAt || m.joinedAt || m.createdAt || '').slice(0, 10), memberId: m.id }, req);
+    if (req.body?.via === 'kakao') return res.json({ ok: true, url });
+    if (tooMany('cert:' + m.id, 3, 60 * 60e3)) return res.status(429).json({ error: '회원증서 문자는 1시간에 3번까지 받을 수 있습니다.' });
+    try { await custMsg.sendCert(c.phone, { 이름: c.name, 회원번호: m.no, 증서링크: url }, `${m.no} ${maskN(c.name)} (본인 요청)`); res.json({ ok: true, sent: true }); }
+    catch (e) { res.status(400).json({ error: '문자를 보내지 못했습니다. 1668-0331로 연락 주세요.' }); }
+  });
+  app.post('/api/membership/check/mourners', (req, res) => {
+    const v = checked(req, res); if (!v) return; const { m } = v;
+    const list = (Array.isArray(req.body?.list) ? req.body.list : []).slice(0, 2).map((x) => ({ name: clean(x.name, 30), relation: clean(x.relation, 20), phone: onlyDigits(x.phone).replace(/^(\d{3})(\d{3,4})(\d{4})$/, '$1-$2-$3') })).filter((x) => x.name || x.phone);
+    if (list.some((x) => !x.name || !/^01[016789]-?\d{3,4}-?\d{4}$/.test(x.phone))) return res.status(400).json({ error: '상주 이름과 휴대폰 번호를 확인해 주세요.' });
+    if (vault && vault.isSetup()) { m.mournersEnc = vault.seal(list); m.mournersMask = list.map((x) => ({ name: maskN(x.name), relation: x.relation, phone: maskT(x.phone) })); delete m.mourners; }
+    else m.mourners = list;
+    m.mournerCount = list.length; m.updatedAt = now(); m.seen = false; save();
+    res.json(checkView(m, req.body.token));
+  });
 
   /* ---------- 마스터 전용: 결제 모듈(이노페이) 설정 · 연결 테스트 · 사용 켜기 ---------- */
   const pgView = () => {

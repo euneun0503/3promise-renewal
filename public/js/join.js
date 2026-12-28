@@ -10,6 +10,74 @@
   const won = (n) => Number(n || 0).toLocaleString('ko-KR');
   const hero = `<section class="sub-hero hero-black"><div class="wrap"><p class="crumb">HOME · 헬스플러스 · 회원가입</p><h1>${esc(title)}</h1>${cfg.joinIntro ? `<p>${esc(cfg.joinIntro)}</p>` : ''}</div></section>`;
 
+  /* ---------- 가입 확인하기: 이름 + 휴대폰 → 가입 여부 · 사용 횟수 · 가입일 · 회원증서 · 상주 연락처 ---------- */
+  if (qs.has('check')) {
+    const tel = String(site.settings.phoneConsult || '1668-0331');
+    const telA = `<a class="tel-link" href="tel:${esc(tel.replace(/[^0-9]/g, ''))}">${esc(tel)}</a>`;
+    document.title = '가입 확인하기 | ' + site.settings.siteName;
+    main.innerHTML = `<section class="sub-hero hero-black"><div class="wrap"><p class="crumb">HOME · 헬스플러스 · 가입 확인</p><h1>가입 확인하기</h1><p>헬스플러스에 가입하셨는지, 몇 번 이용하셨는지 확인하고 회원증서를 받을 수 있어요.</p></div></section>` + `<div class="content-area"><div class="wrap join-wrap">
+      <form class="join-card" id="ckForm" novalidate><h2>이름과 휴대폰 번호를 넣어 주세요</h2>
+        <div class="jf-grid"><label class="jf"><span>이름</span><input name="name" autocomplete="name" maxlength="30" required></label>
+        <label class="jf"><span>휴대폰 번호</span><input name="phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="010-0000-0000" maxlength="13" required></label></div>
+        <button class="btn btn-accent join-submit" type="submit" style="margin-top:18px">가입 확인하기</button>
+        <p class="pay-note" style="margin-top:12px">가입하실 때 적은 이름과 휴대폰 번호가 같아야 찾을 수 있어요. 잘 안 되면 ${telA}로 전화 주세요.</p>
+      </form><div id="ckOut"></div>
+      <p style="text-align:center;margin-top:8px"><a class="btn btn-line" href="join.html">헬스플러스 가입하러 가기</a></p>
+    </div></div>`;
+    const f = $('#ckForm'), out = $('#ckOut');
+    let T = '';
+    const draw = (d) => {
+      const ok = d.status === '정상';
+      out.innerHTML = `<section class="join-card"><h2>${ok ? '헬스플러스 회원이십니다' : '가입 신청이 확인됩니다'}</h2>
+        <dl class="ck-dl"><dt>회원번호</dt><dd>${esc(d.no || '-')}</dd><dt>상태</dt><dd>${esc(ok ? '정상 (가입 완료)' : d.status === '결제 전' ? '결제 전 (담당자가 결제 방법을 안내해 드립니다)' : d.status)}</dd><dt>가입일</dt><dd>${esc(d.joinedAt || '-')}</dd><dt>이용 횟수</dt><dd>${Number(d.usedCount) || 0}회</dd></dl>
+        ${ok ? `<div class="ck-acts"><button type="button" class="btn btn-accent" data-cert="sms">회원증서 문자로 받기</button><button type="button" class="btn btn-line" data-cert="kakao">카카오톡으로 받기</button></div><p class="pay-note" style="margin-top:10px">문자는 지금 확인한 휴대폰 번호로 보내 드립니다.</p>` : ''}
+      </section>
+      <form class="join-card" id="moForm" novalidate><h2>상주 연락처 등록</h2>
+        <p class="pay-note" style="margin:-8px 0 16px">장례가 났을 때 연락드릴 가족을 2명까지 적어 두세요. ${d.mournerCount ? `지금 <b>${d.mournerCount}명</b> 등록되어 있습니다: ${d.mourners.map((x) => `${esc(x.name)}${x.relation ? '(' + esc(x.relation) + ')' : ''} ${esc(x.phone)}`).join(', ')}. 다시 저장하면 새로 적은 내용으로 바뀝니다.` : ''}</p>
+        ${[1, 2].map((n) => `<div class="jf-grid ck-mo"><label class="jf"><span>상주 ${n} 이름</span><input name="n${n}" maxlength="30"></label><label class="jf"><span>관계</span><input name="r${n}" maxlength="20" placeholder="아들 / 딸 / 배우자"></label><label class="jf full"><span>상주 ${n} 휴대폰</span><input name="p${n}" type="tel" inputmode="numeric" placeholder="010-0000-0000" maxlength="13"></label></div>`).join('')}
+        <button class="btn btn-accent join-submit" type="submit" style="margin-top:6px">상주 연락처 저장</button>
+      </form>`;
+      out.querySelectorAll('[data-cert]').forEach((b) => (b.onclick = async () => {
+        const via = b.dataset.cert; b.disabled = true;
+        try {
+          const r = await api('/api/membership/check/cert', { method: 'POST', body: { token: T, via } });
+          if (via === 'sms') toast('회원증서를 문자로 보냈습니다.');
+          else {
+            const key = site.settings.kakaoJsKey;
+            if (key) {
+              if (!window.Kakao) await new Promise((ok2, no) => { const sc = document.createElement('script'); sc.src = 'https://t1.kakaocdn.net/kakao_js_sdk/2.7.4/kakao.min.js'; sc.crossOrigin = 'anonymous'; sc.onload = ok2; sc.onerror = () => no(new Error('카카오톡을 열지 못했습니다.')); document.head.appendChild(sc); });
+              if (!Kakao.isInitialized()) Kakao.init(key);
+              Kakao.Share.sendDefault({ objectType: 'text', text: '3일의약속 헬스플러스 회원증서', link: { mobileWebUrl: r.url, webUrl: r.url } });
+            } else if (navigator.share) await navigator.share({ title: '헬스플러스 회원증서', url: r.url });
+            else { await navigator.clipboard.writeText(r.url); toast('회원증서 주소를 복사했습니다. 카카오톡 대화창에 붙여넣어 주세요.'); }
+          }
+        } catch (e) { if (e && e.name !== 'AbortError') toast(e.message); if (e && /다시 확인/.test(e.message || '')) out.innerHTML = ''; }
+        b.disabled = false;
+      }));
+      const mf = $('#moForm');
+      mf.onsubmit = async (e) => {
+        e.preventDefault();
+        const list = [1, 2].map((n) => ({ name: mf['n' + n].value.trim(), relation: mf['r' + n].value.trim(), phone: mf['p' + n].value.trim() })).filter((x) => x.name || x.phone);
+        if (!list.length) return toast('상주 이름과 휴대폰 번호를 적어 주세요.');
+        const b = mf.querySelector('button[type=submit]'); b.disabled = true;
+        try { const r = await api('/api/membership/check/mourners', { method: 'POST', body: { token: T, list } }); toast('상주 연락처를 저장했습니다.'); draw(r); out.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+        catch (er) { toast(er.message); b.disabled = false; }
+      };
+    };
+    f.onsubmit = async (e) => {
+      e.preventDefault(); const b = f.querySelector('button'); b.disabled = true;
+      try {
+        const r = await api('/api/membership/check', { method: 'POST', body: { name: f.name.value, phone: f.phone.value } });
+        if (!r.found) { T = ''; out.innerHTML = `<section class="join-card"><h2>가입 내역을 찾지 못했습니다</h2><p>이름과 휴대폰 번호를 다시 확인해 주세요. 가족 이름으로 가입하셨을 수도 있어요. 확인이 어려우면 ${telA}로 전화 주세요.</p></section>`; }
+        else { T = r.token; draw(r); }
+        out.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } catch (er) { toast(er.message); }
+      b.disabled = false;
+    };
+    linkifyPhones(); pageReady();
+    return;
+  }
+
   /* ---------- 결과 화면 ---------- */
   if (qs.get('done') || qs.get('result') === 'fail') {
     const moid = qs.get('done') || qs.get('moid');
@@ -64,6 +132,7 @@
         <button class="btn btn-accent join-submit" type="submit">${cfg.payReady ? `${won(cfg.fee)}원 결제하고 가입하기` : '가입 신청하기'}</button>
       </section>
     </form>
+    <p class="ck-link">이미 가입하셨나요? <a href="join.html?check=1">가입 확인하기</a> · 회원증서 받기 · 상주 연락처 등록</p>
   </div></div>`;
 
   const form = $('#joinForm');

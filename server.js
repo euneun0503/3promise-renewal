@@ -802,9 +802,16 @@ app.get('/api/admin/customers-extra', auth, (req, res) => {
   const rows = [], seen = new Set();
   db.inquiries.filter((i) => !i.customerId).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))).forEach((i) => {
     const ix = idxOf('inquiries', i); if (ix.some((x) => custIdx.has(x))) return;
-    const key = ix[0] || i.id; if (seen.has(key)) return; seen.add(key);
+    const key = ix[0] || i.id; if (seen.has(key)) return; seen.add(key); ix.forEach((x) => seen.add(x));
     const v = out('inquiries', i, req);
     rows.push({ id: 'x_' + i.id, _x: 'inq', refId: i.id, _kind: i.partnerId || i.category === '법인제휴' ? '법인' : ix.some((x) => memIdx.has(x)) ? '헬플' : '비회원', no: i.no, name: v.name || '', phone: v.phone || '', address: v.region || '', interest: i.product || '', grade: i.partnerName || '', status: i.status, createdAt: i.createdAt, _partner: i.partnerName || '' });
+  });
+  // 고객 DB에 안 들어간 장례(옛 홈페이지에서 옮긴 행사 등)의 회원·상주
+  db.funerals.filter((f) => !f.customerId).forEach((f) => {
+    const ix = idxOf('funerals', f); if (ix.some((x) => custIdx.has(x) || seen.has(x))) return;
+    ix.forEach((x) => seen.add(x)); if (!ix.length) return;
+    const v = out('funerals', f, req);
+    rows.push({ id: 'x_' + f.id, _x: 'fun', refId: f.id, _kind: /플러스/.test(f.memberGrade || '') || ix.some((x) => memIdx.has(x)) ? '헬플' : f.isMember === '비회원' || (!v.memberName && !f.memberGrade) ? '비회원' : '회원', no: f.eventNo || f.no || '', name: v.memberName || v.chiefMourner || '', phone: v.memberPhone || v.chiefPhone || '', address: v.funeralHall || '', interest: f.productName || '', grade: '', status: f.status || '', createdAt: f.createdAt || f.startDate || '' });
   });
   if (canMem) (db.members || []).forEach((m) => {
     const ix = (m.phoneIdx && m.phoneIdx.length ? m.phoneIdx : [vault.phoneIdx(m.phone)]).filter(Boolean);

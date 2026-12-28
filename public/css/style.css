@@ -1169,3 +1169,13 @@ body:has(.consult-modal) .mbar, body:has(.consult-modal) .float { display: none;
 .contact .sec-title { color: #fff; }
 .board-tools .board-search-btn { height: 42px; background: var(--accent); color: #fff; font-weight: 700; padding: 0 20px; border-radius: var(--radius); }
 .board-tools .board-search-btn:hover { background: #8f6d3e; }
+/* 헬스플러스 가입 확인 */
+.ck-link { text-align: center; margin: 22px 0 6px; font-size: calc(15px * var(--fs)); color: var(--muted); }
+.ck-link a { color: var(--ink); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+.ck-dl { display: grid; grid-template-columns: 110px 1fr; gap: 10px 16px; margin: 0; font-size: calc(16px * var(--fs)); }
+.ck-dl dt { color: var(--muted); font-weight: 600; }
+.ck-dl dd { margin: 0; font-weight: 600; }
+.ck-acts { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 20px; }
+.ck-acts .btn { flex: 1; min-width: 200px; }
+.ck-mo { padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px dashed var(--line); }
+@media (max-width: 760px) { .ck-dl { grid-template-columns: 90px 1fr; } .ck-acts .btn { min-width: 0; width: 100%; } }

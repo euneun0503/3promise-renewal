@@ -162,6 +162,16 @@ const srv = app.listen(0, async () => {
     const m3 = (await call('/api/admin/members')).body.find((m) => m.moid === ord3.body.moid);
     ok(m3 && m3.status === '정상' && m3.authNum === '30012345' && m3.cardName === '신한카드' && m3.marketing === true, '회원 등록 · 결제 정보');
     { const again = await call('/api/membership/orders', { method: 'POST', body: JSON.stringify(person({ name: '최정상', agrees: { terms: true, privacy: true } })) }); eq(again.status, 409, '이미 결제한 번호는 다시 가입 결제 안 됨'); ok(/이미 헬스플러스에 가입/.test(again.body.error), '가입 이력 안내'); }
+    { // 가입 확인: 이름+휴대폰 → 가입 여부·사용 횟수·가입일 · 회원증서 · 상주 연락처
+      eq((await call('/api/membership/check', { method: 'POST', body: JSON.stringify({ name: '다른사람', phone: '010-2345-6789' }) })).body.found, false, '이름이 다르면 못 찾음');
+      const ck = await call('/api/membership/check', { method: 'POST', body: JSON.stringify({ name: '최정상', phone: '01023456789' }) });
+      eq(ck.body.found, true, '이름+휴대폰 맞으면 가입 확인'); ok(ck.body.no && ck.body.joinedAt, '회원번호·가입일'); eq(ck.body.usedCount, 0);
+      const kc = await call('/api/membership/check/cert', { method: 'POST', body: JSON.stringify({ token: ck.body.token, via: 'kakao' }) }); ok(/cert\.html\?t=/.test(kc.body.url), '카톡용 회원증서 링크');
+      eq((await call('/api/membership/check/mourners', { method: 'POST', body: JSON.stringify({ token: ck.body.token, list: [{ name: '최상주', relation: '아들', phone: '010-5555-1111' }, { name: '', phone: '123' }] }) })).status, 400, '상주 번호 확인');
+      const mo = await call('/api/membership/check/mourners', { method: 'POST', body: JSON.stringify({ token: ck.body.token, list: [{ name: '최상주', relation: '아들', phone: '010-5555-1111' }, { name: '최둘째', relation: '딸', phone: '01066662222' }] }) });
+      eq(mo.status, 200); eq(mo.body.mournerCount, 2, '상주 연락처 2명 등록'); eq(mo.body.mourners[0].phone, '010-****-1111', '가려서 보여줌');
+      eq((await call('/api/membership/check/cert', { method: 'POST', body: JSON.stringify({ token: 'bad', via: 'kakao' }) })).status, 401, '확인 없이 증서 못 받음');
+    }
     { const o4 = await call('/api/membership/orders', { method: 'POST', body: JSON.stringify(person({ name: '박실패', phone: '010-7777-1212', agrees: { terms: true, privacy: true } })) }); ok(o4.body.moid && o4.body.sdk, '결제창 정보');
       const fb = await call(`/api/membership/orders/${o4.body.moid}/fallback`, { method: 'POST', body: JSON.stringify({ reason: 'test' }) }); eq(fb.status, 200, '결제창을 못 열면 신청서로 받음'); eq(fb.body.pending, true);
       eq((await call(`/api/membership/orders/${o4.body.moid}/fallback`, { method: 'POST' })).status, 404, '두 번은 안 됨'); }

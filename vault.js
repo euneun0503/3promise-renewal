@@ -53,6 +53,7 @@ module.exports = function vaultModule({ app, auth, db, save, sendSms, logActivit
   const masks = (o) => ({ nameMask: maskName(o.name), phoneMask: maskPhone(o.phone) });
   const digits = (s) => String(s || '').replace(/\D/g, '');
   const phoneIdx = (p) => (digits(p).length >= 9 ? crypto.createHmac('sha256', KEY).update('phone:' + digits(p)).digest('hex').slice(0, 32) : '');
+  const nameIdx = (n) => { const t = String(n || '').replace(/\s/g, ''); return t ? crypto.createHmac('sha256', KEY).update('name:' + t).digest('hex').slice(0, 32) : ''; };
   const maskField = (spec, k, v) => (v == null || v === '' ? '' : spec.names.includes(k) ? maskName(v) : spec.phones.includes(k) ? maskPhone(v) : '🔒');
 
   /* ---------- 열쇠 ---------- */
@@ -157,7 +158,7 @@ module.exports = function vaultModule({ app, auth, db, save, sendSms, logActivit
     const s = src || rec;
     if (!V()) return rec;
     const pii = {}; PII.forEach((k) => { if (s[k] != null && s[k] !== '') pii[k] = s[k]; });
-    Object.assign(rec, masks(pii), { enc: seal(pii), phoneIdx: [phoneIdx(pii.phone)].filter(Boolean) });
+    Object.assign(rec, masks(pii), { enc: seal(pii), phoneIdx: [phoneIdx(pii.phone)].filter(Boolean), nameIdx: nameIdx(pii.name) });
     PII.forEach((k) => delete rec[k]);
     return rec;
   }
@@ -351,8 +352,14 @@ module.exports = function vaultModule({ app, auth, db, save, sendSms, logActivit
   }
 
   /* ---------- 헬스플러스 회원 목록 · 수정 ---------- */
-  const listView = (m) => { const { enc, phoneIdx: _pi, ...rest } = m; return { ...rest, encrypted: !!enc, ...(enc ? {} : masks(m)) }; };
-  app.get('/api/admin/members', auth, (req, res) => res.json(db.members.map(listView)));
+  const listView = (m) => { const { enc, phoneIdx: _pi, nameIdx: _ni, mournersEnc: _me, mourners: _mo, ...rest } = m; return { ...rest, encrypted: !!enc, ...(enc ? {} : masks(m)) }; };
+  app.get('/api/admin/members', auth, (req, res) => {
+    // 가입 확인(이름+휴대폰)용 이름 색인이 없는 예전 회원은, 금고가 열린 김에 채워 둠
+    const p = privOf(req); let n = 0;
+    if (p) db.members.forEach((m) => { if (m.enc && !m.nameIdx) { const pii = open(m.enc, p); if (pii && pii.name) { m.nameIdx = nameIdx(pii.name); n++; } } });
+    if (n) save();
+    res.json(db.members.map(listView));
+  });
   app.post('/api/admin/members', auth, (req, res) => {
     const b = { ...(req.body || {}) }; delete b.id; delete b.enc;
     if (!b.name || !b.phone) return res.status(400).json({ error: '이름과 휴대폰을 입력하세요.' });
@@ -384,6 +391,7 @@ module.exports = function vaultModule({ app, auth, db, save, sendSms, logActivit
     const m = db.members.find((x) => x.id === req.params.id);
     if (!m) return res.status(404).json({ error: '없음' });
     const pii = m.enc ? open(m.enc, privOf(req)) : Object.fromEntries(PII.map((k) => [k, m[k] || '']));
+    if (pii) pii.mourners = m.mournersEnc ? (open(m.mournersEnc, privOf(req)) || []) : (m.mourners || []);
     logActivity(req, req.admin, { action: '회원정보 열람', menu: '헬스플러스 회원', target: `${m.no} ${m.nameMask || ''}` });
     res.json(pii);
   });
@@ -436,5 +444,5 @@ module.exports = function vaultModule({ app, auth, db, save, sendSms, logActivit
     res.json(rows);
   });
 
-  return { onLoginVerified, endSession, modeOf, hasKey, unwrapFile, openWithFile, seal, open, sealRecord, sealGeneric, view, applyUpdate, samePhone, phoneIdx, isOpen, privOf, masks, maskName, maskPhone, isSetup: () => !!V(), PII, SPEC };
+  return { onLoginVerified, endSession, modeOf, hasKey, unwrapFile, openWithFile, seal, open, sealRecord, sealGeneric, view, applyUpdate, samePhone, phoneIdx, nameIdx, isOpen, privOf, masks, maskName, maskPhone, isSetup: () => !!V(), PII, SPEC };
 };
