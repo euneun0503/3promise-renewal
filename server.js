@@ -789,6 +789,32 @@ app.post('/api/admin/customers/:id/log', auth, (req, res) => {
   res.json({ logs: c.logs });
 });
 // 고객 목록용 요약: 상담·장례 횟수, 장례 진행 여부, 고인·상주 이름(검색용)
+/* 고객 DB 통합 보기: 고객 DB에 없는 상담만 한 사람(비회원·법인)과 헬스플러스 회원도 함께. 구분: 회원 / 비회원 / 법인 / 헬플 */
+app.get('/api/admin/customers-extra', auth, (req, res) => {
+  const memIdx = new Set(), canMem = ACCESS.allowed(req.admin, 'GET', '/api/admin/members');
+  (db.members || []).forEach((m) => (m.phoneIdx && m.phoneIdx.length ? m.phoneIdx : [vault.phoneIdx(m.phone)]).filter(Boolean).forEach((x) => memIdx.add(x)));
+  const custIdx = new Set(); db.customers.forEach((c) => idxOf('customers', c).forEach((x) => custIdx.add(x)));
+  const kinds = {};
+  db.customers.forEach((c) => {
+    const iq = db.inquiries.filter((i) => linked(c, 'inquiries', i));
+    kinds[c.id] = c.grade === '법인' || c.source === '법인제휴' || iq.some((i) => i.partnerId || i.category === '법인제휴') ? '법인' : idxOf('customers', c).some((x) => memIdx.has(x)) ? '헬플' : '회원';
+  });
+  const rows = [], seen = new Set();
+  db.inquiries.filter((i) => !i.customerId).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))).forEach((i) => {
+    const ix = idxOf('inquiries', i); if (ix.some((x) => custIdx.has(x))) return;
+    const key = ix[0] || i.id; if (seen.has(key)) return; seen.add(key);
+    const v = out('inquiries', i, req);
+    rows.push({ id: 'x_' + i.id, _x: 'inq', refId: i.id, _kind: i.partnerId || i.category === '법인제휴' ? '법인' : ix.some((x) => memIdx.has(x)) ? '헬플' : '비회원', no: i.no, name: v.name || '', phone: v.phone || '', address: v.region || '', interest: i.product || '', grade: i.partnerName || '', status: i.status, createdAt: i.createdAt, _partner: i.partnerName || '' });
+  });
+  if (canMem) (db.members || []).forEach((m) => {
+    const ix = (m.phoneIdx && m.phoneIdx.length ? m.phoneIdx : [vault.phoneIdx(m.phone)]).filter(Boolean);
+    if (ix.some((x) => custIdx.has(x) || seen.has(x))) return;
+    let name = m.name || m.nameMask || '', phone = m.phone || m.phoneMask || '';
+    if (m.enc && vault.isOpen(req)) { const pii = vault.open(m.enc, vault.privOf(req)); if (pii) { name = pii.name || name; phone = pii.phone || phone; } }
+    rows.push({ id: 'x_' + m.id, _x: 'mem', refId: m.id, _kind: '헬플', no: m.no || '', name, phone, address: '', interest: '', grade: '', status: m.status || '', createdAt: m.createdAt || '' });
+  });
+  res.json({ kinds, rows });
+});
 app.get('/api/admin/customers-summary', auth, (req, res) => {
   const out2 = {};
   const fun = db.funerals.filter((f) => f.status !== '취소');

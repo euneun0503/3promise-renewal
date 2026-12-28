@@ -67,7 +67,7 @@
     if (a === 'customers' && c === 'log') return ['customers', 'inquiries'];
     if (a === 'partners') return ['partners'];
     if (a === 'inquiries' && c === 'partner') return ['partners', 'inquiries'];
-    if (a === 'customers-summary' || a === 'inquiries-summary') return ['customers', 'inquiries'];
+    if (a === 'customers-summary' || a === 'inquiries-summary' || a === 'customers-extra') return ['customers', 'inquiries'];
     // 범용 목록
     if (read && SHARED_READ.includes(a)) return null;
     if (a === 'customers') return read ? ['customers', 'funerals', 'retention'] : ['customers', 'funerals', 'inquiries'];

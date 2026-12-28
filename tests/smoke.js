@@ -68,6 +68,7 @@ const lg = await call(`/api/admin/customers/${cu.body.id}/log`, { method: 'POST'
       const lg2 = await call('/api/admin/partners/' + cp.body.partner.id + '/log', { method: 'POST', body: JSON.stringify({ text: '계약서 초안 전달' }) }); assert.equal(lg2.body.logs[0].text, '계약서 초안 전달', '처리 내역이 남음');
       const pl = await call('/api/admin/partners'); assert.equal(pl.status, 200); assert.ok(pl.body.some((x) => x.name === '㈜테스트'), '제휴 법인 목록에 보임');
       const np = await call('/api/admin/partners', { method: 'POST', body: JSON.stringify({ name: '㈜직접등록', contactName: '홍담당', contactPhone: '010-3333-4444' }) }); assert.equal(np.status, 200); assert.equal(np.body.status, '협의중'); }
+    { const cx = await call('/api/admin/customers-extra'); assert.equal(cx.status, 200); assert.ok(cx.body.rows.some((r) => r._kind === '비회원'), '고객 DB에 상담만 한 비회원도 보임'); assert.ok(Object.values(cx.body.kinds).every((k) => ['회원', '법인', '헬플'].includes(k)), '고객 구분'); }
     { // 장례: 행사번호 자동, 카드 승인번호는 OTP 접속 때만, 회원 조회(휴대폰)
       const f1 = await call('/api/admin/funerals', { method: 'POST', body: JSON.stringify({ deceased: '고인가', chiefMourner: '상주가', chiefPhone: '010-4444-0001', cardApprovalNo: '12345678', status: '접수' }), headers: { 'X-Import': '1' } });
       assert.equal(f1.status, 200); assert.match(f1.body.eventNo, /^\d{8}$/, '행사번호 자동'); assert.equal(f1.body.cardApprovalNo, '●●●● (OTP 접속 때만 보임)', 'OTP 없으면 카드 승인번호 가림');

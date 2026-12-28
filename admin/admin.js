@@ -869,6 +869,7 @@ async function listScreen(root, cfg) {
     const tg = e.target.closest('[data-tg]');
     if (tg) { if (e.target.tagName !== 'INPUT') return; await api(`/api/admin/${cfg.col}/${r.id}`, { method: 'PUT', body: { [tg.dataset.tg]: e.target.checked } }); r[tg.dataset.tg] = e.target.checked; toast(e.target.checked ? '노출로 변경했습니다' : '숨김으로 변경했습니다'); return; }
     const act = e.target.closest('[data-act]')?.dataset.act;
+    if (act === 'del' && r._x) return toast('상담·헬스플러스 기록은 그 화면에서 지워 주세요', 1);
     if (act === 'del') { if (await confirmBox(`'${r.title || r.name || r.question || r.label || r.no}' 항목을 삭제할까요?\n삭제 후에는 되돌릴 수 없습니다.`)) { await api(`/api/admin/${cfg.col}/${r.id}`, { method: 'DELETE' }); toast('삭제했습니다'); reload(); } return; }
     if (act === 'copy') { const { id, createdAt, updatedAt, ...rest } = r; const c = cfg.copyTransform ? cfg.copyTransform(rest) : { ...rest, title: rest.title ? rest.title + ' (복사본)' : rest.title, name: rest.name && !rest.title ? rest.name + ' (복사본)' : rest.name, visible: false, active: false }; await api('/api/admin/' + cfg.col, { method: 'POST', body: c }); toast('복제했습니다. 숨김 상태로 만들어졌습니다.'); return reload(); }
     const ra = e.target.closest('[data-ra]'); if (ra) return cfg.rowActions.find((a) => a.key === ra.dataset.ra).fn(r, reload);
@@ -1264,10 +1265,18 @@ const R = {
   },
   customers: {
     col: 'customers', title: '고객', wide: true, search: ['name', 'phone', 'phone2', 'no', 'memo', 'tags', '_find'], searchLabel: '이름, 전화 뒷자리 4자리, 고인·상주 이름, 메모',
-    enrich: async (rows) => { const m = await api('/api/admin/customers-summary'); return rows.map((r) => ({ ...r, _sum: m[r.id] || {}, _find: (m[r.id] || {}).find || '' })); },
+    enrich: async (rows) => {
+      const [m, x] = await Promise.all([api('/api/admin/customers-summary'), api('/api/admin/customers-extra').catch(() => ({ kinds: {}, rows: [] }))]);
+      return [...rows.map((r) => ({ ...r, _kind: x.kinds[r.id] || '회원', _sum: m[r.id] || {}, _find: (m[r.id] || {}).find || '' })), ...x.rows.map((r) => ({ ...r, _sum: {}, _find: '' }))];
+    },
+    onRow: async (r, reload) => {
+      if (r._x === 'inq') { const all = await api('/api/admin/inquiries'); const rec = all.find((i) => i.id === r.refId); return rec ? inquiryDetail(rec, reload) : toast('상담 기록을 찾지 못했습니다', 1); }
+      if (r._x === 'mem') return go('members');
+      openForm(R.customers, r, reload);
+    },
     desc: '상담·계약·장례 고객을 한곳에서 관리합니다. 이름·<b>전화 뒷자리 4자리</b>·<b>고인·상주 이름</b>으로 찾을 수 있고, 행을 누르면 그 사람의 <b>상담·장례 이력</b>이 시간순으로 모여 보입니다. 장례가 등록되면 상태는 자동으로 바뀝니다.',
-    filters: [{ key: 'status', label: '상태', options: ['상담중', '장례예정', '장례중', '완료', '휴면'] }, { key: 'grade', label: '등급', options: ['일반', 'VIP', '법인'] }],
-    columns: [{ label: '고객번호', key: 'no' }, { label: '이름', render: (r) => `<span class="strong">${esc(maskN(r.name))}</span>` }, { label: '연락처', render: (r) => `<span style="white-space:nowrap">${esc(maskP(r.phone))}${msgBtns(r.phone, r.name, { label: '고객 DB', to: 'customer', vars: { 고객번호: r.no || '' } })}</span>` }, { label: '지역', key: 'address' }, { label: '관심상품', key: 'interest' }, { label: '등급', render: (r) => pill(r.grade, { VIP: 'acc', 법인: 'info' }) }, { label: '상태', render: (r) => pill(r.status, ST_CUS) }, { label: '장례 이력', render: histFun }, { label: '상담', render: histCon }, { label: '등록일', render: (r) => day(r.createdAt) }],
+    filters: [{ key: '_kind', label: '구분', options: ['회원', '비회원', '법인', '헬플'] }, { key: 'status', label: '상태', options: ['상담중', '장례예정', '장례중', '완료', '휴면'] }, { key: 'grade', label: '등급', options: ['일반', 'VIP', '법인'] }],
+    columns: [{ label: '고객번호', render: (r) => `<span class="${r._x ? 'no-s' : ''}">${esc(r.no || '')}</span>` }, { label: '구분', render: (r) => pill(r._kind || '회원', { 회원: 'info', 비회원: '', 법인: 'acc', 헬플: 'ok' }) + (r._partner ? `<div class="sub" style="white-space:nowrap">${esc(r._partner)}</div>` : '') }, { label: '이름', render: (r) => `<span class="strong">${esc(maskN(r.name))}</span>` }, { label: '연락처', render: (r) => `<span style="white-space:nowrap">${esc(maskP(r.phone))}${msgBtns(r.phone, r.name, { label: '고객 DB', to: 'customer', vars: { 고객번호: r.no || '' } })}</span>` }, { label: '지역', key: 'address' }, { label: '관심상품', key: 'interest' }, { label: '등급', render: (r) => pill(r.grade, { VIP: 'acc', 법인: 'info' }) }, { label: '상태', render: (r) => pill(r.status, ST_CUS) }, { label: '장례 이력', render: histFun }, { label: '상담', render: histCon }, { label: '등록일', render: (r) => day(r.createdAt) }],
     tools: [{ label: '엑셀 다운로드', fn: () => xlDown('customers') }, { label: '엑셀 업로드', fn: (reload) => xlUp('customers', reload) }],
     defaults: { status: '상담중', grade: '일반', source: '전화' },
     formTop: (d) => customerHistory(d),

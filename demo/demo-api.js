@@ -383,6 +383,14 @@ function visibleMenus(db) {
     const liveF = () => (db.funerals || []).filter((f) => f.status !== '취소');
     const syncF = () => { db.customers.forEach((c) => { if (c.status === '휴면') return; const st = fState(liveF().filter((f) => linkC(c, f))); if (st) c.status = st; });
       db.inquiries.forEach((i) => { const st = fState(liveF().filter((f) => (i.customerId && f.customerId === i.customerId) || phonesOf(f).some((x) => phonesOf(i).includes(x)))); if (st === '장례중' && ['접수', '상담중', '상담완료', '장례예정', '보류'].includes(i.status)) i.status = '장례중'; else if (st === '완료' && i.status === '장례중') i.status = '완료'; }); };
+    if (path === '/api/admin/customers-extra') {
+      const dg2 = (v) => String(v || '').replace(/\D/g, ''); const memP = new Set((db.members || []).map((x) => dg2(x.phone)).filter(Boolean)); const custP = new Set(db.customers.map((c) => dg2(c.phone)).filter(Boolean));
+      const kinds = {}; db.customers.forEach((c) => { kinds[c.id] = c.grade === '법인' || c.source === '법인제휴' ? '법인' : memP.has(dg2(c.phone)) ? '헬플' : '회원'; });
+      const rows = [], seen = new Set();
+      db.inquiries.filter((i) => !i.customerId).forEach((i) => { const p2 = dg2(i.phone); if (custP.has(p2) || seen.has(p2)) return; seen.add(p2); const v = gView('inquiries', i); rows.push({ id: 'x_' + i.id, _x: 'inq', refId: i.id, _kind: i.partnerId || i.category === '법인제휴' ? '법인' : memP.has(p2) ? '헬플' : '비회원', no: i.no, name: v.name, phone: v.phone, address: v.region || '', interest: i.product || '', grade: '', status: i.status, createdAt: i.createdAt, _partner: i.partnerName || '' }); });
+      (db.members || []).forEach((mm) => { const p2 = dg2(mm.phone); if (custP.has(p2) || seen.has(p2)) return; const v = memView(mm); rows.push({ id: 'x_' + mm.id, _x: 'mem', refId: mm.id, _kind: '헬플', no: mm.no || '', name: V ? v.nameMask : mm.name, phone: V ? v.phoneMask : mm.phone, address: '', interest: '', grade: '', status: mm.status || '', createdAt: mm.createdAt || '' }); });
+      return json({ kinds, rows });
+    }
     if ((m = path.match(/^\/api\/admin\/customers\/([^/]+)\/(history|log)$/))) {
       const c = db.customers.find((x) => x.id === m[1]); if (!c) return err('없음', 404);
       if (m[2] === 'log') { if (!String(body.text || '').trim()) return err('상담 내용을 입력하세요.'); c.logs = [{ at: now(), by: A.name, text: String(body.text).trim() }, ...(c.logs || [])]; c.updatedAt = now(); save(); return json({ logs: c.logs }); }
