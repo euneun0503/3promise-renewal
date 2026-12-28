@@ -76,12 +76,22 @@ const btnHref = (u) => (!u ? '#' : u.startsWith('#') && !IS_HOME ? 'index.html' 
 /* 글씨체·글자 크기: 지난번 값을 먼저 적용해 화면 깜빡임을 줄임 */
 const TYPO_PREVIEW = /[?&]typo-preview=1/.test(location.search);
 try { const t = JSON.parse(localStorage.getItem('site_typo') || 'null'); if (t && window.TYPO && !TYPO_PREVIEW) TYPO.apply(document, t); } catch (e) { /* 저장소를 못 쓰는 브라우저 */ }
+/* 숨긴 페이지·게시판으로 가는 링크(본문·버튼·배너 등)는 화면에서 자동으로 숨김 */
+function hideDeadLinks(site) {
+  const pages = new Set((site.pages || []).map((p) => p.slug)), boards = new Set((site.boards || []).map((b) => b.slug));
+  const offSec = new Set((site.mainSections || []).filter((x) => x.visible === false).map((x) => x.key));
+  const dead = (a) => { const h = a.getAttribute('href') || ''; let m = h.match(/page\.html\?p=([\w-]+)/); if (m) return !pages.has(m[1]); m = h.match(/board\.html\?b=([\w-]+)/); if (m) return !boards.has(m[1]); m = h.match(/^(?:index\.html)?#([\w-]+)$/); return m ? offSec.has(m[1]) : false; };
+  const sweep = (root) => { (root.querySelectorAll ? root.querySelectorAll('a[href*="page.html?p="],a[href*="board.html?b="],a[href^="#"],a[href^="index.html#"]') : []).forEach((a) => { if (dead(a)) a.style.display = 'none'; }); };
+  sweep(document);
+  try { new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => { if (n.nodeType === 1) { if (n.matches && n.matches('a') && dead(n)) n.style.display = 'none'; sweep(n); } }))).observe(document.body, { childList: true, subtree: true }); } catch (e) { /* 옛 브라우저 */ }
+}
 async function bootSite() {
   const site = await api('/api/site');
   // 장례 준비 체크리스트 끄기: 관리자 설정에서 끄면 상단 띠·오른쪽 버튼·홈 카드·다운로드 창이 모두 사라짐
   if (site.settings && site.settings.checklistOn === false) { site.settings.checklistUrl = ''; site.banners = (site.banners || []).filter((b) => !/checklist|체크리스트/i.test(`${b.buttonLink || ''} ${b.title || ''} ${b.subtitle || ''}`)); }
   document.documentElement.classList.toggle('ck-off', !!(site.settings && (site.settings.checklistOn === false || !site.settings.checklistUrl)));
   window.SITE = site;
+  hideDeadLinks(site);
   const s = site.settings;
   document.documentElement.style.setProperty('--accent', s.accentColor || '#a8834f');
   if (window.TYPO && !window.__typoPreview) {
@@ -148,7 +158,7 @@ function renderFooter(site) {
         <a href="${tel(s.phoneEmergency)}" title="누르면 전화 연결" aria-label="장례접수 ${esc(s.phoneEmergency)} 전화 걸기"><small>장례접수 · ${esc(s.phoneEmergencyHours)}</small><strong>${icon('phone')}${esc(s.phoneEmergency)}</strong></a>
       </div>
     </div>
-    <div class="links"><a href="page.html?p=privacy">개인정보처리방침</a><a href="page.html?p=terms">이용약관</a>${sns.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('')}</div>
+    <div class="links">${site.pages.some((p) => p.slug === 'privacy') ? '<a href="page.html?p=privacy">개인정보처리방침</a>' : ''}${site.pages.some((p) => p.slug === 'terms') ? '<a href="page.html?p=terms">이용약관</a>' : ''}${sns.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('')}</div>
     <div class="info">
       <span>상호 ${esc(s.company)}</span><span>대표이사 ${esc(s.ceo)}</span><span>주소 ${esc(s.address)}</span><br>
       <span>사업자등록번호 ${esc(s.bizNo)}</span><span>통신판매업신고 ${esc(s.mailOrderNo)}</span>${s.fax ? `<span data-notel>팩스 ${esc(s.fax)}</span>` : ""}<span>이메일 ${esc(s.email)}</span>

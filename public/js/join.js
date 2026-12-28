@@ -23,7 +23,7 @@
         <dl><dt>신청인</dt><dd>${esc(o.name)}</dd><dt>상품</dt><dd>${esc(o.goodsName)}</dd><dt>금액</dt><dd>${won(o.amount)}원</dd>${o.paidAt ? `<dt>결제일시</dt><dd>${esc(String(o.paidAt).replace('T', ' ').slice(0, 16))}</dd>` : ''}<dt>주문번호</dt><dd>${esc(o.moid)}</dd></dl>
         ${o.receiptUrl ? `<a class="btn btn-line" href="${esc(o.receiptUrl)}" target="_blank" rel="noopener">카드 영수증 보기</a>` : ''}`
         : `<p>${esc(qs.get('msg') || (o && o.failMsg) || '결제가 취소되었거나 승인되지 않았습니다. 다시 시도해 주세요.')}</p>`}
-      <div class="jr-acts"><a class="btn btn-line" href="page.html?p=membership">멤버십 안내</a>${ok ? '<a class="btn btn-accent" href="index.html">홈으로</a>' : '<a class="btn btn-accent" href="join.html">다시 가입하기</a>'}</div>
+      <div class="jr-acts">${site.pages.some((p) => p.slug === 'membership') ? '<a class="btn btn-line" href="page.html?p=membership">멤버십 안내</a>' : ''}${ok ? '<a class="btn btn-accent" href="index.html">홈으로</a>' : '<a class="btn btn-accent" href="join.html">다시 가입하기</a>'}</div>
       <p class="jr-help">문의 <a class="tel-link" href="tel:${esc(String(site.settings.phoneConsult || '').replace(/[^0-9]/g, ''))}">${esc(site.settings.phoneConsult || '')}</a></p>
     </div></div></div>`;
     linkifyPhones(); pageReady();

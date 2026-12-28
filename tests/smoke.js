@@ -73,6 +73,12 @@ const lg = await call(`/api/admin/customers/${cu.body.id}/log`, { method: 'POST'
     const html=await (await fetch(base+'/page.html?p=jangji')).text();assert.match(html,/<title>장지 안내 검증<\/title>/);assert.match(html,/data-geo-rendered="1"/);
     const publicHome=await (await fetch(base+'/')).text();assert.doesNotMatch(publicHome,/PRIVATE_GEO_TEST|PRIVATE_QUESTION_TEST/);
     const siteAfter=await call('/api/site');assert.doesNotMatch(JSON.stringify(siteAfter.body),/PRIVATE_GEO_TEST|PRIVATE_QUESTION_TEST/);
+    // 숨긴 게시판·페이지로 가는 메뉴는 공통 데이터에서 빠짐
+    const brds = (await call('/api/admin/boards')).body; const nb = brds.find((b) => b.slug === 'notice');
+    await call('/api/admin/boards/' + nb.id, { method: 'PUT', body: JSON.stringify({ ...nb, visible: false }) });
+    const smn = (await call('/api/site')).body; assert.ok(!smn.menus.some((m) => m.type === 'board' && m.target === 'notice'), '숨긴 게시판 메뉴 빠짐');
+    await call('/api/admin/boards/' + nb.id, { method: 'PUT', body: JSON.stringify({ ...nb, visible: true }) });
+    assert.ok((await call('/api/site')).body.menus.some((m) => m.type === 'board' && m.target === 'notice'), '다시 켜면 메뉴 돌아옴');
     // 장례 준비 체크리스트 끄기 → 모든 페이지 공통 데이터에서 상단 띠·파일이 빠지고, 켜면 돌아옴
     const ck0 = (await call('/api/site')).body; assert.ok(ck0.settings.checklistUrl && ck0.banners.some((b) => /checklist/.test(b.buttonLink || '')), '체크리스트 켜짐');
     await call('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ checklistOn: false }) });

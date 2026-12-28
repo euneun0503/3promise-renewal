@@ -273,6 +273,33 @@ app.get('/sitemap.xml',(req,res)=>res.type('application/xml').send(geo().sitemap
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h', setHeaders: (res, f) => { if (/\.(html?|js|css)$/.test(f) && !/[\\/]vendor[\\/]/.test(f)) res.set('Cache-Control', 'no-cache'); else if (/[\\/](vendor|fonts)[\\/]/.test(f)) res.set('Cache-Control', 'public, max-age=604800'); } }));
 
 /* ===== 공개 API ===== */
+function visibleMenus(db) {
+  // 숨긴 페이지·게시판·홈 섹션으로 가는 메뉴는 함께 숨김 (모든 페이지 공통)
+  const pageOn = (slug) => (db.pages || []).some((p) => p.slug === slug && p.visible);
+  const boardOn = (slug) => (db.boards || []).some((b) => b.slug === slug && b.visible);
+  const secOn = (key) => { const x = (db.mainSections || []).find((s) => s.key === key); return !x || x.visible !== false; };
+  const ok = (m) => {
+    const t = String(m.target || ''); let mm;
+    if (m.type === 'page') return pageOn(t);
+    if (m.type === 'board') return boardOn(t);
+    if (m.type === 'section') return secOn(t);
+    if ((mm = t.match(/page\.html\?p=([\w-]+)/))) return pageOn(mm[1]);
+    if ((mm = t.match(/board\.html\?b=([\w-]+)/))) return boardOn(mm[1]);
+    if ((mm = t.match(/^(?:index\.html)?#([\w-]+)$/))) return secOn(mm[1]);
+    return true;
+  };
+  const all = (db.menus || []).filter((m) => m.visible);
+  const on = new Set(all.filter(ok).map((m) => m.id));
+  const out = [];
+  all.forEach((m) => {
+    if (m.parentId) { if (on.has(m.id) && all.some((p) => p.id === m.parentId && (on.has(p.id) || all.some((c) => c.parentId === p.id && on.has(c.id))))) out.push(m); return; }
+    if (on.has(m.id)) return out.push(m);
+    // 위 메뉴 자체의 연결 대상이 숨겨졌어도 아래 메뉴가 남아 있으면 첫 아래 메뉴로 연결
+    const kids = all.filter((c) => c.parentId === m.id && on.has(c.id)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    if (kids.length) out.push({ ...m, type: kids[0].type, target: kids[0].target });
+  });
+  return out;
+}
 const isCkBanner = (b) => /checklist|체크리스트/i.test(`${b.buttonLink || ''} ${b.title || ''} ${b.subtitle || ''}`);
 app.get('/api/site', (req, res) => {
   const d = today();
@@ -291,8 +318,7 @@ app.get('/api/site', (req, res) => {
     reviews: db.reviews.filter((r) => r.visible).sort((a, b) => (b.date || '').localeCompare(a.date || '')),
     faqs: db.faqs.filter((f) => f.visible).sort(sortBy),
     notices: db.notices.filter((n) => n.visible).sort((a, b) => (b.date || '').localeCompare(a.date || '')),
-    // 숨긴 페이지로 가는 메뉴는 함께 숨김 (페이지 관리에서 노출을 끄면 메뉴에서도 빠짐)
-    menus: db.menus.filter((m) => m.visible && (m.type !== 'page' || db.pages.some((p) => p.slug === m.target && p.visible))).sort(sortBy),
+    menus: visibleMenus(db).sort(sortBy),
     mainSections: db.mainSections || [],
     boards: db.boards.filter((b) => b.visible).sort(sortBy).map((b) => ({ ...b,
       latest: db.posts.filter((p) => p.boardId === b.id && p.visible).sort(postSort).slice(0, 4).map(postSummary) })),
