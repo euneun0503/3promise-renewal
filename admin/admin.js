@@ -1387,7 +1387,7 @@ async function route() {
   try {
     await loadRefs();
     [CACHE.posts, CACHE.menus, CACHE.inquiries, CACHE.funerals] = await Promise.all(['posts', 'menus', 'inquiries', 'funerals'].map(safeList));
-    paintCnt('inquiries', CACHE.inquiries.filter((i) => i.status === '접수').length);
+    paintCnt('inquiries', CACHE.inquiries.filter((i) => ['접수', '상담중'].includes(i.status)).length);
     if (ACCESS.can(ME, 'members')) safeList('members').then((ms) => paintCnt('members', ms.filter((m) => m.seen === false).length));
     if (SCREENS[key]) await SCREENS[key](root);
     else if (R[key]) {
@@ -1597,8 +1597,8 @@ SCREENS.inquiries = async (root) => {
       const ago = (v) => { const m = Math.max(0, Math.round((now - v) / 60000)); return m < 1 ? '방금' : m + '분 전'; };
       const dots = ev.map((e) => `<i class="tl-dot st-${e.tone}" style="left:${Math.min(100, 100 - ((now - e.at) / H) * 100).toFixed(2)}%" title="${hm(e.at)} · ${esc(e.who)}"></i>`).join('');
       const anyMask = ev.some((e) => e.masked);
-      return `<div class="tl-h"><b>최근 1시간</b><span>${hm(now - H)} ~ ${hm(now)} · ${ev.length}건</span>${anyMask ? '<span class="tl-lock">메모 내용은 OTP로 접속하면 모두 보입니다</span>' : ''}</div>
-        <div class="tl-track"><span class="tl-line"></span>${dots}<em style="left:0">60분 전</em><em style="left:50%">30분 전</em><em style="left:100%">지금</em></div>
+      return `<div class="tl-h"><h3>최근 1시간</h3><span class="tl-range">${hm(now - H)} – ${hm(now)}</span><span class="tl-count">${ev.length ? `새 소식 <b>${ev.length}</b>건` : '조용함'}</span>${anyMask ? '<span class="tl-lock"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>메모 내용은 OTP로 접속하면 모두 보입니다</span>' : ''}</div>
+        <div class="tl-track"><span class="tl-line"></span>${[1, 2, 3, 4, 5].map((k) => `<span class="tl-tick" style="left:${k * 100 / 6}%"></span>`).join('')}${dots}<em style="left:0">60분 전</em><em style="left:50%">30분 전</em><em style="left:100%">지금</em></div>
         ${ev.length ? `<ol class="tl-list">${ev.slice(0, window.__tlMore ? 10 : 4).map((e) => `<li><i class="tl-dot st-${e.tone}"></i><div><p class="tl-m"><b>${esc(e.who)}</b>${e.cat ? ` <span class="tl-cat">(${esc(e.cat)})</span>` : ''} <span>${dt(e.at)}</span>${e.by ? ` <span>(${esc(e.by)})</span>` : ''} <small>${ago(e.at)}</small></p><p class="tl-x">${esc(e.what)}</p></div></li>`).join('')}</ol>${ev.length > 4 ? `<button type="button" class="tl-more" data-tl-more>${window.__tlMore ? '접기' : `더보기 (${Math.min(ev.length, 10) - 4}건)`}</button>` : ''}` : '<p class="tl-empty">최근 1시간 동안 새 상담이나 변경이 없습니다.</p>'}`;
     },
 
