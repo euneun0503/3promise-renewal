@@ -465,9 +465,9 @@ function buildSeed(hash, initPw = 'admin1234') {
     ],
 
     staff: [
-      { id: 'stf_1', teamName: '서울남부 1팀', name: '최정훈', role: '의전팀장', phone: '010-0000-9001', regions: ['서울', '경기남부'], license: '장례지도사 1급', status: '대기', defaultFeeType: '비율', defaultFeeValue: 15, bank: '샘플은행', bankAccount: '000-0000-0001', accountHolder: '최정훈', memo: '', createdAt: t, updatedAt: t },
-      { id: 'stf_2', teamName: '서울북부 1팀', name: '박수진', role: '의전팀장', phone: '010-0000-9002', regions: ['서울', '경기북부'], license: '장례지도사', status: '대기', defaultFeeType: '정액', defaultFeeValue: 500000, bank: '샘플은행', bankAccount: '000-0000-0002', accountHolder: '박수진', memo: '', createdAt: t, updatedAt: t },
-      { id: 'stf_3', teamName: '인천 1팀', name: '정민호', role: '의전팀장', phone: '010-0000-9003', regions: ['인천', '경기남부'], license: '장례지도사', status: '대기', defaultFeeType: '비율', defaultFeeValue: 12, bank: '샘플은행', bankAccount: '000-0000-0003', accountHolder: '정민호', memo: '', createdAt: t, updatedAt: t },
+      { id: 'stf_1', teamName: '서울남부 1팀', name: '최정훈', role: '의전팀장', phone: '010-0000-9001', regions: ['서울', '경기도'], license: '장례지도사 1급', status: '대기', defaultFeeType: '비율', defaultFeeValue: 15, bank: '샘플은행', bankAccount: '000-0000-0001', accountHolder: '최정훈', memo: '', createdAt: t, updatedAt: t },
+      { id: 'stf_2', teamName: '서울북부 1팀', name: '박수진', role: '의전팀장', phone: '010-0000-9002', regions: ['서울', '경기도'], license: '장례지도사', status: '대기', defaultFeeType: '정액', defaultFeeValue: 500000, bank: '샘플은행', bankAccount: '000-0000-0002', accountHolder: '박수진', memo: '', createdAt: t, updatedAt: t },
+      { id: 'stf_3', teamName: '인천 1팀', name: '정민호', role: '의전팀장', phone: '010-0000-9003', regions: ['인천', '경기도'], license: '장례지도사', status: '대기', defaultFeeType: '비율', defaultFeeValue: 12, bank: '샘플은행', bankAccount: '000-0000-0003', accountHolder: '정민호', memo: '', createdAt: t, updatedAt: t },
     ],
 
     admins: [
