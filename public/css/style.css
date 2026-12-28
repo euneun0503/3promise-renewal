@@ -1167,3 +1167,5 @@ body:has(.consult-modal) .mbar, body:has(.consult-modal) .float { display: none;
 /* 어두운 사진 바탕(상담 섹션) 설명글이 안 보이던 문제 */
 .contact .sec-desc, .contact .sec-head p:not(.eyebrow) { color: rgba(243,237,226,.9); }
 .contact .sec-title { color: #fff; }
+.board-tools .board-search-btn { height: 42px; background: var(--accent); color: #fff; font-weight: 700; padding: 0 20px; border-radius: var(--radius); }
+.board-tools .board-search-btn:hover { background: #8f6d3e; }

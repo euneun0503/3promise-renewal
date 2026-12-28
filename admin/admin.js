@@ -2948,3 +2948,19 @@ SCREENS.membership = async (root) => {
   const lc = h(`<div class="card" style="margin-top:16px"><div class="card-h"><h3>최근 가입·결제 시도</h3></div><div class="tw"><table class="t"><thead><tr><th>일시</th><th>주문번호</th><th>신청인</th><th class="num">금액</th><th>상태</th><th>메모</th></tr></thead><tbody>${L.slice(0, 50).map((o) => `<tr><td style="white-space:nowrap">${dt(o.createdAt)}</td><td>${esc(o.moid)}</td><td>${esc(o.nameMask || '')}</td><td class="num">${won(o.amount)}</td><td>${pill(o.status, { 결제완료: 'ok', 결제실패: 'bad', 결제대기: 'warn', '신청(결제 전)': 'info' })}</td><td class="sub">${esc(o.failMsg || '')}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">아직 기록이 없습니다.</td></tr>'}</tbody></table></div></div>`);
   root.appendChild(lc);
 };
+
+/* ===== 모든 검색창 옆 [검색] 버튼: 누르거나 Enter → 검색 실행 (화면이 새로 그려져도 자동으로 붙음) ===== */
+(() => {
+  const SEL = 'input.search, input#fq, input[type="search"], input[data-search]';
+  const run = (inp) => { inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); };
+  const wire = (inp) => {
+    if (inp.dataset.sbtn || inp.closest('.search-g')) return; inp.dataset.sbtn = '1';
+    const g = document.createElement('div'); g.className = 'search-g'; inp.parentNode.insertBefore(g, inp); g.appendChild(inp);
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-search'; b.textContent = '검색'; g.appendChild(b);
+    b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); run(inp); inp.focus(); });
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); run(inp); } });
+  };
+  const scan = (root) => { if (root.matches && root.matches(SEL)) wire(root); root.querySelectorAll && root.querySelectorAll(SEL).forEach(wire); };
+  new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => n.nodeType === 1 && scan(n)))).observe(document.documentElement, { childList: true, subtree: true });
+  document.addEventListener('DOMContentLoaded', () => scan(document.body));
+})();
