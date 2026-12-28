@@ -101,7 +101,12 @@
         await api('/api/membership/demo-complete', { method: 'POST', body: { moid: r.moid } });
         location.href = 'join.html?done=' + encodeURIComponent(r.moid); return;
       }
-      await loadSdk(r.sdk);
+      try { await loadSdk(r.sdk); if (!window.innopay || typeof window.innopay.goPay !== 'function') throw new Error('결제창 없음'); }
+      catch (sdkErr) {
+        // 결제창을 못 열면 신청서는 받아 두고, 담당자가 결제 방법을 따로 안내
+        await api(`/api/membership/orders/${encodeURIComponent(r.moid)}/fallback`, { method: 'POST', body: { reason: '결제창 열기 실패' } }).catch(() => {});
+        location.href = 'join.html?done=' + encodeURIComponent(r.moid); return;
+      }
       window.innopay.goPay(r.pay);
     } catch (err) { toast(err.message); }
     btn.disabled = false;

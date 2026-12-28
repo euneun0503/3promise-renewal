@@ -91,6 +91,9 @@ module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, noti
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: '이메일 주소를 확인해 주세요.' });
     if (!clean(b.address)) return res.status(400).json({ error: '주소를 입력해 주세요.' });
     const fmtPhone = phone.replace(/^(\d{3})(\d{3,4})(\d{4})$/, '$1-$2-$3');
+    // 이미 가입(결제 완료)한 번호면 다시 결제하지 않게 막음
+    const dup = findMemberByPhone(phone);
+    if (dup && !['결제 전', '해지', '탈퇴', '취소'].includes(dup.status)) return res.status(409).json({ error: `이미 헬스플러스에 가입되어 있습니다${dup.no ? ` (회원번호 ${dup.no})` : ''}. 가입 내용 확인이나 변경은 1668-0331로 연락 주세요.`, duplicate: true, memberNo: dup.no || '' });
     const moid = 'HP' + new Date(Date.now() + 9 * 3600e3).toISOString().slice(2, 10).replace(/-/g, '') + crypto.randomBytes(5).toString('hex').toUpperCase();
     const order = {
       id: 'mo_' + crypto.randomBytes(6).toString('hex'), moid, amount: Number(m.fee) || 0, goodsName: m.goodsName,
@@ -116,8 +119,24 @@ module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, noti
       moid, sdk: SDK(),
       pay: { payMethod: (p.payMethods && p.payMethods[0]) || 'CARD', mid: p.mid, moid, goodsName: order.goodsName, amt: order.amount, buyerName: name, buyerTel: phone, buyerEmail: email, returnUrl: origin + '/api/membership/pay/return' },
     });
+  /** 결제창을 열지 못했을 때(이노페이 쪽 문제 등): 신청서를 '결제 전'으로 받아 두고 담당자에게 알림 → 고객은 신청 완료 화면 */
+  app.post('/api/membership/orders/:moid/fallback', (req, res) => {
+    if (limited(req.ip)) return res.status(429).json({ error: '잠시 후 다시 시도해 주세요.' });
+    const o = (db.memberOrders || []).find((x) => x.moid === req.params.moid);
+    if (!o || o.status !== '결제대기') return res.status(404).json({ error: '신청 정보를 찾을 수 없습니다.' });
+    o.status = '신청(결제 전)'; o.updatedAt = now(); o.fallback = String(req.body?.reason || '결제창 열기 실패').slice(0, 100);
+    const mem = addMember(o, '결제 전');
+    save();
+    notify(mem, '헬스플러스 가입 신청(결제창 열기 실패 · 결제 안내 필요)');
+    res.json({ moid: o.moid, pending: true });
+  });
   });
 
+  /** 휴대폰 번호로 기존 회원 찾기 (암호화돼 있으면 연락처 색인으로) */
+  function findMemberByPhone(digits) {
+    const idx = vault && vault.phoneIdx ? vault.phoneIdx(digits) : '';
+    return (db.members || []).find((x) => (idx && (x.phoneIdx || []).includes(idx)) || String(x.phone || '').replace(/\D/g, '') === digits);
+  }
   function addMember(order, status) {
     const a = order.enc ? { nameMask: order.nameMask, phoneMask: order.phoneMask, enc: order.enc } : order.applicant;
     const mem = {

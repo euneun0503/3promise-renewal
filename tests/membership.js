@@ -161,6 +161,10 @@ const srv = app.listen(0, async () => {
     eq(done.body.status, '결제완료'); eq(done.body.receiptUrl, 'https://pg.innopay.co.kr/receipt/T3');
     const m3 = (await call('/api/admin/members')).body.find((m) => m.moid === ord3.body.moid);
     ok(m3 && m3.status === '정상' && m3.authNum === '30012345' && m3.cardName === '신한카드' && m3.marketing === true, '회원 등록 · 결제 정보');
+    { const again = await call('/api/membership/orders', { method: 'POST', body: JSON.stringify(person({ name: '최정상', agrees: { terms: true, privacy: true } })) }); eq(again.status, 409, '이미 결제한 번호는 다시 가입 결제 안 됨'); ok(/이미 헬스플러스에 가입/.test(again.body.error), '가입 이력 안내'); }
+    { const o4 = await call('/api/membership/orders', { method: 'POST', body: JSON.stringify(person({ name: '박실패', phone: '010-7777-1212', agrees: { terms: true, privacy: true } })) }); ok(o4.body.moid && o4.body.sdk, '결제창 정보');
+      const fb = await call(`/api/membership/orders/${o4.body.moid}/fallback`, { method: 'POST', body: JSON.stringify({ reason: 'test' }) }); eq(fb.status, 200, '결제창을 못 열면 신청서로 받음'); eq(fb.body.pending, true);
+      eq((await call(`/api/membership/orders/${o4.body.moid}/fallback`, { method: 'POST' })).status, 404, '두 번은 안 됨'); }
     eq(m3.phone, '010-2345-6789'); eq(m3.birth, '1960-01-01');
     // 같은 결과가 한 번 더 와도 회원이 두 번 생기지 않음
     await pgReturn({ tid: 'T3', moid: ord3.body.moid, paymentToken: 'PT3' });

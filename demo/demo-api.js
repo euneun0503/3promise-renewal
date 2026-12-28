@@ -158,6 +158,7 @@ function visibleMenus(db) {
       if (String(body.name || '').trim().length < 2) return err('이름을 입력해 주세요.');
       if (!/^01[016789]\d{7,8}$/.test(ph)) return err('휴대폰 번호를 확인해 주세요.');
       if (!/^(19|20)\d{6}$/.test(bi)) return err('생년월일 8자리(예: 19600101)를 확인해 주세요.');
+      { const dup = (db.members || []).find((x) => String(x.phone || '').replace(/\D/g, '') === ph && !['결제 전', '해지', '탈퇴', '취소'].includes(x.status)); if (dup) return json({ error: `이미 헬스플러스에 가입되어 있습니다${dup.no ? ` (회원번호 ${dup.no})` : ''}. 가입 내용 확인이나 변경은 1668-0331로 연락 주세요.`, duplicate: true }, 409); }
       if (!['남', '여'].includes(body.gender)) return err('성별을 선택해 주세요.');
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email || '')) return err('이메일 주소를 확인해 주세요.');
       if (!String(body.address || '').trim()) return err('주소를 입력해 주세요.');
