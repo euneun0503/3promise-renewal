@@ -154,9 +154,12 @@ module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, noti
   }
 
   /* ---------- 공개: 이노페이 인증 결과 → 승인 ---------- */
-  const back = (res, q) => res.redirect(303, '/join.html?' + new URLSearchParams(q).toString());
-  app.post('/api/membership/pay/return', express.urlencoded({ extended: false, limit: '200kb' }), async (req, res) => {
-    const b = req.body || {};
+  // PC는 결제창이 화면 위 작은 창(iframe) 안에서 열리므로, 결과 화면은 그 창이 아니라 페이지 전체에 띄움
+  const back = (res, q) => { const url = '/join.html?' + new URLSearchParams(q).toString(); res.set('Cache-Control', 'no-store').type('html').send(`<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${url.replace(/"/g, '&quot;')}"><title>결제 처리 중</title><p style="font-family:sans-serif;padding:24px">결제 결과를 확인하는 중입니다…</p><script>try{(window.top||window).location.replace(${JSON.stringify(url)})}catch(e){location.replace(${JSON.stringify(url)})}</script>`); };
+  // 이노페이 v1은 결과를 주소 뒤에 붙여(GET) 보내고, 예전 방식은 양식(POST)으로 보냄 → 둘 다 받음
+  app.all('/api/membership/pay/return', express.urlencoded({ extended: false, limit: '200kb' }), async (req, res) => {
+    if (!['GET', 'POST'].includes(req.method)) return res.status(405).end();
+    const b = { ...(req.query || {}), ...(req.body || {}) };
     const pick = (...ks) => { for (const k of ks) if (b[k] != null && b[k] !== '') return String(b[k]); return ''; };
     const moid = pick('moid', 'Moid', 'MOID');
     const tid = pick('tid', 'Tid', 'TID');

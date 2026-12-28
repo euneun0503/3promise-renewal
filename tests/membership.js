@@ -46,6 +46,7 @@ const srv = app.listen(0, async () => {
   const person = (o = {}) => ({ name: '김가입', phone: '010-2345-6789', birth: '19600101', gender: '여', email: 'join@example.com', zip: '04519', address: '서울 중구 세종대로21길 30', addressDetail: '1층', agrees: { terms: true, privacy: true, marketing: false }, ...o });
   // 이노페이가 returnUrl 로 보내는 것과 같은 form POST
   const pgReturn = (fields) => realFetch(base + '/api/membership/pay/return', { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields).toString() });
+  const backUrl = async (r) => { const t = await r.text(); const m = t.match(/replace\(("[^"]*")\)/); return m ? JSON.parse(m[1]) : ''; };
 
   try {
     /* 1. 회사소개 페이지 (CEO 인사말 · BI) */
@@ -138,21 +139,21 @@ const srv = app.listen(0, async () => {
     /* 7. 승인 — 금액이 다르면 거절 */
     pgReply = (b) => ({ success: true, data: { tid: b.tid, moid: b.moid, amt: 1000, status: '0' } });
     let r = await pgReturn({ tid: 'T1', moid, paymentToken: 'PT1' });
-    eq(r.status, 303); ok(r.headers.get('location').includes('result=fail'), '금액 다르면 실패');
+    eq(r.status, 200); ok((await backUrl(r)).includes('result=fail'), '금액 다르면 실패');
     eq((await call('/api/membership/orders/' + moid)).body.status, '결제실패');
 
     /* 8. 승인 — 토큰 없으면 승인 요청하지 않음 */
     const n0 = pgCalls.length;
     const ord2 = await call('/api/membership/orders', { method: 'POST', body: JSON.stringify(person({ name: '이승인' })) });
     r = await pgReturn({ moid: ord2.body.moid, resultCode: '9999', resultMsg: '사용자 취소' });
-    ok(r.headers.get('location').includes('result=fail') && new URLSearchParams(r.headers.get('location').split('?')[1]).get('msg') === '사용자 취소', '인증 취소 안내');
+    { const u = await backUrl(r); ok(u.includes('result=fail') && new URLSearchParams(u.split('?')[1]).get('msg') === '사용자 취소', '인증 취소 안내'); }
     eq(pgCalls.length, n0, '토큰 없으면 승인 API 안 부름');
 
     /* 9. 승인 성공 → 회원 등록 */
     const ord3 = await call('/api/membership/orders', { method: 'POST', body: JSON.stringify(person({ name: '최정상', agrees: { terms: true, privacy: true, marketing: true } })) });
     pgReply = (b) => ({ success: true, data: { tid: b.tid, moid: b.moid, amt: b.amt, status: '0', authNum: '30012345', approvedAt: '2026-12-17T10:00:00+09:00', payMethod: 'CARD', card: { fnName: '신한카드' }, receiptUrl: 'https://pg.innopay.co.kr/receipt/T3' } });
     r = await pgReturn({ tid: 'T3', moid: ord3.body.moid, paymentToken: 'PT3' });
-    ok(r.headers.get('location').endsWith('/join.html?done=' + ord3.body.moid), '완료 화면으로 이동');
+    ok((await backUrl(r)).endsWith('/join.html?done=' + ord3.body.moid), '완료 화면으로 이동');
     const call3 = pgCalls[pgCalls.length - 1];
     eq(call3.url, 'https://api.innopay.co.kr/v1/transactions/pay');
     eq(call3.headers['Payment-Token'], 'PT3'); eq(call3.headers['Merchant-Key'], KEY, '승인 요청에 복호화한 MerchantKey');
@@ -188,7 +189,8 @@ const srv = app.listen(0, async () => {
     // 같은 결과가 한 번 더 와도 회원이 두 번 생기지 않음
     await pgReturn({ tid: 'T3', moid: ord3.body.moid, paymentToken: 'PT3' });
     eq((await call('/api/admin/members')).body.filter((m) => m.moid === ord3.body.moid).length, 1, '중복 등록 없음');
-    eq((await pgReturn({ tid: 'T', moid: 'NOPE', paymentToken: 'x' })).headers.get('location').includes('result=fail'), true, '없는 주문');
+    eq((await backUrl(await pgReturn({ tid: 'T', moid: 'NOPE', paymentToken: 'x' }))).includes('result=fail'), true, '없는 주문');
+    eq((await backUrl(await realFetch(base + '/api/membership/pay/return?tid=T&moid=NOPE&paymentToken=x', { redirect: 'manual' }))).includes('result=fail'), true, 'GET으로 온 결과도 받음');
 
     /* 10. 일반 관리자 권한 */
     const staff = await call('/api/admin/admins', { method: 'POST', body: JSON.stringify({ username: 'memtest', password: 'pw-1234', name: '테스트', role: 'staff', perms: ['posts'] }) });
