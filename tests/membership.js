@@ -162,6 +162,15 @@ const srv = app.listen(0, async () => {
     const m3 = (await call('/api/admin/members')).body.find((m) => m.moid === ord3.body.moid);
     ok(m3 && m3.status === '정상' && m3.authNum === '30012345' && m3.cardName === '신한카드' && m3.marketing === true, '회원 등록 · 결제 정보');
     { const again = await call('/api/membership/orders', { method: 'POST', body: JSON.stringify(person({ name: '최정상', agrees: { terms: true, privacy: true } })) }); eq(again.status, 409, '이미 결제한 번호는 다시 가입 결제 안 됨'); ok(/이미 헬스플러스에 가입/.test(again.body.error), '가입 이력 안내'); }
+    { // 수기 결제: '결제 전' 회원 → 정상
+      const pre = (await call('/api/admin/members')).body.find((x) => x.status === '결제 전');
+      if (pre) {
+        eq((await call(`/api/admin/members/${pre.id}/manual-pay`, { method: 'POST', body: JSON.stringify({ amount: 100000 }) })).status, 400, '결제 방법 필수');
+        const mp = await call(`/api/admin/members/${pre.id}/manual-pay`, { method: 'POST', body: JSON.stringify({ method: '계좌이체', amount: '100,000', paidAt: '2026-12-28', authNum: '홍길동' }) });
+        eq(mp.status, 200); eq(mp.body.member.status, '정상', '수기 결제 후 정상'); eq(mp.body.member.fee, 100000);
+        eq((await call(`/api/admin/members/${pre.id}/manual-pay`, { method: 'POST', body: JSON.stringify({ method: '현금', amount: 1 }) })).status, 400, '두 번은 안 됨');
+      } else ok(true, '결제 전 회원 없음');
+    }
     { // 가입 확인: 이름+휴대폰 → 가입 여부·사용 횟수·가입일 · 회원증서 · 상주 연락처
       eq((await call('/api/membership/check', { method: 'POST', body: JSON.stringify({ name: '다른사람', phone: '010-2345-6789' }) })).body.found, false, '이름이 다르면 못 찾음');
       const ck = await call('/api/membership/check', { method: 'POST', body: JSON.stringify({ name: '최정상', phone: '01023456789' }) });

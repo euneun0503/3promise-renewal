@@ -216,6 +216,28 @@ module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, noti
   });
   app.get('/api/admin/member-orders', auth, (req, res) => res.json(db.memberOrders.slice(0, 500).map(({ enc, applicant, ...o }) => ({ ...o, ...(applicant && !o.nameMask && vault ? vault.masks(applicant) : {}) }))));
 
+  /* ---------- 관리자: '결제 전' 회원을 수기 결제(현장 카드·계좌이체·현금)로 결제 완료 처리 ---------- */
+  app.post('/api/admin/members/:id/manual-pay', auth, (req, res) => {
+    const m = db.members.find((x) => x.id === req.params.id);
+    if (!m) return res.status(404).json({ error: '회원이 없습니다.' });
+    if (m.status === '정상') return res.status(400).json({ error: '이미 결제가 끝난 회원입니다.' });
+    const b = req.body || {};
+    const method = ['카드', '계좌이체', '현금', '기타'].includes(b.method) ? b.method : '';
+    if (!method) return res.status(400).json({ error: '결제 방법을 골라 주세요.' });
+    const amount = Math.round(Number(String(b.amount ?? '').replace(/[^\d]/g, '')));
+    if (!amount) return res.status(400).json({ error: '받은 금액을 적어 주세요.' });
+    const paidAt = /^\d{4}-\d{2}-\d{2}$/.test(b.paidAt || '') ? b.paidAt : now().slice(0, 10);
+    Object.assign(m, { status: '정상', fee: amount, paidAt, payMethod: method, authNum: clean(b.authNum, 30), cardName: method === '카드' ? clean(b.cardName, 20) : '', manualPay: { by: req.admin.name || req.admin.username, at: now(), memo: clean(b.memo, 200) }, updatedAt: now() });
+    save();
+    let sent = false;
+    if (b.sendWelcome && custMsg && custMsg.onJoin) {
+      // 회원 이름·연락처는 금고가 열려 있을 때만 꺼낼 수 있음 (잠겨 있으면 문자 없이 결제만 처리)
+      let pii = m.enc ? (vault && vault.privOf && vault.privOf(req) ? vault.open(m.enc, vault.privOf(req)) : null) : { name: m.name, phone: m.phone };
+      if (pii && pii.name && pii.phone) { custMsg.onJoin({ name: pii.name, phone: pii.phone, no: m.no, date: paidAt, memberId: m.id }, req); sent = true; }
+    }
+    res.json({ ok: true, sent, member: { id: m.id, no: m.no, status: m.status, paidAt: m.paidAt, payMethod: m.payMethod, fee: m.fee } });
+  });
+
   /* ---------- 회원이 직접: 가입 확인 (이름 + 휴대폰) → 가입 여부·사용 횟수·가입일, 회원증서 받기, 상주 연락처 등록 ---------- */
   const checks = new Map(); // token → { memberId, phone, name, exp }
   const checkRate = new Map();

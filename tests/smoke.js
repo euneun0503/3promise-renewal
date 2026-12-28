@@ -69,6 +69,13 @@ const lg = await call(`/api/admin/customers/${cu.body.id}/log`, { method: 'POST'
       const pl = await call('/api/admin/partners'); assert.equal(pl.status, 200); assert.ok(pl.body.some((x) => x.name === '㈜테스트'), '제휴 법인 목록에 보임');
       const np = await call('/api/admin/partners', { method: 'POST', body: JSON.stringify({ name: '㈜직접등록', contactName: '홍담당', contactPhone: '010-3333-4444' }) }); assert.equal(np.status, 200); assert.equal(np.body.status, '협의중'); }
     { await call('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ ckTopbarOn: false }) }); const st = await call('/api/site'); assert.ok(!st.body.banners.some((b) => /체크리스트|checklist/i.test(`${b.title} ${b.buttonLink || ''}`)), '맨 위 체크리스트 띠만 끄기'); assert.ok(st.body.settings.checklistUrl !== undefined); await call('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ ckTopbarOn: true }) }); }
+    { await call('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ analyticsIds: 'G-TEST12345\nGTM-ABC1234\n<script>bad</script>', gscVerify: '<meta name="google-site-verification" content="abcDEF_123-x" />' }) });
+      const html = await (await fetch(base + '/', { headers: { 'User-Agent': 'Mozilla/5.0 test' } })).text();
+      assert.ok(html.includes('gtag/js?id=G-TEST12345') && html.includes("'GTM-ABC1234'"), '분석 태그가 소스에 들어감'); assert.ok(!html.includes('<script>bad'), '형식이 틀린 값은 안 들어감');
+      assert.ok(html.includes('name="google-site-verification" content="abcDEF_123-x"'), '서치콘솔 확인 태그');
+      const jh = await (await fetch(base + '/join.html', { headers: { 'User-Agent': 'Mozilla/5.0 test' } })).text(); assert.ok(jh.includes('G-TEST12345'), '가입 화면에도 태그');
+      const dash = await call('/api/admin/dashboard'); assert.ok(dash.body.visits.today.uv >= 1, '오늘 방문자 수'); assert.ok(dash.body.visits.days.length === 14); const vs = await call('/api/admin/visits'); assert.ok(vs.body.days.some((x) => x.uv >= 1 && x.ref && x.ref['바로 방문'] >= 1), '접속 통계 누적·들어온 곳');
+      await call('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ analyticsIds: '', gscVerify: '' }) }); }
     { const cx = await call('/api/admin/customers-extra'); assert.equal(cx.status, 200); assert.ok(cx.body.rows.some((r) => r._kind === '비회원'), '고객 DB에 상담만 한 비회원도 보임'); assert.ok(Object.values(cx.body.kinds).every((k) => ['회원', '법인', '헬플'].includes(k)), '고객 구분'); }
     { // 장례: 행사번호 자동, 카드 승인번호는 OTP 접속 때만, 회원 조회(휴대폰)
       const f1 = await call('/api/admin/funerals', { method: 'POST', body: JSON.stringify({ deceased: '고인가', chiefMourner: '상주가', chiefPhone: '010-4444-0001', cardApprovalNo: '12345678', status: '접수' }), headers: { 'X-Import': '1' } });

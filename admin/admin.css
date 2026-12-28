@@ -588,3 +588,32 @@ body.has-photo .drawer, body.has-photo .drawer.wide { width: 54vw; } /* 왼쪽 �
 .tl-track .tl-dot { top: 6px; }
 .tl-card .tl-dot.st-info { background: #fff; }
 .tl-list li > .tl-dot { margin-top: 5px; }
+/* 대시보드 */
+.kpis.kpis-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.kpi.kpi-l { text-decoration: none; color: inherit; transition: border-color .15s; display: block; }
+.kpi.kpi-l:hover { border-color: var(--accent); }
+.kpi-sub { display: block; margin-top: 6px; font-size: 12.5px; color: var(--muted); }
+.kpi.hl .kpi-sub { color: #d9bf91; }
+.kpi-sub b.up { color: var(--ok); } .kpi-sub b.down { color: var(--bad); }
+.dash-g { grid-template-columns: 2fr 1fr; }
+.chart2 .b { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.chart2 .bars { display: flex; align-items: flex-end; gap: 3px; height: 124px; }
+.chart2 .bars i { width: 10px; border-radius: 3px 3px 0 0; min-height: 2px; display: block; }
+.chart2 .bars i.uv { background: #e3d3b8; } .chart2 .bars i.inq { background: var(--accent); }
+.lg { font-size: 12.5px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+.lg i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-left: 8px; }
+.lg-uv { background: #e3d3b8; } .lg-inq { background: var(--accent); }
+.todo a { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line2); color: inherit; text-decoration: none; }
+.todo a:last-child { border-bottom: 0; }
+.todo a:hover span { color: var(--accent); }
+.todo a.warn b { color: var(--bad); }
+@media (max-width: 1300px) { .kpis.kpis-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .dash-g { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .kpis.kpis-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.kpi.kpi-l.hl { color: #fff; }
+.kpis.kpis-7 { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.vbar { display: grid; grid-template-columns: 90px 1fr 120px; align-items: center; gap: 10px; padding: 7px 0; font-size: 14px; }
+.vbar i { display: block; height: 10px; border-radius: 5px; background: var(--accent); min-width: 2px; }
+.vbar b { text-align: right; font-weight: 600; font-size: 13px; }
+@media (max-width: 1300px) { .kpis.kpis-7 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .kpis.kpis-7 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

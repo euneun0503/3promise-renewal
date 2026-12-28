@@ -540,6 +540,26 @@ const regionTags = (r) => regionsOf(r).map((x) => `<span class="pill" style="mar
 /* ===== 의전팀 엑셀 내려받기 · 올리기 ===== */
 const STAFF_XL = [['teamName', '의전팀 이름', 16], ['name', '의전팀장 이름 (필수)', 14], ['phone', '연락처', 16], ['regions', '담당지역 (쉼표로 여러 개)', 26], ['license', '자격증', 20], ['status', '상태', 10], ['memo', '메모', 40], ['id', '관리번호 (바꾸지 마세요 · 새 팀은 비워두기)', 26]];
 const STAFF_ROLES = ['의전팀장', '부팀장', '입관보조', '접객도우미', '상담사'], STAFF_ST = ['대기', '출동중', '휴무'];
+/** 헬스플러스 '결제 전' 회원 → 현장 카드·계좌이체·현금으로 받은 뒤 결제 완료 처리 */
+function manualPayDialog(r, reload) {
+  const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const dg = dialog(`${r.no || ''} ${r.nameMask || ''} 수기 결제 처리`, `<p class="hint" style="margin:0 0 14px">홈페이지 결제창이 아니라 <b>전화·현장에서 결제를 받았을 때</b> 씁니다. 처리하면 상태가 <b>정상(결제 완료)</b>으로 바뀝니다.</p>
+    <div class="fg"><div class="fld"><label>결제 방법 <i>*</i></label><select class="sel" data-m><option value="">골라 주세요</option><option>카드</option><option>계좌이체</option><option>현금</option><option>기타</option></select></div>
+    <div class="fld"><label>받은 금액 <i>*</i></label><input class="inp" data-a inputmode="numeric" value="${esc(String(r.fee || 100000))}"></div>
+    <div class="fld"><label>결제일</label><input class="inp" type="date" data-d value="${today}"></div>
+    <div class="fld"><label>카드사 (카드일 때)</label><input class="inp" data-c placeholder="신한 / 국민 …"></div>
+    <div class="fld"><label>승인번호·입금자명</label><input class="inp" data-n placeholder="카드 승인번호 또는 입금자 이름"></div>
+    <div class="fld full"><label>메모</label><input class="inp" data-memo placeholder="예: 12/28 전화 결제, 상담사 김○○"></div>
+    <div class="fld full"><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" data-w checked> 가입 안내 문자(회원증서 링크)도 보내기</label><p class="hint" style="margin:4px 0 0">개인정보 금고가 잠겨 있으면 문자는 보내지 않고 결제만 처리합니다.</p></div></div>`, []);
+  dg.ov.querySelector('.dialog').style.maxWidth = '640px';
+  const q = (k) => $(`[data-${k}]`, dg.body);
+  $('.df', dg.ov).append(btn('취소', '', dg.close), btn('결제 완료로 처리', 'btn-p', async () => {
+    const body = { method: q('m').value, amount: q('a').value, paidAt: q('d').value, cardName: q('c').value, authNum: q('n').value, memo: q('memo').value, sendWelcome: q('w').checked };
+    if (!body.method) return toast('결제 방법을 골라 주세요', 1);
+    if (!(await confirmBox(`${r.no || ''} 회원을 ${Number(String(body.amount).replace(/\D/g, '')).toLocaleString('ko-KR')}원 ${body.method} 결제 완료로 처리할까요?`))) return;
+    try { const x = await api(`/api/admin/members/${r.id}/manual-pay`, { method: 'POST', body }); toast(x.sent ? '결제 완료로 처리하고 가입 안내 문자를 보냈습니다' : '결제 완료로 처리했습니다'); dg.close(); reload && reload(); } catch (e) { toast(e.message, 1); }
+  }));
+}
 /* ===== 제휴 법인: 처리 내역 · 연결된 법인제휴 상담 ===== */
 const PAR_ST = ['협의중', '제휴중', '보류', '종료'];
 /** 제휴 법인 포털 계정 (법인마다 기본 1개 · 최대 2개)
@@ -850,7 +870,7 @@ async function listScreen(root, cfg) {
     const pages = Math.max(1, Math.ceil(list.length / per)); page = Math.min(page, pages);
     const view = list.slice((page - 1) * per, page * per);
     $('tbody', card).innerHTML = view.length ? view.map((r) => `<tr data-id="${r.id}" class="${cfg.fields || cfg.onRow ? 'click' : ''}">${ck ? `<td class="ck"><input type="checkbox" data-ck ${sel.has(r.id) ? 'checked' : ''} aria-label="선택"></td>` : ''}${cols.map((c) => `<td class="${c.num ? 'num' : ''}">${c.toggle ? `<label class="sw" data-tg="${c.key}"><input type="checkbox" ${r[c.key] ? 'checked' : ''}><span></span></label>` : c.render ? c.render(r) : esc(r[c.key] ?? '')}</td>`).join('')}
-      ${hasActs ? `<td class="acts">${(cfg.rowActions || []).filter((a) => !a.hidden).map((a) => `<button class="btn btn-xs" data-ra="${a.key}">${a.label}</button>`).join('')}${cfg.copy ? '<button class="btn btn-xs" data-act="copy">복제</button>' : ''}${cfg.del !== false ? '<button class="btn btn-xs btn-d" data-act="del">삭제</button>' : ''}</td>` : ''}</tr>`).join('') : `<tr><td colspan="${cols.length + (hasActs ? 1 : 0) + (ck ? 1 : 0)}" class="empty">${q || fs.length ? '검색 결과가 없습니다.' : '등록된 항목이 없습니다.'}</td></tr>`;
+      ${hasActs ? `<td class="acts">${(cfg.rowActions || []).filter((a) => !a.hidden && (!a.show || a.show(r))).map((a) => `<button class="btn btn-xs ${a.cls || ''}" data-ra="${a.key}">${a.label}</button>`).join('')}${cfg.copy ? '<button class="btn btn-xs" data-act="copy">복제</button>' : ''}${cfg.del !== false ? '<button class="btn btn-xs btn-d" data-act="del">삭제</button>' : ''}</td>` : ''}</tr>`).join('') : `<tr><td colspan="${cols.length + (hasActs ? 1 : 0) + (ck ? 1 : 0)}" class="empty">${q || fs.length ? '검색 결과가 없습니다.' : '등록된 항목이 없습니다.'}</td></tr>`;
     $('.cnt', card).textContent = `총 ${list.length}건`;
     $('.pg', card).innerHTML = pages > 1 ? Array.from({ length: pages }, (_, i) => `<button class="btn btn-xs ${i + 1 === page ? 'btn-p' : ''}" data-pg="${i + 1}">${i + 1}</button>`).join(' ') : '';
     syncSel();
@@ -1204,7 +1224,7 @@ const R = {
     defaults: () => ({ status: '정상', fee: 100000, usedCount: 0 }),
     top: (slot, reload) => vaultBar(slot, reload),
     tools: [{ label: '엑셀 업로드', fn: (reload) => memberXlsxUp(reload) }],
-    rowActions: [{ key: 'mo', label: '상주', fn: async (r) => {
+    rowActions: [{ key: 'pay', label: '수기 결제', cls: 'btn-p', show: (r) => r.status === '결제 전', fn: (r, reload) => manualPayDialog(r, reload) }, { key: 'mo', label: '상주', fn: async (r) => {
       let list = r.mournersMask || r.mourners || [];
       try { const pii = await api(`/api/admin/members/${r.id}/pii`); if (pii && Array.isArray(pii.mourners)) list = pii.mourners; } catch { /* 금고가 잠겨 있으면 가린 값 */ }
       dialog(`${esc(r.no || '')} 상주 연락처`, list.length ? `<table class="t"><thead><tr><th>이름</th><th>관계</th><th>휴대폰</th></tr></thead><tbody>${list.map((x) => `<tr><td>${esc(x.name)}</td><td>${esc(x.relation || '')}</td><td>${esc(x.phone)}${/\*/.test(x.phone) ? '' : msgBtns(x.phone, x.name, { label: '헬스플러스 상주', to: 'member' })}</td></tr>`).join('')}</tbody></table><p class="hint">회원이 홈페이지 '가입 확인하기'에서 직접 등록한 연락처입니다.</p>` : '<p>아직 등록한 상주 연락처가 없습니다. 회원이 홈페이지 "가입 확인하기"에서 2명까지 등록할 수 있습니다.</p>', [['닫기', '', (c) => c()]]);
@@ -1327,7 +1347,7 @@ const NAV_SECTIONS = [
   ['운영·설정', ['SNS', '사이트 관리', '설정']],
 ];
 const NAV = [
-  ['', [['dashboard', '대시보드', 'dash']]],
+  ['', [['dashboard', '대시보드', 'dash'], ['visits', '접속 통계', 'hist']]],
   ['상담·고객', [['inquiries', '상담신청', 'inq'], ['customers', '고객 DB', 'users'], ['partners', '제휴 법인 DB', 'biz'], ['funerals', '장례 진행', 'flower'], ['settlement', '정산·매출', 'won'], ['staff', '의전팀', 'staff'], ['retention', '보관기간·파기', 'lock']]],
   ['헬스플러스', [['members', '헬스플러스 회원', 'user'], ['membership', '가입·결제 설정', 'set']]],
   ['상품', [['products', '상품 관리', 'box'], ['extras', '추가품목 정찰가', 'tag']]],
@@ -1496,17 +1516,63 @@ function paintCnt(k, n) { const c = $(`.side [data-cnt="${k}"]`); if (c) { c.hid
 /* 대시보드 */
 SCREENS.dashboard = async (root) => {
   const d = await api('/api/admin/dashboard');
-  const max = Math.max(1, ...d.trend.map((t) => t.count));
   const rc = await api('/api/admin/retention/count').catch(() => ({ expired: 0 }));
-  root.innerHTML = (rc.expired ? `<a href="#/retention" class="card" style="display:flex;gap:10px;align-items:center;padding:14px 18px;margin-bottom:14px;border-color:#f0c4bd;background:var(--bad-bg);color:var(--bad);font-weight:600">${icon('lock')} 보관기간(${rc.days}일)이 지난 고객 ${rc.expired}명이 있습니다. 엑셀로 보관한 뒤 파기해 주세요. →</a>` : '') + `<div class="kpis">
-    <div class="kpi hl"><small>접수 (아직 연락 전)</small><strong>${d.newInquiries}<em>건</em></strong></div>
-    <div class="kpi"><small>오늘 상담신청</small><strong>${d.todayInquiries}<em>건</em></strong></div>
-    <div class="kpi"><small>진행 중 장례</small><strong>${d.ongoingFunerals}<em>건</em></strong></div>
-    <div class="kpi"><small>이번 달 매출 (${d.monthFunerals}건)</small><strong>${won(d.monthRevenue)}<em>원</em></strong></div></div>
-  <div class="grid2"><div class="card"><div class="card-h"><h3>최근 14일 상담신청</h3></div><div class="card-b"><div class="chart">${d.trend.map((t) => `<div class="b"><b>${t.count || ''}</b><i style="height:${(t.count / max) * 120}px"></i><span>${t.day.slice(8)}</span></div>`).join('')}</div></div></div>
-    <div class="card"><div class="card-h"><h3>상담 상태</h3></div><div class="card-b stat-rows">${Object.keys(ST_INQ).map((s) => `<div><span>${pill(s, ST_INQ)}</span><b>${d.byStatus[s] || 0}건</b></div>`).join('')}<div><span>미수금 합계</span><b style="color:var(--bad)">${won(d.unpaid)}원</b></div><div><span>고객 DB</span><b>${d.customers}명</b></div></div></div></div>
-  <div class="grid2"><div class="card"><div class="card-h"><h3>최근 상담신청</h3><span class="sp"></span><a class="btn btn-sm" href="#/inquiries">전체 보기</a></div><div class="tw"><table class="t"><tbody>${d.recentInquiries.map((i) => `<tr><td>${pill(i.status, ST_INQ)}</td><td class="strong">${esc(i.name)}</td><td>${esc(i.phone)}</td><td>${esc(i.type)}</td><td class="sub">${dt(i.createdAt)}</td></tr>`).join('') || '<tr><td class="empty">없음</td></tr>'}</tbody></table></div></div>
-    <div class="card"><div class="card-h"><h3>진행 중 장례</h3><span class="sp"></span><a class="btn btn-sm" href="#/funerals">전체 보기</a></div><div class="tw"><table class="t"><tbody>${d.activeFunerals.map((f) => `<tr><td>${pill(f.status, ST_FUN)}</td><td class="strong">${esc(f.deceased)}</td><td>${esc(f.funeralHall)}</td><td>${esc(f.staffName || '')}</td></tr>`).join('') || '<tr><td class="empty">없음</td></tr>'}</tbody></table></div></div></div>`;
+  const v = d.visits || { today: { uv: 0, pv: 0 }, yesterday: { uv: 0, pv: 0 }, days: [] };
+  const diff = v.today.uv - v.yesterday.uv;
+  const m = d.members || {}, pt = d.partners || {};
+  const kpi = (href, label, val, unit, sub = '', hl = false) => `<a class="kpi kpi-l ${hl ? 'hl' : ''}" href="${href}"><small>${label}</small><strong>${val}<em>${unit}</em></strong>${sub ? `<span class="kpi-sub">${sub}</span>` : ''}</a>`;
+  // 최근 14일: 방문자(연한 막대) + 상담신청(진한 막대)
+  const days = d.trend.map((t, k) => ({ day: t.day, inq: t.count, uv: (v.days[k] || {}).uv || 0 }));
+  const maxUv = Math.max(1, ...days.map((x) => x.uv)), maxInq = Math.max(1, ...days.map((x) => x.inq));
+  const todo = [
+    ['#/inquiries', '연락 전 상담 (접수)', d.newInquiries, '건', d.newInquiries > 0],
+    ['#/partners', '제휴 법인 포털 접수 대기', pt.requests || 0, '건', (pt.requests || 0) > 0],
+    ['#/partners', '포털 비밀번호 초기화 요청', pt.resets || 0, '건', (pt.resets || 0) > 0],
+    ['#/members', '헬스플러스 결제 전 (수기 결제 필요)', m.unpaid || 0, '명', (m.unpaid || 0) > 0],
+    ['#/funerals', '장례 미수금', won(d.unpaid), '원', d.unpaid > 0],
+  ];
+  root.innerHTML = (rc.expired ? `<a href="#/retention" class="card" style="display:flex;gap:10px;align-items:center;padding:14px 18px;margin-bottom:14px;border-color:#f0c4bd;background:var(--bad-bg);color:var(--bad);font-weight:600">${icon('lock')} 보관기간(${rc.days}일)이 지난 고객 ${rc.expired}명이 있습니다. 엑셀로 보관한 뒤 파기해 주세요. →</a>` : '') + `<div class="kpis kpis-6">
+    ${kpi('#/visits', '오늘 방문자', v.today.uv, '명', `어제 ${v.yesterday.uv}명 · <b class="${diff >= 0 ? 'up' : 'down'}">${diff >= 0 ? '+' : ''}${diff}</b> · 페이지 ${v.today.pv}회`)}
+    ${kpi('#/visits', '어제 방문자', v.yesterday.uv, '명', `페이지 보기 ${v.yesterday.pv}회`)}
+    ${kpi('#/inquiries', '오늘 상담신청', d.todayInquiries, '건', `연락 전 ${d.newInquiries}건`, d.newInquiries > 0)}
+    ${kpi('#/funerals', '진행 중 장례', d.ongoingFunerals, '건', `이번 달 ${d.monthFunerals}건`)}
+    ${kpi('#/settlement', '이번 달 매출', won(d.monthRevenue), '원', `장례 ${d.monthFunerals}건 기준`)}
+    ${kpi('#/members', '헬스플러스 신규 (이번 달)', m.month || 0, '명', `전체 회원 ${m.total || 0}명`)}
+  </div>
+  <div class="grid2 dash-g"><div class="card"><div class="card-h"><h3>최근 14일</h3><span class="sp"></span><span class="lg"><i class="lg-uv"></i>방문자 <i class="lg-inq"></i>상담신청</span></div><div class="card-b"><div class="chart chart2">${days.map((x) => `<div class="b" title="${x.day} · 방문자 ${x.uv}명 · 상담신청 ${x.inq}건"><div class="bars"><i class="uv" style="height:${(x.uv / maxUv) * 120}px"></i><i class="inq" style="height:${(x.inq / maxInq) * 120}px"></i></div><b>${x.inq || ''}</b><span>${x.day.slice(8)}</span></div>`).join('')}</div><p class="hint" style="margin:10px 0 0">방문자는 하루에 같은 사람을 한 번만 셉니다 (검색 로봇 제외). <a href="#/visits">접속 통계 자세히 보기</a> · 자세한 분석은 구글 애널리틱스를 연결해 보세요 (기본정보 → 검색·분석).</p></div></div>
+    <div class="card"><div class="card-h"><h3>오늘 할 일</h3></div><div class="card-b stat-rows todo">${todo.map(([href, label, n, unit, warn]) => `<a href="${href}" class="${warn ? 'warn' : ''}"><span>${label}</span><b>${n}${unit}</b></a>`).join('')}</div></div></div>
+  <div class="grid2"><div class="card"><div class="card-h"><h3>최근 상담신청</h3><span class="sp"></span><a class="btn btn-sm" href="#/inquiries">전체 보기</a></div><div class="tw"><table class="t"><tbody>${d.recentInquiries.map((i) => `<tr><td>${pill(i.status, ST_INQ)}</td><td class="strong">${esc(maskN(i.name))}</td><td>${esc(maskP(i.phone || ''))}</td><td>${esc(i.partnerName || i.category || '')}</td><td>${esc(i.partnerKind || i.type || '')}</td><td class="sub">${dt(i.createdAt)}</td></tr>`).join('') || '<tr><td class="empty">없음</td></tr>'}</tbody></table></div></div>
+    <div class="card"><div class="card-h"><h3>진행 중 장례</h3><span class="sp"></span><a class="btn btn-sm" href="#/funerals">전체 보기</a></div><div class="tw"><table class="t"><tbody>${d.activeFunerals.map((f) => `<tr><td>${pill(f.status, ST_FUN)}</td><td class="strong">${esc(maskN(f.deceased || ''))}</td><td>${esc(f.funeralHall || '')}</td><td class="sub">${esc(f.startDate || '')}${f.endDate ? ' ~ ' + esc(f.endDate) : ''}</td></tr>`).join('') || '<tr><td class="empty">진행 중인 장례가 없습니다</td></tr>'}</tbody></table></div></div></div>`;
+};
+
+/* 접속 통계 (누적): 기간별 합계 · 들어온 곳 · 많이 본 페이지 · 날짜별 표 · 엑셀 */
+SCREENS.visits = async (root) => {
+  const { days } = await api('/api/admin/visits');
+  const kst = (n) => new Date(Date.now() + 9 * 3600e3 - n * 86400e3).toISOString().slice(0, 10);
+  const T = kst(0), month = T.slice(0, 7), lm = (() => { const d = new Date(T + 'T00:00:00Z'); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); })();
+  const sum = (f) => days.filter(f).reduce((a, x) => ({ uv: a.uv + x.uv, pv: a.pv + x.pv }), { uv: 0, pv: 0 });
+  const per = [['오늘', (x) => x.day === T], ['어제', (x) => x.day === kst(1)], ['최근 7일', (x) => x.day > kst(7)], ['최근 30일', (x) => x.day > kst(30)], ['이번 달', (x) => x.day.startsWith(month)], ['지난달', (x) => x.day.startsWith(lm)], ['누적 (전체)', () => true]];
+  let range = 30;
+  const draw = () => {
+    const pick = days.filter((x) => range === 0 || x.day > kst(range));
+    const ref = {}, pages = {}; pick.forEach((x) => { Object.entries(x.ref || {}).forEach(([k, n]) => (ref[k] = (ref[k] || 0) + n)); Object.entries(x.pages || {}).forEach(([k, n]) => (pages[k] = (pages[k] || 0) + n)); });
+    const refL = Object.entries(ref).sort((a, b) => b[1] - a[1]), refT = refL.reduce((a, [, n]) => a + n, 0) || 1;
+    const pageL = Object.entries(pages).sort((a, b) => b[1] - a[1]).slice(0, 10);
+    const pname = (k) => ({ '/index.html': '홈', '/join.html': '헬스플러스 가입', '/join.html?check=1': '가입 확인하기' }[k] || k.replace('/page.html?p=', '페이지: ').replace('/board.html?b=', '게시판: '));
+    root.innerHTML = `<p class="desc">홈페이지 방문 통계를 날마다 쌓아 둡니다 (최대 400일). <b>방문자</b>는 하루에 같은 사람을 한 번만, <b>페이지 보기</b>는 열 때마다 셉니다. 검색 로봇은 빼고, 개인을 알아볼 수 있는 정보는 남기지 않습니다.</p>
+      <div class="kpis kpis-7">${per.map(([l, f]) => { const v = sum(f); return `<div class="kpi"><small>${l}</small><strong>${v.uv.toLocaleString('ko-KR')}<em>명</em></strong><span class="kpi-sub">페이지 ${v.pv.toLocaleString('ko-KR')}회</span></div>`; }).join('')}</div>
+      <div class="toolbar"><div class="list-tabs" role="tablist">${[[7, '7일'], [30, '30일'], [90, '90일'], [0, '전체']].map(([n, l]) => `<button type="button" class="${range === n ? 'on' : ''}" data-r="${n}">${l}</button>`).join('')}</div><span class="sp"></span><button class="btn" data-xl>엑셀 다운로드</button></div>
+      <div class="grid2"><div class="card"><div class="card-h"><h3>들어온 곳</h3><span class="hint" style="margin:0 0 0 8px">첫 방문 기준</span></div><div class="card-b">${refL.length ? refL.map(([k, n]) => `<div class="vbar"><span>${esc(k)}</span><i style="width:${Math.round((n / refT) * 100)}%"></i><b>${n.toLocaleString('ko-KR')}명 · ${Math.round((n / refT) * 100)}%</b></div>`).join('') : '<p class="hint">아직 쌓인 기록이 없습니다.</p>'}</div></div>
+        <div class="card"><div class="card-h"><h3>많이 본 페이지</h3></div><div class="tw"><table class="t"><tbody>${pageL.map(([k, n]) => `<tr><td>${esc(pname(k))}</td><td class="num"><b>${n.toLocaleString('ko-KR')}</b>회</td></tr>`).join('') || '<tr><td class="empty">아직 없습니다</td></tr>'}</tbody></table></div></div></div>
+      <div class="card"><div class="card-h"><h3>날짜별</h3><span class="hint" style="margin:0 0 0 8px">${pick.length}일</span></div><div class="tw" style="max-height:520px;overflow:auto"><table class="t"><thead><tr><th>날짜</th><th class="num">방문자</th><th class="num">페이지 보기</th><th>들어온 곳 (많은 순)</th></tr></thead><tbody>${[...pick].reverse().map((x) => `<tr><td>${x.day}</td><td class="num"><b>${x.uv}</b></td><td class="num">${x.pv}</td><td class="sub">${Object.entries(x.ref || {}).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, n]) => `${esc(k)} ${n}`).join(' · ')}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">아직 쌓인 기록이 없습니다</td></tr>'}</tbody></table></div></div>`;
+    $$('[data-r]', root).forEach((b) => (b.onclick = () => { range = Number(b.dataset.r); draw(); }));
+    $('[data-xl]', root).onclick = () => xlSave(`3일의약속_접속통계_${T}`, (wb) => {
+      xlSheet(wb, '날짜별', [{ key: 'day', label: '날짜', width: 12 }, { key: 'uv', label: '방문자', width: 10 }, { key: 'pv', label: '페이지 보기', width: 12 }, { key: 'refs', label: '들어온 곳', width: 60 }], [...pick].reverse().map((x) => ({ ...x, refs: Object.entries(x.ref || {}).map(([k, n]) => `${k} ${n}`).join(', ') })));
+      xlSheet(wb, '들어온 곳', [{ key: 'k', label: '들어온 곳', width: 14 }, { key: 'n', label: '방문자', width: 10 }, { key: 'p', label: '비율(%)', width: 10 }], refL.map(([k, n]) => ({ k, n, p: Math.round((n / refT) * 100) })));
+      xlSheet(wb, '많이 본 페이지', [{ key: 'k', label: '페이지', width: 40 }, { key: 'n', label: '보기 수', width: 10 }], Object.entries(pages).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ k: pname(k), n })));
+    }, pick.length);
+  };
+  draw();
 };
 
 /* 기본정보 */
@@ -1520,6 +1586,11 @@ SCREENS.settings = async (root) => {
     { type: 'section', label: '연락처' }, { key: 'phoneConsult', label: '장례상담 번호', type: 'text' }, { key: 'phoneConsultHours', label: '상담 운영시간', type: 'text' },
     { key: 'phoneEmergency', label: '긴급 장례접수 번호', type: 'text' }, { key: 'phoneEmergencyHours', label: '접수 운영시간', type: 'text' },
     { key: 'kakaoUrl', label: '카카오톡 상담 링크', type: 'text' }, { key: 'blogUrl', label: '블로그 링크', type: 'text' }, { key: 'youtubeUrl', label: '유튜브 링크', type: 'text' },
+    { type: 'section', label: '검색·분석 (구글 서치콘솔 · 구글 애널리틱스 · 네이버)' },
+    { key: 'gscVerify', label: '구글 서치콘솔 소유 확인 코드', type: 'text', full: true, placeholder: '<meta name="google-site-verification" content="..."> 를 통째로 붙여넣어도 됩니다', hint: '서치콘솔 → 속성 추가 → "URL 접두어"에 홈페이지 주소 → 확인 방법 "HTML 태그" → 나온 태그를 여기에 붙여넣고 저장 → 서치콘솔에서 [확인]' },
+    { key: 'naverVerify', label: '네이버 서치어드바이저 확인 코드 (선택)', type: 'text', full: true, placeholder: '<meta name="naver-site-verification" content="..."> 통째로 붙여넣어도 됩니다', hint: '네이버 서치어드바이저 → 사이트 등록 → "HTML 태그" 방식 코드' },
+    { key: 'analyticsIds', label: '구글 애널리틱스·태그 ID (여러 개는 한 줄에 하나씩)', type: 'textarea', rows: 3, full: true, placeholder: 'G-XXXXXXXXXX\nGTM-XXXXXXX\nAW-123456789', hint: 'G-(구글 애널리틱스4) · GTM-(태그 관리자) · AW-(구글 광고) ID만 적으면, 저장하는 순간 모든 홈페이지 페이지 소스의 <head>에 태그가 들어갑니다. 형식이 틀린 줄은 넣지 않습니다.' },
+    { type: 'note', html: `<div class="hint" style="margin:0;line-height:1.8"><b>처음 한 번만</b> ① 위 칸을 채우고 저장 ② 구글 서치콘솔에서 [확인] ③ 서치콘솔 → Sitemaps에 <code>${esc(location.origin)}/sitemap.xml</code> 제출 ④ 애널리틱스 → 실시간 화면에서 내 방문이 보이면 연결 완료입니다.</div>` },
     { type: 'section', label: '카카오톡 공유 (장례비용 공유하기)' },
     { key: 'kakaoShareImage', label: '카카오톡 공유 이미지', type: 'image', size: '800×400', note: '카톡 메시지 맨 위 큰 이미지 · 가로 800 × 세로 400 (2:1) · 비우면 대표 이미지(SEO)를 씁니다', full: true },
     { key: 'kakaoShareTitle', label: '공유 제목', type: 'text', placeholder: '3일의약속 정찰제 장례비용 안내', hint: '굵게 보이는 첫 줄 · 25자 안쪽 권장' },

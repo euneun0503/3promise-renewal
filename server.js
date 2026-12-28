@@ -269,13 +269,58 @@ const gate = require('./admin-gate')({ db, save, logActivity });
 app.use('/api/admin', gate.middleware);
 app.use('/admin', gate.middleware, (req,res,next)=>{res.set('X-Robots-Tag','noindex, nofollow');next();}, express.static(path.join(__dirname, 'admin')));
 const geo = (req) => makeRenderer(db, { baseUrl: process.env.GEO_BASE_URL || db.settings.siteUrl, imageBase: req ? `${req.protocol}://${req.get('host')}` : undefined });
-function sendGeo(res, renderer, file, data) {
-  res.set('Cache-Control','no-cache');
-  return res.type('html').send(renderer.doc(fs.readFileSync(path.join(__dirname,'public',file),'utf8'),data));
+/* ===== 분석 태그 (관리자 > 기본정보 > 분석 태그): 넣은 ID마다 구글 태그를 페이지 소스 <head>에 넣음 ===== */
+const TAG_RE = { gtag: /^(G|GT|AW|DC|UA)-[A-Z0-9-]{4,24}$/, gtm: /^GTM-[A-Z0-9]{4,12}$/ };
+const tagIds = () => String(db.settings.analyticsIds || '').split(/[\s,]+/).map((x) => x.trim().toUpperCase()).filter((x) => TAG_RE.gtag.test(x) || TAG_RE.gtm.test(x)).slice(0, 10);
+function tagHead() {
+  const S = db.settings, ids = tagIds();
+  const vc = (v) => String(v || '').replace(/.*content=["']?([^"'\s>]+).*/i, '$1').replace(/[^A-Za-z0-9_\-]/g, '').slice(0, 100); // 메타 태그 전체를 붙여넣어도 코드만 꺼냄
+  let meta = '';
+  if (vc(S.gscVerify)) meta += `\n<meta name="google-site-verification" content="${vc(S.gscVerify)}">`;
+  if (vc(S.naverVerify)) meta += `\n<meta name="naver-site-verification" content="${vc(S.naverVerify)}">`;
+  if (!ids.length) return meta ? meta + '\n' : '';
+  const g = ids.filter((x) => TAG_RE.gtag.test(x)), m = ids.filter((x) => TAG_RE.gtm.test(x));
+  let h = meta;
+  if (g.length) h += `\n<!-- 분석 태그 (관리자에서 설정) -->\n<script async src="https://www.googletagmanager.com/gtag/js?id=${g[0]}"></script>\n<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());${g.map((x) => `gtag('config','${x}');`).join('')}</script>`;
+  m.forEach((x) => { h += `\n<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${x}');</script>`; });
+  return h + '\n';
 }
-app.get(['/', '/index.html'], (req,res)=>{const g=geo(req);return sendGeo(res,g,'index.html',g.homeData());});
-app.get('/page.html', (req,res)=>{const g=geo(req),p=g.pages.find(x=>x.slug===req.query.p);if(!p)return res.status(404).set('X-Robots-Tag','noindex').send('페이지를 찾을 수 없습니다.');return sendGeo(res,g,'page.html',g.pageData(p));});
-app.get('/board.html', (req,res)=>{const g=geo(req),b=g.boards.find(x=>x.slug===req.query.b);if(!b)return res.status(404).set('X-Robots-Tag','noindex').send('게시판을 찾을 수 없습니다.');if(req.query.id){const p=g.posts.find(x=>x.id===req.query.id&&x.boardId===b.id);if(!p)return res.status(404).set('X-Robots-Tag','noindex').send('게시글을 찾을 수 없습니다.');return sendGeo(res,g,'board.html',g.postData(p,b));}const page=Math.max(1,parseInt(req.query.page,10)||1);return sendGeo(res,g,'board.html',g.boardData(b,String(req.query.q||''),page));});
+const withTags = (html) => { const t = tagHead(); return t ? html.replace(/<\/head>/i, t + '</head>') : html; };
+
+/* ===== 접속자 수 (대시보드): 하루 단위 방문자(같은 사람은 하루 1번) · 페이지 보기 수. 검색로봇은 빼고, 사람 정보는 남기지 않음 ===== */
+if (!db.visits || typeof db.visits !== 'object') db.visits = {};
+const BOT_RE = /bot|crawl|spider|slurp|bingpreview|facebookexternalhit|kakaotalk-scrap|yeti|daum|headless|lighthouse|curl|wget|python|axios|node-fetch/i;
+let visitSalt = { day: '', salt: '' }, visitSave = null;
+function countVisit(req) {
+  try {
+    const ua = String(req.headers['user-agent'] || ''); if (!ua || BOT_RE.test(ua)) return;
+    const day = today(); if (visitSalt.day !== day) visitSalt = { day, salt: crypto.randomBytes(16).toString('hex') };
+    const v = db.visits[day] || (db.visits[day] = { pv: 0, uv: 0, h: [] });
+    v.pv++;
+    const hsh = crypto.createHash('sha256').update(visitSalt.salt + '|' + (req.ip || '') + '|' + ua).digest('hex').slice(0, 16);
+    if (!v.h.includes(hsh)) {
+      v.h.push(hsh); v.uv++; if (v.h.length > 50000) v.h.length = 50000;
+      // 어디서 들어왔는지 (첫 방문 때만): 네이버·구글·다음·카카오·인스타·유튜브·페이스북·바로 방문·기타
+      let host = ''; try { host = new URL(String(req.headers.referer || '')).hostname; } catch { /* 없음 */ }
+      const own = String(req.get('host') || '').split(':')[0];
+      const src = !host || host === own ? '바로 방문' : /naver/.test(host) ? '네이버' : /google/.test(host) ? '구글' : /daum|kakao\.com\/search/.test(host) ? '다음' : /kakao/.test(host) ? '카카오톡' : /instagram/.test(host) ? '인스타그램' : /youtube|youtu\.be/.test(host) ? '유튜브' : /facebook|fb\./.test(host) ? '페이스북' : /bing/.test(host) ? '빙' : '기타';
+      v.ref = v.ref || {}; v.ref[src] = (v.ref[src] || 0) + 1;
+    }
+    { const pg = String(req.path || '/').replace(/^\/$/, '/index.html') + (req.query.p ? '?p=' + String(req.query.p).slice(0, 40) : req.query.b ? '?b=' + String(req.query.b).slice(0, 40) : req.query.check ? '?check=1' : ''); v.pages = v.pages || {}; if (v.pages[pg] || Object.keys(v.pages).length < 80) v.pages[pg] = (v.pages[pg] || 0) + 1; }
+    Object.keys(db.visits).forEach((k) => { if (k !== day && db.visits[k].h) delete db.visits[k].h; }); // 지난날은 숫자만
+    const keys = Object.keys(db.visits).sort(); while (keys.length > 400) delete db.visits[keys.shift()];
+    if (!visitSave) visitSave = setTimeout(() => { visitSave = null; save(); }, 30000);
+  } catch { /* 접속자 세기 실패는 무시 */ }
+}
+function sendGeo(res, renderer, file, data, req) {
+  res.set('Cache-Control','no-cache');
+  if (req) countVisit(req);
+  return res.type('html').send(withTags(renderer.doc(fs.readFileSync(path.join(__dirname,'public',file),'utf8'),data)));
+}
+app.get('/join.html', (req, res) => { res.set('Cache-Control', 'no-cache'); countVisit(req); res.type('html').send(withTags(fs.readFileSync(path.join(__dirname, 'public', 'join.html'), 'utf8'))); });
+app.get(['/', '/index.html'], (req,res)=>{const g=geo(req);return sendGeo(res,g,'index.html',g.homeData(),req);});
+app.get('/page.html', (req,res)=>{const g=geo(req),p=g.pages.find(x=>x.slug===req.query.p);if(!p)return res.status(404).set('X-Robots-Tag','noindex').send('페이지를 찾을 수 없습니다.');return sendGeo(res,g,'page.html',g.pageData(p),req);});
+app.get('/board.html', (req,res)=>{const g=geo(req),b=g.boards.find(x=>x.slug===req.query.b);if(!b)return res.status(404).set('X-Robots-Tag','noindex').send('게시판을 찾을 수 없습니다.');if(req.query.id){const p=g.posts.find(x=>x.id===req.query.id&&x.boardId===b.id);if(!p)return res.status(404).set('X-Robots-Tag','noindex').send('게시글을 찾을 수 없습니다.');return sendGeo(res,g,'board.html',g.postData(p,b),req);}const page=Math.max(1,parseInt(req.query.page,10)||1);return sendGeo(res,g,'board.html',g.boardData(b,String(req.query.q||''),page),req);});
 app.get('/robots.txt',(req,res)=>res.type('text/plain').send(geo().robots()));
 app.get('/sitemap.xml',(req,res)=>res.type('application/xml').send(geo().sitemap()));
 // 이미지·글꼴은 브라우저가 잠시 기억(빠르게), 화면(html)은 항상 새로
@@ -614,12 +659,20 @@ app.get('/api/admin/dashboard', auth, (req, res) => {
     monthRevenue: revenue,
     unpaid: fun.filter((f) => f.payStatus !== '완납' && f.status !== '취소').reduce((s, f) => s + Math.max(0, (Number(f.totalAmount) || 0) - (Number(f.paidAmount) || 0)), 0),
     customers: db.customers.length,
+    visits: (() => { const dd = (n) => new Date(Date.now() + 9 * 3600e3 - n * 86400e3).toISOString().slice(0, 10); const V = (k) => { const v = db.visits[k] || {}; return { uv: v.uv || 0, pv: v.pv || 0 }; }; return { today: V(dd(0)), yesterday: V(dd(1)), days: Array.from({ length: 14 }, (_, i) => ({ day: dd(13 - i), ...V(dd(13 - i)) })) }; })(),
+    members: { month: (db.members || []).filter((m) => String(m.createdAt || '').slice(0, 7) === month && m.status === '정상').length, unpaid: (db.members || []).filter((m) => m.status === '결제 전').length, total: (db.members || []).filter((m) => m.status === '정상').length },
+    partners: { requests: inq.filter((i) => i.source === '제휴 법인 포털' && i.status === '접수').length, resets: (db.partners || []).reduce((n, x) => n + (Number(x.resetPending) || 0), 0), active: (db.partners || []).filter((x) => x.status === '제휴중').length },
     byStatus, trend,
-    recentInquiries: inq.slice(0, 6),
-    activeFunerals: fun.filter((f) => f.status === '진행중' || f.status === '접수').slice(0, 6),
+    recentInquiries: [...inq].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))).slice(0, 6).map((i) => out('inquiries', i, req)),
+    activeFunerals: fun.filter((f) => f.status === '진행중' || f.status === '접수').slice(0, 6).map((f) => out('funerals', f, req)),
   });
 });
 
+/* 접속자 통계 (누적): 날마다 방문자·페이지 보기·들어온 곳·많이 본 페이지 */
+app.get('/api/admin/visits', auth, (req, res) => {
+  const days = Object.keys(db.visits || {}).sort().map((k) => { const v = db.visits[k] || {}; return { day: k, uv: v.uv || 0, pv: v.pv || 0, ref: v.ref || {}, pages: v.pages || {} }; });
+  res.json({ days });
+});
 /* ===== 사이트 설정 / 콘텐츠 ===== */
 app.get('/api/admin/geo', auth, (req,res)=>res.json(GEOCore.report(db)));
 app.put('/api/admin/geo', auth, (req,res)=>{db.geoConfig=GEOCore.clean(req.body);save();res.json(GEOCore.report(db));});
@@ -769,7 +822,9 @@ function syncFunState() {
     const st = funState(fs);
     if (st === '장례중' && OPEN_INQ.includes(i.status)) { i.status = '장례중'; i.updatedAt = now(); }
     else if (st === '완료' && i.status === '장례중') { i.status = '완료'; i.updatedAt = now(); }
+    else if (!st && i.status === '장례중') { i.status = '상담중'; i.updatedAt = now(); } // 연결된 장례가 없는데 장례중으로 남은 상담 바로잡기
   });
+  db.customers.forEach((c) => { if (c.status === '장례중' && !funState(fun.filter((f) => linked(c, 'funerals', f)))) { c.status = '상담중'; c.updatedAt = now(); } });
 }
 app.get('/api/admin/customers/:id/history', auth, (req, res) => {
   const c = db.customers.find((x) => x.id === req.params.id);
@@ -890,6 +945,7 @@ app.put('/api/admin/access', auth, (req, res) => { const r = gate.update(req, re
 require('./retention')({ app, auth, db, save, now, vault });
 custMsg = require('./customer-msg')({ app, auth, db, save, DATA_DIR, notifier });
 partnerPortal = require('./partner-portal')({ app, auth, db, save, uid, now, today, hashPassword, verifyPassword, vault, getNotifier: () => notifier, logActivity, parseCookies });
+try { syncFunState(); save(); } catch (e) { console.error('[상태 맞춤]', e.message); } // 시작할 때 상담·고객·장례 상태를 한 번 맞춤
 require('./membership')({ app, auth, db, save, DATA_DIR, notifier, defaults: MEMBERSHIP_CONFIG, vault, custMsg });
 
 /* ===== 마스터: 활동 기록 · 접속 현황 ===== */

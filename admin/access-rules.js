@@ -21,7 +21,7 @@
   const MENU_LABEL = Object.fromEntries(MENU_GROUPS.flatMap(([, it]) => it));
   const ALL_PERMS = Object.keys(MENU_LABEL);
   const MASTER_ONLY = ['admins', 'activity', 'pg', 'vault', 'access'];
-  const ALWAYS = ['dashboard', 'password'];
+  const ALWAYS = ['dashboard', 'visits', 'password'];
 
   const isMaster = (a) => !!a && a.role === 'super';
   const can = (a, key) => !!a && (isMaster(a) || ALWAYS.includes(key) || (!MASTER_ONLY.includes(key) && (a.perms || []).includes(key)));
@@ -68,6 +68,7 @@
     if (a === 'partners') return ['partners'];
     if (a === 'inquiries' && c === 'partner') return ['partners', 'inquiries'];
     if (a === 'customers-summary' || a === 'inquiries-summary' || a === 'customers-extra') return ['customers', 'inquiries'];
+    if (a === 'visits') return null; // 대시보드처럼 누구나
     // 범용 목록
     if (read && SHARED_READ.includes(a)) return null;
     if (a === 'customers') return read ? ['customers', 'funerals', 'retention'] : ['customers', 'funerals', 'inquiries'];
