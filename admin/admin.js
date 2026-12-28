@@ -1334,7 +1334,7 @@ const NAV = [
   ['배너·팝업', [['banners', '배너 관리', 'banner'], ['popups', '팝업 관리', 'pop']]],
   ['게시판', [['boards', '게시판 관리', 'board'], ['posts', '게시글 관리', 'doc'], ['reviews', '메인 후기 카드', 'star'], ['faqs', '자주 묻는 질문', 'faq']]],
   ['SNS', [['sns-studio', 'SNS 배포', 'share'], ['sns-history', '배포 이력', 'hist'], ['sns-accounts', 'SNS 계정', 'key']]],
-  ['사이트 관리', [['settings', '기본정보·SEO', 'set'], ['typography', '글씨체·글자 크기', 'text'], ['geo', 'AI 검색·GEO 최적화', 'text'], ['menus', '메뉴 관리', 'menu'], ['sections', '메인 섹션 노출', 'layout'], ['content', '화면 콘텐츠', 'text'], ['pages', '페이지 관리', 'page'], ['brochure', '소개서(PPT) 관리', 'doc'], ['notify', '상담 알림(메일·문자)', 'bell'], ['custmsg', '고객 안내 문자', 'bell']]],
+  ['사이트 관리', [['settings', '기본정보·SEO', 'set'], ['typography', '글씨체·글자 크기', 'text'], ['geo', 'AI 검색·GEO 최적화', 'text'], ['menus', '메뉴 관리', 'menu'], ['sections', '메인 섹션 노출', 'layout'], ['content', '화면 콘텐츠', 'text'], ['pages', '페이지 관리', 'page'], ['brochure', '소개서(PPT) 관리', 'doc'], ['notify', '상담 알림(문자)', 'bell'], ['custmsg', '고객 안내 문자', 'bell']]],
   ['설정', [['admins', '관리자·권한', 'lock'], ['vault', '회원정보 금고 (암호화)', 'key'], ['access', '관리자 접속 보안 (VPN)', 'lock'], ['pg', '결제 모듈 (이노페이)', 'won'], ['activity', '활동 기록·접속', 'hist'], ['password', '비밀번호·구글 OTP', 'key']]],
 ];
 const TITLES = Object.fromEntries(NAV.flatMap(([, items]) => items.map(([k, t]) => [k, t])));
@@ -2524,12 +2524,13 @@ SCREENS.activity = async (root) => {
 SCREENS.notify = async (root) => {
   const { config: c, log } = await api('/api/admin/notify');
   const TYPES = ['긴급접수', '사전상담', '장지상담', '체크리스트', '기타', '일반상담', '플러스회원', '법인제휴'];
-  root.innerHTML = `<p class="desc">홈페이지로 <b>상담신청·문의·체크리스트 신청</b>이 들어오면 담당자 메일과 법인폰 문자로 바로 알립니다. 비밀번호·API 키는 서버에 암호화해 보관하고 화면에는 ●●●● 로만 보입니다.</p>`;
-  const form = buildForm([
-    { type: 'section', label: '기본' },
+  root.innerHTML = `<p class="desc">홈페이지로 <b>상담신청·문의·체크리스트 신청</b>이 들어오면 법인폰으로 <b>문자</b>를 바로 보냅니다. 고객 안내 문자와 로그인 인증번호도 같은 문자 설정으로 나갑니다. 비밀번호·API 키는 서버에 암호화해 보관하고 화면에는 ●●●● 로만 보입니다.</p>`;
+  const fBasic = buildForm([
+
     { key: 'enabled', label: '알림 사용', type: 'switch', text: '새 상담이 들어오면 알림 보내기' },
     { key: 'types', label: '알림 받을 상담 유형', type: 'readonly', full: true, render: () => '' },
-    { type: 'section', label: '메일 알림' },
+  ], c);
+  const fMail = { el: null, get: () => ({}) }; void buildForm([
     { key: 'emailOn', label: '메일 보내기', type: 'switch', text: '사용' },
     { key: 'emails', label: '받는 메일 (여러 명은 쉼표로)', type: 'text', full: true, placeholder: 'yth@chosun.com, 담당자2@chosun.com' },
     { key: 'smtpHost', label: '메일 서버 (SMTP)', type: 'text', placeholder: '예) smtp.worksmobile.com / smtp.gmail.com', hint: '회사 메일 서버 주소는 전산팀에 확인하세요.' },
@@ -2538,7 +2539,8 @@ SCREENS.notify = async (root) => {
     { key: 'smtpUser', label: '메일 계정 (아이디)', type: 'text', placeholder: 'noreply@chosun.com' },
     { key: 'smtpPass', label: '메일 비밀번호 (앱 비밀번호)', type: 'text', inputType: 'password', hint: 'Gmail·네이버웍스는 "앱 비밀번호"를 따로 만들어 넣습니다.' },
     { key: 'smtpFrom', label: '보내는 사람 표시', type: 'text', placeholder: '3일의약속 <noreply@chosun.com>' },
-    { type: 'section', label: '문자 알림 (법인폰)' },
+  ], c);
+  const fSms = buildForm([
     { key: 'smsOn', label: '문자 보내기', type: 'switch', text: '사용' },
     { key: 'smsTo', label: '받는 번호 (법인폰, 여러 개는 쉼표로)', type: 'text', full: true, placeholder: '010-0000-0000, 010-1111-1111' },
     { key: 'smsProvider', label: '문자 발송 업체', type: 'select', options: [['maillink', '메일링크 (maillink.co.kr)'], ['solapi', '솔라피 (SOLAPI)'], ['aligo', '알리고 (Aligo)']], hint: '여기서 고른 업체로 관리자 알림, 로그인 인증번호, 고객 안내 문자(가입·장례 접수·종료·회원증서)가 모두 나갑니다.' },
@@ -2550,22 +2552,21 @@ SCREENS.notify = async (root) => {
     { type: 'note', html: '<div class="hint" style="margin:0;line-height:1.7"><b>메일링크 처음 설정 (한 번만)</b><br>① 메일링크 로그인 → <a href="https://www.maillink.co.kr/app/openapi/rest_signup.jsp" target="_blank" rel="noopener">REST API 이용신청</a>에서 앱키·앱시크릿 발급<br>② 같은 화면 <b>접속 허용 IP</b>에 홈페이지 서버 IP <b>104.105.149.220</b> 등록<br>③ <b>문자 발신번호 관리</b>에 위 발신번호가 등록돼 있는지 확인<br>④ <b>자동메시징 → 등록</b>에서 문자 템플릿 하나 만들기 → ID(AU-…)를 위 칸에<br>⑤ 저장 후 <b>테스트 문자 보내기</b></div>' },
   ], c);
   const sel = new Set(c.types || []);
-  const tbox = h(`<div class="perm-box" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">${TYPES.map((t) => `<label class="perm-g" style="display:flex;gap:7px;align-items:center"><input type="checkbox" value="${t}" ${!sel.size || sel.has(t) ? 'checked' : ''}> ${t}</label>`).join('')}</div>`);
-  const tf = $('[data-key=types]', form.el); if (tf) { const ctl = tf.querySelector('.inp'); ctl.replaceWith(tbox); }
-  const card = h('<div class="card"><div class="card-b"></div><div class="card-h" style="border-top:1px solid var(--line2);border-bottom:0;gap:8px;justify-content:flex-end"></div></div>');
-  $('.card-b', card).appendChild(form.el);
-  const values = () => { const v = form.get(); v.types = $$('input:checked', tbox).map((x) => x.value); if (v.types.length === TYPES.length) v.types = []; return v; };
-  const doSave = async () => { await api('/api/admin/notify', { method: 'PUT', body: values() }); };
-  $('.card-h', card).append(
-    btn('테스트 메일 보내기', '', async () => { try { await doSave(); await api('/api/admin/notify/test', { method: 'POST', body: { kind: 'email' } }); toast('테스트 메일을 보냈습니다'); } catch (e) { toast(e.message, 1); } SCREENS.notifyLog(); }),
-    btn('테스트 문자 보내기', '', async () => { try { await doSave(); await api('/api/admin/notify/test', { method: 'POST', body: { kind: 'sms' } }); toast('테스트 문자를 보냈습니다'); } catch (e) { toast(e.message, 1); } SCREENS.notifyLog(); }),
-    btn('저장', 'btn-p', async () => { try { await doSave(); toast('저장했습니다'); } catch (e) { toast(e.message, 1); } }),
-  );
-  root.appendChild(card);
-  const lc = h('<div class="card" style="margin-top:16px"><div class="card-h"><h3>최근 발송 기록</h3></div><div class="tw"><table class="t"><thead><tr><th>일시</th><th>구분</th><th>대상</th><th>메일</th><th>문자</th></tr></thead><tbody></tbody></table></div></div>');
+  const tbox = h(`<div class="perm-box" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">${TYPES.map((t) => `<label class="perm-g" style="display:flex;gap:7px;align-items:center"><input type="checkbox" value="${esc(t)}" ${!c.types || !c.types.length || sel.has(t) ? 'checked' : ''}> ${esc(t)}</label>`).join('')}</div>`);
+  const tf = $('[data-key=types]', fBasic.el); if (tf) { const ctl = tf.querySelector('.inp'); if (ctl) ctl.replaceWith(tbox); else tf.appendChild(tbox); }
+  const mk = (title, desc, f, buttons) => { const cd = h(`<div class="card" style="margin-bottom:16px"><div class="card-h"><h3>${title}</h3><span class="hint" style="margin:0 0 0 10px">${desc}</span></div><div class="card-b"></div><div class="card-h" style="border-top:1px solid var(--line2);border-bottom:0;gap:8px;justify-content:flex-end"></div></div>`); $('.card-b', cd).appendChild(f.el); $$('.card-h', cd)[1].append(...buttons); return cd; };
+  const basicVals = () => { const v = fBasic.get(); v.types = $$('input:checked', tbox).map((x) => x.value); if (v.types.length === TYPES.length) v.types = []; return v; };
+  const save = (vals) => api('/api/admin/notify', { method: 'PUT', body: { ...vals, emailOn: false } }); // 담당자 메일 알림은 쓰지 않음 (문자만)
+  const run = (fn, ok) => async () => { try { await fn(); toast(ok); SCREENS.notifyLog && SCREENS.notifyLog(); } catch (e) { toast(e.message, 1); } };
+  root.appendChild(mk('기본', '새 상담이 들어오면 알릴지, 어떤 상담을 알릴지', fBasic, [btn('저장', 'btn-p', run(() => save(basicVals()), '저장했습니다'))]));
+  root.appendChild(mk('문자 (메일링크)', '법인폰 알림 · 고객 안내 문자 · 로그인 인증번호가 모두 여기로 나갑니다', fSms, [
+    btn('테스트 문자 보내기', '', run(async () => { await save(fSms.get()); await api('/api/admin/notify/test', { method: 'POST', body: { kind: 'sms' } }); }, '테스트 문자를 보냈습니다')),
+    btn('문자 설정 저장', 'btn-p', run(() => save(fSms.get()), '문자 설정을 저장했습니다')),
+  ]));
+  const lc = h('<div class="card" style="margin-top:16px"><div class="card-h"><h3>최근 발송 기록</h3></div><div class="tw"><table class="t"><thead><tr><th>일시</th><th>구분</th><th>대상</th><th>문자</th></tr></thead><tbody></tbody></table></div></div>');
   root.appendChild(lc);
   const res = (v) => (String(v).startsWith('성공') ? pill('성공', { 성공: 'ok' }) : v === '-' ? '<span class="hint" style="margin:0">-</span>' : `<span style="color:var(--bad)">${esc(v)}</span>`);
-  const drawLog = (L) => { $('tbody', lc).innerHTML = L.map((x) => `<tr><td style="white-space:nowrap">${dt(x.at)}</td><td>${esc(x.kind)}</td><td>${esc(x.target)}</td><td>${res(x.email)}</td><td>${res(x.sms)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">아직 발송 기록이 없습니다.</td></tr>'; };
+  const drawLog = (L) => { $('tbody', lc).innerHTML = L.map((x) => `<tr><td style="white-space:nowrap">${dt(x.at)}</td><td>${esc(x.kind)}</td><td>${esc(x.target)}</td><td>${res(x.sms)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">아직 발송 기록이 없습니다.</td></tr>'; };
   SCREENS.notifyLog = async () => drawLog((await api('/api/admin/notify')).log);
   drawLog(log);
 };

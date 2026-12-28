@@ -44,6 +44,7 @@ module.exports = function notifyModule({ app, auth, db, save, DATA_DIR }) {
     };
   }
   if (!String(db.notify.smsSender || '').trim()) { db.notify.smsSender = DEFAULT_SENDER; save(); }
+  if (!db.notify.mailOffV1) { db.notify.emailOn = false; db.notify.mailOffV1 = true; save(); } // 담당자 알림은 문자만 (메일 알림 끔)
   if (!Array.isArray(db.notifyLog)) db.notifyLog = [];
   const cfg = () => db.notify;
   const view = () => { const c = { ...cfg() }; SECRETS.forEach((k) => { c[k] = c[k] ? MASK : ''; }); return c; };
