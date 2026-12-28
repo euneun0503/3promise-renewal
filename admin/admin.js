@@ -1016,7 +1016,7 @@ const R = {
     defaults: () => ({ status: '정상', fee: 100000, usedCount: 0 }),
     top: (slot, reload) => vaultBar(slot, reload),
     tools: [{ label: '엑셀 업로드', fn: (reload) => memberXlsxUp(reload) }],
-    rowActions: [{ key: 'cert', label: '회원증서', fn: (r) => openCert(r) }, { key: 'msg', hidden: true, label: '문자·카톡', fn: async (r) => { let m = r; if (r.encrypted && !r._pii) { if (!vaultOpen()) return toast('휴대폰 번호가 암호화되어 있습니다. 위쪽 "개인정보" 열쇠로 연 뒤 다시 눌러 주세요.', 1); m = { ...r, ...(await api(`/api/admin/members/${r.id}/pii`)) }; } msgDialog({ phone: m.phone, name: m.name, label: '헬스플러스 회원', vars: { 회원번호: m.no } }); } }],
+    rowActions: [{ key: 'cert', label: '회원증서', fn: (r) => openCert(r) }, { key: 'msg', hidden: true, label: '문자·카톡', fn: async (r) => { let m = r; if (r.encrypted && !r._pii) { if (!vaultOpen()) return toast('휴대폰 번호가 암호화되어 있습니다. 위쪽 "개인정보" 열쇠로 연 뒤 다시 눌러 주세요.', 1); m = { ...r, ...(await api(`/api/admin/members/${r.id}/pii`)) }; } msgDialog({ phone: m.phone, name: m.name, label: '헬스플러스 회원', to: 'member', vars: { 회원번호: m.no } }); } }],
     loadItem: async (r) => {
       if (r.seen === false) { api('/api/admin/members/' + r.id, { method: 'PUT', body: { seen: true } }).then(() => safeList('members')).then((ms) => paintCnt('members', ms.filter((m) => m.seen === false).length)).catch(() => {}); r = { ...r, seen: true }; }
       if (!r.encrypted || !vaultOpen()) return { ...r, _pii: !r.encrypted };
@@ -1053,7 +1053,7 @@ const R = {
     enrich: async (rows) => { const m = await api('/api/admin/customers-summary'); return rows.map((r) => ({ ...r, _sum: m[r.id] || {}, _find: (m[r.id] || {}).find || '' })); },
     desc: '상담·계약·장례 고객을 한곳에서 관리합니다. 이름·<b>전화 뒷자리 4자리</b>·<b>고인·상주 이름</b>으로 찾을 수 있고, 행을 누르면 그 사람의 <b>상담·장례 이력</b>이 시간순으로 모여 보입니다. 장례가 등록되면 상태는 자동으로 바뀝니다.',
     filters: [{ key: 'status', label: '상태', options: ['상담중', '장례예정', '장례중', '완료', '휴면'] }, { key: 'grade', label: '등급', options: ['일반', 'VIP', '법인'] }],
-    columns: [{ label: '고객번호', key: 'no' }, { label: '이름', render: (r) => `<span class="strong">${esc(r.name)}</span>` }, { label: '연락처', render: (r) => `<span style="white-space:nowrap">${esc(maskP(r.phone))}${msgBtns(r.phone, r.name, { label: '고객 DB', vars: { 고객번호: r.no || '' } })}</span>` }, { label: '지역', key: 'address' }, { label: '관심상품', key: 'interest' }, { label: '등급', render: (r) => pill(r.grade, { VIP: 'acc', 법인: 'info' }) }, { label: '상태', render: (r) => pill(r.status, ST_CUS) }, { label: '장례 이력', render: histFun }, { label: '상담', render: histCon }, { label: '등록일', render: (r) => day(r.createdAt) }],
+    columns: [{ label: '고객번호', key: 'no' }, { label: '이름', render: (r) => `<span class="strong">${esc(r.name)}</span>` }, { label: '연락처', render: (r) => `<span style="white-space:nowrap">${esc(maskP(r.phone))}${msgBtns(r.phone, r.name, { label: '고객 DB', to: 'customer', vars: { 고객번호: r.no || '' } })}</span>` }, { label: '지역', key: 'address' }, { label: '관심상품', key: 'interest' }, { label: '등급', render: (r) => pill(r.grade, { VIP: 'acc', 법인: 'info' }) }, { label: '상태', render: (r) => pill(r.status, ST_CUS) }, { label: '장례 이력', render: histFun }, { label: '상담', render: histCon }, { label: '등록일', render: (r) => day(r.createdAt) }],
     defaults: { status: '상담중', grade: '일반', source: '전화' },
     formTop: (d) => customerHistory(d),
     fields: [
@@ -1438,7 +1438,7 @@ SCREENS.inquiries = async (root) => {
     tabs: { key: 'category', options: () => [['', '전체'], ...INQ_CATS.map((c) => [c, c])] },
     filters: [{ key: 'type', label: '접수 유형', options: INQ_TYPES }, { key: 'status', label: '상태', options: Object.keys(ST_INQ) }],
     sort: (a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''),
-    columns: [{ label: '상태', render: (r) => pill(r.status, ST_INQ) }, { label: '접수번호', render: (r) => `<span class="no-s">${esc(r.no || '')}</span>` }, { label: '이름', render: (r) => `<span class="strong" style="white-space:nowrap">${esc(r.name)}</span>` }, { label: '연락처', render: (r) => `<span style="white-space:nowrap">${esc(maskP(r.phone))}${msgBtns(r.phone, r.name, { label: '상담신청' })}</span>` }, { label: '구분', render: inqCat }, { label: '접수 유형', render: (r) => (r.type === '긴급접수' ? pill('긴급접수', { 긴급접수: 'bad' }) : esc(r.type || '')) }, { label: '고객 여부', render: inqCus }, { label: '관심상품', render: (r) => `<span style="white-space:nowrap">${esc(r.product || '')}</span>` }, { label: '지역', render: (r) => regionCell(r.region) }, { label: '담당', render: (r) => `<span style="white-space:nowrap">${esc(r.manager || '')}</span>` }, { label: '접수일시', render: (r) => { const d = dt(r.createdAt); const [a, b] = d.split(/\s+(?=\d{1,2}:)/); return `<span class="rg2">${esc(a || '')}${b ? `<small>${esc(b)}</small>` : ''}</span>`; } }],
+    columns: [{ label: '상태', render: (r) => pill(r.status, ST_INQ) }, { label: '접수번호', render: (r) => `<span class="no-s">${esc(r.no || '')}</span>` }, { label: '이름', render: (r) => `<span class="strong" style="white-space:nowrap">${esc(r.name)}</span>` }, { label: '연락처', render: (r) => `<span style="white-space:nowrap">${esc(maskP(r.phone))}${msgBtns(r.phone, r.name, { label: '상담신청', to: 'inquiry' })}</span>` }, { label: '구분', render: inqCat }, { label: '접수 유형', render: (r) => (r.type === '긴급접수' ? pill('긴급접수', { 긴급접수: 'bad' }) : esc(r.type || '')) }, { label: '고객 여부', render: inqCus }, { label: '관심상품', render: (r) => `<span style="white-space:nowrap">${esc(r.product || '')}</span>` }, { label: '지역', render: (r) => regionCell(r.region) }, { label: '담당', render: (r) => `<span style="white-space:nowrap">${esc(r.manager || '')}</span>` }, { label: '접수일시', render: (r) => { const d = dt(r.createdAt); const [a, b] = d.split(/\s+(?=\d{1,2}:)/); return `<span class="rg2">${esc(a || '')}${b ? `<small>${esc(b)}</small>` : ''}</span>`; } }],
     tools: [{ label: '＋ 전화 상담 등록', cls: 'btn-p', fn: (reload) => inquiryDetail(null, reload) }],
     onRow: (r, reload) => inquiryDetail(r, reload),
   });
@@ -1630,7 +1630,7 @@ SCREENS.funerals = async (root) => {
     bulkDelete: true, del: false,
     bulkActions: [{ label: '선택 엑셀', fn: (list) => (list.length === 1 ? downloadFuneralXlsx(list[0]) : downloadXlsx(cfg, list, '장례_선택')) }, { label: '고객 정산서', single: true, fn: (list) => printStatement(migrateFuneral({ ...list[0] }), 'customer') }, { label: '의전팀 정산서', single: true, fn: (list) => printStatement(migrateFuneral({ ...list[0] }), 'team') }],
     sort: (a, b) => (b.startDate || '').localeCompare(a.startDate || ''),
-    columns: [{ label: '진행', render: (r) => pill(r.status, ST_FUN) }, { label: '접수번호', render: (r) => `<span class="no-s">${esc(r.no || '')}</span>` }, { label: '고인', render: (r) => `<span class="strong" style="white-space:nowrap">${esc(r.deceased || '-')}</span>` }, { label: '상주', render: (r) => `<span style="white-space:nowrap">${esc(r.chiefMourner)}</span><div class="sub" style="white-space:nowrap">${esc(maskP(r.chiefPhone))}${msgBtns(r.chiefPhone, r.chiefMourner, { label: '장례 상주', vars: { 상주: r.chiefMourner || '', 고인: r.deceased || '' } })}</div>` }, { label: '장례식장', render: (r) => `<span style="display:inline-block;min-width:118px;word-break:keep-all">${esc(r.funeralHall || '')}</span>` }, { label: '상품', render: (r) => `<span style="white-space:nowrap">${esc(r.productName || '')}</span>` }, { label: '의전팀', render: (r) => r.staffId ? `<span style="white-space:nowrap">${esc(teamOf(r))}</span><div class="sub" style="white-space:nowrap">${esc(leadOf(r))}</div>` : '<span class="hint" style="margin:0">미배정</span>' }, { label: '일정', render: (r) => `<span class="rg2">${esc(r.startDate || '')}${r.endDate ? `<small>~ ${esc(r.endDate)}</small>` : ''}</span>` },
+    columns: [{ label: '진행', render: (r) => pill(r.status, ST_FUN) }, { label: '접수번호', render: (r) => `<span class="no-s">${esc(r.no || '')}</span>` }, { label: '고인', render: (r) => `<span class="strong" style="white-space:nowrap">${esc(r.deceased || '-')}</span>` }, { label: '상주', render: (r) => `<span style="white-space:nowrap">${esc(r.chiefMourner)}</span><div class="sub" style="white-space:nowrap">${esc(maskP(r.chiefPhone))}${msgBtns(r.chiefPhone, r.chiefMourner, { label: '장례 상주', to: 'funeral', vars: { 상주: r.chiefMourner || '', 고인: r.deceased || '' } })}</div>` }, { label: '장례식장', render: (r) => `<span style="display:inline-block;min-width:118px;word-break:keep-all">${esc(r.funeralHall || '')}</span>` }, { label: '상품', render: (r) => `<span style="white-space:nowrap">${esc(r.productName || '')}</span>` }, { label: '의전팀', render: (r) => r.staffId ? `<span style="white-space:nowrap">${esc(teamOf(r))}</span><div class="sub" style="white-space:nowrap">${esc(leadOf(r))}</div>` : '<span class="hint" style="margin:0">미배정</span>' }, { label: '일정', render: (r) => `<span class="rg2">${esc(r.startDate || '')}${r.endDate ? `<small>~ ${esc(r.endDate)}</small>` : ''}</span>` },
       { label: '고객 정산', num: true, render: (r) => `<b style="white-space:nowrap">${won(r.totalAmount)}</b><div class="sub">${pill(r.payStatus, ST_PAY)}</div>` }, { label: '팀장 지급', num: true, render: (r) => r.staffId ? `<b style="white-space:nowrap">${won(r.payout ?? 0)}</b><div class="sub">${pill(r.payoutStatus || '미지급', ST_PAYOUT)}</div>${r.fee ? `<div class="sub" style="white-space:nowrap">수수료 ${won(r.fee)}</div>` : ''}` : '<span class="hint" style="margin:0">미배정</span>' }],
     defaults: () => ({ status: '접수', payStatus: '미납', startDate: new Date().toISOString().slice(0, 10), memberGrade: '일반회원', services: {}, extraItems2: [], discountItems: [], teamItems: [], paidAmount: 0, feeType: '비율', feeValue: 0, payoutStatus: '미지급', photos: [] }),
     fields: [
@@ -2402,16 +2402,23 @@ async function openCert(r) {
 }
 
 /* ===== 직접 문자·카톡 보내기 (의전팀장 연락처 옆 버튼 등) ===== */
+const MSG_TO = { inquiry: '상담신청', member: '헬스플러스 회원', customer: '고객 DB', funeral: '장례 상주', staff: '의전팀장' };
 async function msgDialog({ phone = '', name = '', vars = {}, label = '', to = 'customer' } = {}) {
   let d = { custom: [], common: {} }; try { d = await api('/api/admin/custmsg'); } catch (e) { /* 문구 없이 직접 쓰기 */ }
   const V = { 이름: name, ...d.common, ...vars };
   const fill = (t) => String(t || '').replace(/\{([^}]+)\}/g, (m, k) => (V[k] != null ? V[k] : m));
   const dg = dialog(`${name ? name + '님에게 ' : ''}문자·카톡 보내기`, `<div class="fg" style="grid-template-columns:1fr">
     <div class="f"><label>받는 휴대폰</label><input class="inp" data-m="phone" value="${esc(phone)}" inputmode="tel" placeholder="010-0000-0000">${/\*/.test(phone) ? '<p class="hint" style="margin:4px 0 0;color:var(--bad)">번호가 가려져 있습니다. 위쪽 "개인정보" 열쇠로 열거나 번호를 직접 넣어 주세요.</p>' : ''}</div>
-    <div class="f"><label>저장한 문구</label><select class="sel" data-m="tpl"><option value="">직접 쓰기</option>${(d.custom || []).filter((c) => (c.to || 'customer') === to || c.to === 'all').map((c) => `<option value="${esc(c.id)}">${esc(c.title)}</option>`).join('')}</select></div>
+    <div class="f"><label>저장한 문구</label><select class="sel" data-m="tpl"></select></div>
     <div class="f"><label>보낼 내용</label><textarea class="inp" data-m="text" style="min-height:150px;height:auto;line-height:1.6;padding:10px 12px;font-family:inherit"></textarea><p class="hint" style="margin:4px 0 0" data-m="len"></p></div>
-    <p class="hint" style="margin:0">문구는 <a href="#/custmsg">고객 안내 문자</a> 화면에서 추가·수정합니다. <b>카톡 보내기</b>는 카카오톡이 열리면 받을 사람을 직접 골라 보냅니다.</p></div>`, []);
+    <p class="hint" style="margin:0">오른쪽 위 <b>⚙</b>에서 기본 메시지를 추가·수정합니다. <b>카톡 보내기</b>는 카카오톡이 열리면 받을 사람을 직접 골라 보냅니다.</p></div>`, []);
   const q = (k) => $(`[data-m="${k}"]`, dg.body);
+  const mine = () => (d.custom || []).filter((c) => (c.to || 'customer') === to);
+  const fillSel = (pick) => { q('tpl').innerHTML = `<option value="">직접 쓰기</option>${mine().map((c) => `<option value="${esc(c.id)}">${esc(c.title)}</option>`).join('')}`; if (pick) q('tpl').value = pick; };
+  fillSel();
+  const gear = h(`<button type="button" class="btn btn-sm msg-gear" title="기본 메시지 설정" aria-label="기본 메시지 설정"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>`);
+  $('.dh [data-x]', dg.ov).before(gear);
+  gear.onclick = () => msgTplSettings(d, to, (pick) => { fillSel(pick); if (pick) q('tpl').onchange(); });
   const len = () => { const b = [...q('text').value].reduce((n, ch) => n + (ch.charCodeAt(0) < 128 ? 1 : 2), 0); q('len').textContent = `${q('text').value.length}자 · ${b > 90 ? '장문(LMS)' : '단문(SMS)'}`; };
   q('tpl').onchange = () => { const c = (d.custom || []).find((x) => x.id === q('tpl').value); if (c) q('text').value = fill(c.text); len(); };
   q('text').oninput = len; len();
@@ -2438,6 +2445,35 @@ async function msgDialog({ phone = '', name = '', vars = {}, label = '', to = 'c
     }),
   );
 }
+/** 메시지 팝업 ⚙ — 이 화면(고객용/의전팀장용)에서 쓰는 기본 메시지 추가·수정 */
+function msgTplSettings(d, to, done) {
+  const WHO = MSG_TO[to] || '고객 DB';
+  const VARS = { staff: '{이름} {의전팀} {팀장} {장례접수번호} {상담번호}', member: '{이름} {회원번호} {상담번호} {장례접수번호}', customer: '{이름} {고객번호} {상담번호} {장례접수번호}', funeral: '{이름} {상주} {고인} {상담번호} {장례접수번호}', inquiry: '{이름} {상담번호} {장례접수번호}' }[to] || '{이름} {상담번호}';
+  const dg = dialog(`기본 메시지 설정 · ${WHO}`, `<p class="hint" style="margin:0 0 12px">여기서 저장한 메시지는 <b>${WHO}</b> 화면의 문자 팝업에서만 고를 수 있습니다. 다른 화면과 섞이지 않습니다. 넣을 수 있는 값: <code>${VARS}</code></p><div data-list style="display:grid;gap:12px"></div><button type="button" class="btn btn-sm" data-add style="margin-top:12px">+ 메시지 추가</button>`, []);
+  dg.ov.querySelector('.dialog').style.maxWidth = '640px';
+  const list = $('[data-list]', dg.body);
+  const row = (c) => {
+    const r = h(`<div data-row style="border:1px solid var(--line2);border-radius:10px;padding:12px;display:grid;gap:8px"><div style="display:flex;gap:8px"><input class="inp" data-t placeholder="메시지 이름 (예: 출동 요청)" style="flex:1"><button type="button" class="btn btn-sm" data-del style="color:var(--bad)">삭제</button></div><textarea class="inp" data-x style="min-height:110px;height:auto;line-height:1.6;padding:10px 12px;font-family:inherit" placeholder="보낼 내용"></textarea></div>`);
+    r.dataset.id = c.id || ''; $('[data-t]', r).value = c.title || ''; $('[data-x]', r).value = c.text || '';
+    $('[data-del]', r).onclick = () => r.remove();
+    list.appendChild(r); return r;
+  };
+  const mine = (d.custom || []).filter((c) => (c.to || 'customer') === to);
+  mine.forEach(row); if (!mine.length) row({});
+  $('[data-add]', dg.body).onclick = () => $('[data-t]', row({})).focus();
+  $('.df', dg.ov).append(btn('취소', '', dg.close), btn('저장', 'btn-p', async () => {
+    const rows = $$('[data-row]', list).map((r) => ({ id: r.dataset.id, to, title: $('[data-t]', r).value.trim(), text: $('[data-x]', r).value.trim() })).filter((x) => x.title || x.text);
+    if (rows.some((x) => !x.title || !x.text)) return toast('메시지 이름과 내용을 모두 써 주세요', 1);
+    const others = (d.custom || []).filter((c) => (c.to || 'customer') !== to);
+    try {
+      const r = await api('/api/admin/custmsg', { method: 'PUT', body: { custom: [...others, ...rows] } });
+      const before = new Set((d.custom || []).map((c) => c.id));
+      d.custom = (r && r.custom) || (await api('/api/admin/custmsg')).custom || [];
+      const added = d.custom.filter((c) => (c.to || 'customer') === to && !before.has(c.id)).pop();
+      toast('기본 메시지를 저장했습니다'); dg.close(); done(added && added.id);
+    } catch (e) { toast(e.message, 1); }
+  }));
+}
 /** 연락처 옆 [문자][카톡] 작은 버튼 (표 안에서 눌러도 줄이 열리지 않음) */
 const msgBtns = (phone, name, extra = {}) => (String(phone || '').replace(/\D/g, '').length >= 7 ? ` <button type="button" class="btn btn-xs msg-ic" data-msg='${esc(JSON.stringify({ phone, name, ...extra }))}' title="문자·카톡 보내기" aria-label="문자·카톡 보내기"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.5-4.8A8 8 0 1 1 21 12z"/></svg></button>` : '');
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-msg]'); if (!b) return; e.preventDefault(); e.stopPropagation(); try { msgDialog(JSON.parse(b.dataset.msg)); } catch (err) { toast(err.message, 1); } }, true);
@@ -2454,8 +2490,8 @@ SCREENS.custmsg = async (root) => {
       <textarea class="inp" data-tpl rows="5" style="font-family:inherit;min-height:120px;height:auto;line-height:1.6;padding:10px 12px">${esc(d.tpl[k])}</textarea>
       <div class="hint" style="margin:0">넣을 수 있는 칸: ${esc(VARS[k])} · <a href="#" data-reset>처음 문구로</a></div></div>`));
   });
-  const cus = h(`<div style="display:grid;gap:10px;border-top:1px solid var(--line2);padding-top:16px"><b>저장해 두는 문구 <span class="hint" style="margin:0;font-weight:400">(연락처 옆 "문자·카톡" 버튼에서 골라 씁니다 · <b>고객용</b>은 상담신청·고객 DB·상주·회원에게만, <b>의전팀장용</b>은 의전팀 화면에서만 보입니다)</span></b><div data-cus style="display:grid;gap:10px"></div><div><button type="button" class="btn btn-sm" data-add>+ 문구 추가</button></div><div class="hint" style="margin:0">넣을 수 있는 칸: {이름} {의전팀} {팀장} {상담번호} {장례접수번호}</div></div>`);
-  const addRow = (c = { id: '', to: 'customer', title: '', text: '' }) => { const r = h(`<div data-row style="display:grid;grid-template-columns:150px 180px 1fr auto;gap:8px;align-items:start"><select class="sel" data-to title="이 문구를 쓸 곳"><option value="customer" ${(c.to || 'customer') === 'customer' ? 'selected' : ''}>고객용</option><option value="staff" ${c.to === 'staff' ? 'selected' : ''}>의전팀장용</option><option value="all" ${c.to === 'all' ? 'selected' : ''}>모두</option></select><input class="inp" data-t placeholder="문구 이름" value="${esc(c.title)}"><textarea class="inp" data-x style="min-height:80px;height:auto;line-height:1.6;padding:8px 10px;font-family:inherit">${esc(c.text)}</textarea><button type="button" class="btn btn-sm btn-d" data-del>삭제</button></div>`); r.dataset.id = c.id; $('[data-del]', r).onclick = () => r.remove(); $('[data-cus]', cus).appendChild(r); };
+  const cus = h(`<div style="display:grid;gap:10px;border-top:1px solid var(--line2);padding-top:16px"><b>저장해 두는 문구 <span class="hint" style="margin:0;font-weight:400">(연락처 옆 말풍선 버튼에서 골라 씁니다 · 고른 화면에서만 보이고 다른 화면과 섞이지 않습니다. 각 화면 문자 팝업의 ⚙에서도 관리할 수 있습니다)</span></b><div data-cus style="display:grid;gap:10px"></div><div><button type="button" class="btn btn-sm" data-add>+ 문구 추가</button></div><div class="hint" style="margin:0">넣을 수 있는 칸: {이름} {의전팀} {팀장} {상담번호} {장례접수번호}</div></div>`);
+  const addRow = (c = { id: '', to: 'customer', title: '', text: '' }) => { const r = h(`<div data-row style="display:grid;grid-template-columns:150px 180px 1fr auto;gap:8px;align-items:start"><select class="sel" data-to title="이 문구를 쓸 곳">${Object.entries(MSG_TO).map(([k, v]) => `<option value="${k}" ${(c.to || 'customer') === k ? 'selected' : ''}>${v}</option>`).join('')}</select><input class="inp" data-t placeholder="문구 이름" value="${esc(c.title)}"><textarea class="inp" data-x style="min-height:80px;height:auto;line-height:1.6;padding:8px 10px;font-family:inherit">${esc(c.text)}</textarea><button type="button" class="btn btn-sm btn-d" data-del>삭제</button></div>`); r.dataset.id = c.id; $('[data-del]', r).onclick = () => r.remove(); $('[data-cus]', cus).appendChild(r); };
   (d.custom || []).forEach(addRow); $('[data-add]', cus).onclick = () => addRow();
   $('.card-b', card).appendChild(cus);
   $$('[data-reset]', card).forEach((a) => (a.onclick = (e) => { e.preventDefault(); const k = a.closest('[data-k]').dataset.k; $('[data-tpl]', a.closest('[data-k]')).value = d.defaults[k]; }));

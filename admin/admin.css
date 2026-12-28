@@ -461,3 +461,5 @@ body.has-photo .drawer, body.has-photo .drawer.wide { width: 54vw; } /* 왼쪽 �
 .t td { word-break: keep-all; }
 .btn.msg-ic { padding: 0; width: 28px; height: 28px; min-height: 28px; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; margin-left: 4px; color: var(--accent, #a8834f); border-radius: 50%; }
 .btn.msg-ic:hover { background: var(--accent, #a8834f); color: #fff; }
+.dialog .dh .msg-gear { margin-left: auto; margin-right: 6px; padding: 0; width: 32px; display: inline-flex; align-items: center; justify-content: center; }
+.dialog .dh .msg-gear + [data-x] { margin-left: 0; }
