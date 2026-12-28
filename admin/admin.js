@@ -2546,9 +2546,9 @@ SCREENS.notify = async (root) => {
     { key: 'smsProvider', label: '문자 발송 업체', type: 'select', options: [['maillink', '메일링크 (maillink.co.kr)'], ['solapi', '솔라피 (SOLAPI)'], ['aligo', '알리고 (Aligo)']], hint: '여기서 고른 업체로 관리자 알림, 로그인 인증번호, 고객 안내 문자(가입·장례 접수·종료·회원증서)가 모두 나갑니다.' },
     { key: 'smsSender', label: '발신번호 (업체에 등록한 번호)', type: 'text', placeholder: '1668-0331' },
     { key: 'smsApiKey', label: 'API Key / 앱키(appkey)', type: 'text', inputType: 'password', hint: '저장하면 암호화해서 보관하고 다시 보여주지 않습니다. 채팅·메일로 주고받지 마세요.' },
-    { key: 'smsApiSecret', label: 'API Secret / 앱시크릿(appsecret)', type: 'text', inputType: 'password', hint: '솔라피·메일링크만 필요합니다.' },
+    { key: 'smsApiSecret', label: 'API Secret / 앱시크릿(appsecret)', type: 'text', inputType: 'password', hint: '업체에서 받은 비밀 키입니다. 채팅·메일로 주고받지 마세요.' },
     { key: 'smsTemplateId', label: '자동 문자 템플릿 ID (메일링크)', type: 'text', placeholder: 'AU-1234567', hint: '메일링크 → 자동메시징에서 "문자" 템플릿을 하나 만들고 그 ID(AU-숫자)를 넣습니다. 본문은 홈페이지가 보내는 내용으로 바뀌어 나갑니다.' },
-    { key: 'smsUserId', label: '아이디 (알리고)', type: 'text', hint: '알리고는 발송 서버 IP를 업체 사이트에 등록해야 합니다.' },
+    { key: 'smsUserId', label: '아이디 (알리고)', type: 'text' },
     { type: 'note', html: '<div class="hint" style="margin:0;line-height:1.7"><b>메일링크 처음 설정 (한 번만)</b><br>① 메일링크 로그인 → <a href="https://www.maillink.co.kr/app/openapi/rest_signup.jsp" target="_blank" rel="noopener">REST API 이용신청</a>에서 앱키·앱시크릿 발급<br>② 같은 화면 <b>접속 허용 IP</b>에 홈페이지 서버 IP <b>104.105.149.220</b> 등록<br>③ <b>문자 발신번호 관리</b>에 위 발신번호가 등록돼 있는지 확인<br>④ <b>자동메시징 → 등록</b>에서 문자 템플릿 하나 만들기 → ID(AU-…)를 위 칸에<br>⑤ 저장 후 <b>테스트 문자 보내기</b></div>' },
   ], c);
   const sel = new Set(c.types || []);
@@ -2559,10 +2559,16 @@ SCREENS.notify = async (root) => {
   const save = (vals) => api('/api/admin/notify', { method: 'PUT', body: { ...vals, emailOn: false } }); // 담당자 메일 알림은 쓰지 않음 (문자만)
   const run = (fn, ok) => async () => { try { await fn(); toast(ok); SCREENS.notifyLog && SCREENS.notifyLog(); } catch (e) { toast(e.message, 1); } };
   root.appendChild(mk('기본', '새 상담이 들어오면 알릴지, 어떤 상담을 알릴지', fBasic, [btn('저장', 'btn-p', run(() => save(basicVals()), '저장했습니다'))]));
-  root.appendChild(mk('문자 (메일링크)', '법인폰 알림 · 고객 안내 문자 · 로그인 인증번호가 모두 여기로 나갑니다', fSms, [
+  root.appendChild(mk('문자', '법인폰 알림 · 고객 안내 문자 · 로그인 인증번호가 모두 여기로 나갑니다', fSms, [
     btn('테스트 문자 보내기', '', run(async () => { await save(fSms.get()); await api('/api/admin/notify/test', { method: 'POST', body: { kind: 'sms' } }); }, '테스트 문자를 보냈습니다')),
     btn('문자 설정 저장', 'btn-p', run(() => save(fSms.get()), '문자 설정을 저장했습니다')),
   ]));
+  // 고른 문자 업체에 필요한 칸만 보이기 (다른 업체로 바꿀 수 있게 업체별 칸은 아래쪽에)
+  const PV = { maillink: ['smsApiKey', 'smsApiSecret', 'smsTemplateId', '_ml'], solapi: ['smsApiKey', 'smsApiSecret'], aligo: ['smsApiKey', 'smsUserId'] };
+  const pvSel = $('[data-key="smsProvider"] select', fSms.el);
+  const notes = $$('.full', fSms.el).filter((x) => /메일링크 처음 설정/.test(x.textContent));
+  const syncPv = () => { const on = PV[pvSel.value] || []; ['smsApiKey', 'smsApiSecret', 'smsTemplateId', 'smsUserId'].forEach((k) => { const w = $(`[data-key="${k}"]`, fSms.el); if (w) w.hidden = !on.includes(k); }); notes.forEach((n) => (n.hidden = !on.includes('_ml'))); };
+  if (pvSel) { pvSel.addEventListener('change', syncPv); syncPv(); }
   const lc = h('<div class="card" style="margin-top:16px"><div class="card-h"><h3>최근 발송 기록</h3></div><div class="tw"><table class="t"><thead><tr><th>일시</th><th>구분</th><th>대상</th><th>문자</th></tr></thead><tbody></tbody></table></div></div>');
   root.appendChild(lc);
   const res = (v) => (String(v).startsWith('성공') ? pill('성공', { 성공: 'ok' }) : v === '-' ? '<span class="hint" style="margin:0">-</span>' : `<span style="color:var(--bad)">${esc(v)}</span>`);
