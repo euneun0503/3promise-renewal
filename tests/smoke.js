@@ -68,6 +68,39 @@ const lg = await call(`/api/admin/customers/${cu.body.id}/log`, { method: 'POST'
       const lg2 = await call('/api/admin/partners/' + cp.body.partner.id + '/log', { method: 'POST', body: JSON.stringify({ text: '계약서 초안 전달' }) }); assert.equal(lg2.body.logs[0].text, '계약서 초안 전달', '처리 내역이 남음');
       const pl = await call('/api/admin/partners'); assert.equal(pl.status, 200); assert.ok(pl.body.some((x) => x.name === '㈜테스트'), '제휴 법인 목록에 보임');
       const np = await call('/api/admin/partners', { method: 'POST', body: JSON.stringify({ name: '㈜직접등록', contactName: '홍담당', contactPhone: '010-3333-4444' }) }); assert.equal(np.status, 200); assert.equal(np.body.status, '협의중'); }
+    { // 제휴 법인 포털: 아이디=사업자등록번호, 처음 비밀번호=뒷자리 5자리, 최대 2개, 초기화 요청→승인
+      const P = (await call('/api/admin/partners')).body.find((x) => x.name === '㈜직접등록');
+      assert.equal((await call(`/api/admin/partners/${P.id}/accounts`, { method: 'POST', body: JSON.stringify({ name: '홍담당' }) })).status, 400, '사업자등록번호 없으면 못 만듦');
+      await call('/api/admin/partners/' + P.id, { method: 'PUT', body: JSON.stringify({ bizNo: '123-45-67890' }) });
+      const a1 = await call(`/api/admin/partners/${P.id}/accounts`, { method: 'POST', body: JSON.stringify({ name: '홍담당' }) }); assert.equal(a1.status, 200); assert.equal(a1.body.account.username, '1234567890');
+      const a2 = await call(`/api/admin/partners/${P.id}/accounts`, { method: 'POST', body: JSON.stringify({ name: '김담당' }) }); assert.equal(a2.body.account.username, '1234567890-2');
+      assert.equal((await call(`/api/admin/partners/${P.id}/accounts`, { method: 'POST', body: JSON.stringify({}) })).status, 400, '법인당 최대 2개');
+      let pck = ''; const pc = async (u, opt = {}) => { const r = await fetch(base + u, { ...opt, headers: { 'Content-Type': 'application/json', cookie: pck } }); const sc = r.headers.get('set-cookie'); if (sc) pck = sc.split(';')[0]; return { status: r.status, body: await r.json().catch(() => null) }; };
+      assert.equal((await pc('/api/partner/login', { method: 'POST', body: JSON.stringify({ username: '123-45-67890', password: 'wrong' }) })).status, 401);
+      const li = await pc('/api/partner/login', { method: 'POST', body: JSON.stringify({ username: '123-45-67890', password: '67890' }) }); assert.equal(li.status, 200, '사업자번호(하이픈 포함) + 뒷자리 5자리로 로그인'); assert.equal(li.body.mustChange, true);
+      assert.equal((await pc('/api/partner/requests', { method: 'POST', body: JSON.stringify({ kind: 'dispatch', fields: {} }) })).status, 403, '비밀번호 바꾸기 전엔 접수 안 됨');
+      assert.equal((await pc('/api/partner/password', { method: 'POST', body: JSON.stringify({ current: '67890', next: 'short' }) })).status, 400);
+      assert.equal((await pc('/api/partner/password', { method: 'POST', body: JSON.stringify({ current: '67890', next: 'NewPass2027' }) })).status, 200);
+      const me = await pc('/api/partner/me'); assert.equal(me.body.partner.name, '㈜직접등록'); assert.ok(me.body.kinds.wreath && me.body.kinds.staff, '근조·인력 접수 종류');
+      assert.equal((await pc('/api/partner/requests', { method: 'POST', body: JSON.stringify({ kind: 'dispatch', fields: { chief: '김상주' } }) })).status, 400, '필수 칸 확인');
+      const rq = await pc('/api/partner/requests', { method: 'POST', body: JSON.stringify({ kind: 'dispatch', fields: { deceased: '김고인', chief: '김상주', chiefPhone: '010-8888-1212', place: '서울대병원' } }) }); assert.equal(rq.status, 200);
+      const wr = await pc('/api/partner/requests', { method: 'POST', body: JSON.stringify({ kind: 'wreath', fields: { hall: '서울대병원 장례식장', item: '근조화환 3단', ribbon: '㈜직접등록 임직원 일동', applicant: '홍담당', applicantPhone: '010-3333-4444' } }) }); assert.equal(wr.status, 200);
+      const iq = (await call('/api/admin/inquiries')).body.find((x) => x.no === rq.body.no); assert.equal(iq.category, '법인제휴'); assert.equal(iq.partnerId, P.id); assert.equal(iq.partnerName, '㈜직접등록'); assert.equal(iq.type, '긴급접수');
+      const mine = await pc('/api/partner/requests'); assert.equal(mine.body.length, 2, '우리 법인 접수만 보임'); assert.ok(mine.body.some((x) => x.kind === '근조 접수'));
+      // 비밀번호 분실 → 초기화 요청 → 관리자 승인 → 다시 뒷자리 5자리
+      assert.equal((await pc('/api/partner/reset-request', { method: 'POST', body: JSON.stringify({ username: '1234567890' }) })).status, 200);
+      assert.equal((await call('/api/admin/partners')).body.find((x) => x.id === P.id).resetPending, 1, '관리자 목록에 초기화 요청 표시');
+      const ac = (await call(`/api/admin/partners/${P.id}/accounts`)).body.accounts.find((x) => x.username === '1234567890'); assert.ok(ac.resetRequestedAt);
+      assert.equal((await call(`/api/admin/partners/${P.id}/accounts/${ac.id}/reset`, { method: 'POST' })).status, 200);
+      assert.equal((await pc('/api/partner/me')).status, 401, '초기화하면 접속이 끊김');
+      assert.equal((await pc('/api/partner/login', { method: 'POST', body: JSON.stringify({ username: '1234567890', password: 'NewPass2027' }) })).status, 401);
+      const li2 = await pc('/api/partner/login', { method: 'POST', body: JSON.stringify({ username: '1234567890', password: '67890' }) }); assert.equal(li2.status, 200); assert.equal(li2.body.mustChange, true);
+      assert.equal((await call('/api/admin/partners')).body.find((x) => x.id === P.id).resetPending, 0);
+      await call(`/api/admin/partners/${P.id}/accounts/${ac.id}`, { method: 'PUT', body: JSON.stringify({ active: false }) });
+      assert.equal((await pc('/api/partner/me')).status, 401, '계정을 끄면 바로 로그아웃');
+      await call('/api/admin/partners/' + P.id, { method: 'DELETE' });
+      assert.equal((await call(`/api/admin/partners/${P.id}/accounts`)).status, 404);
+    }
     { const lg = await call('/api/admin/inquiries/' + gen.body.id + '/log', { method: 'POST', body: JSON.stringify({ text: '전체 장례비용 문의 요청, 서울 중구' }) }); assert.equal(lg.body.logs[0].text, '전체 장례비***', 'OTP 없이 접속하면 메모는 앞 6자만'); assert.ok(/^상태 변경/.test(lg.body.logs[1].text), '상태 변경 기록은 그대로'); const again = await call('/api/admin/inquiries/' + gen.body.id, { method: 'PUT', body: JSON.stringify({ status: '상담완료', logs: [] }) }); assert.equal(again.body.logs.length, 3, '화면에서 저장해도 메모가 지워지지 않음'); }
     assert.equal(gen.body.category, '일반상담'); assert.equal(gen.body.type, '긴급접수');
     const all = (await call('/api/admin/inquiries')).body; assert.ok(all.every((x) => ['일반상담', '플러스회원', '법인제휴'].includes(x.category)), '예전 상담도 구분이 채워짐');

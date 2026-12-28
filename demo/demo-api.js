@@ -75,6 +75,7 @@ function visibleMenus(db) {
   const dgt = (v) => String(v || '').replace(/\D/g, '');
   const isPlus = (ph) => (db.members || []).some((x) => x.status === '정상' && dgt(x.phone) && dgt(x.phone) === dgt(ph));
   const demoClassify = (it, want) => { if (it.type === '법인제휴') { it.category = '법인제휴'; it.type = '사전상담'; } else if (!['일반상담', '플러스회원', '법인제휴'].includes(it.category)) it.category = ['일반상담', '플러스회원', '법인제휴'].includes(want) ? want : '일반상담'; if (it.category === '일반상담' && isPlus(it.phone)) it.category = '플러스회원'; return it; };
+  ready.then(() => { if (!Array.isArray(db.partners) || !db.partners.length) { db.partners = [{ id: 'par_s1', no: 'CP0001', name: '㈜샘플산업', bizType: '제조업', contactName: '이철수', contactDept: '인사팀 과장', contactPhone: '010-0000-3333', contactEmail: '', status: '제휴중', benefit: '임직원·가족 장례비 10% 할인 (샘플)', terms: '임직원 복지 제휴 (샘플 데이터)', startDate: '2027-01-01', endDate: '2027-12-31', memo: '', inquiryIds: [], logs: [], createdAt: now(), updatedAt: now() }]; save(); } });
   ready.then(() => { const IM = { 신규: '접수', 계약: '장례예정', 장례진행: '장례중' }, CM = { 상담고객: '상담중', 계약고객: '장례예정', 장례진행: '장례중', 장례완료: '완료' }; (db.inquiries || []).forEach((i) => { if (!i.category) demoClassify(i, ''); if (IM[i.status]) i.status = IM[i.status]; }); (db.customers || []).forEach((c) => { if (CM[c.status]) c.status = CM[c.status]; }); (db.staff || []).forEach((x) => { if (!x.teamName) x.teamName = `${x.name || ''}팀`; if (Array.isArray(x.regions) && x.regions.some((r) => /경기(남부|북부)?$/.test(r))) x.regions = [...new Set(x.regions.map((r) => (/^경기/.test(r) ? '경기도' : r)))]; }); (db.funerals || []).forEach((f) => { if (f.staffId && !f.staffTeam) { const t = (db.staff || []).find((x) => x.id === f.staffId); if (t) f.staffTeam = t.teamName; } }); });
   const act = (a, info) => { if (!info) return; db.activity = db.activity || []; db.activity.unshift({ id: uid('act_'), at: now(), adminId: a ? a.id : '', username: a ? a.username : info.username || '', name: a ? a.name || a.username : '', ip: '데모', action: info.action, menu: info.menu || '', target: String(info.target || '').slice(0, 120) }); if (db.activity.length > 5000) db.activity.length = 5000; save(); };
   const seenRead = {};
@@ -177,6 +178,42 @@ function visibleMenus(db) {
     }
     if ((m = path.match(/^\/api\/membership\/orders\/([\w-]+)$/))) { const o = (db.memberOrders || []).find((x) => x.moid === m[1]); if (!o) return err('주문 정보를 찾을 수 없습니다.', 404); const n = o.applicant.name; return json({ moid: o.moid, status: o.status, amount: o.amount, goodsName: o.goodsName, name: n.slice(0, 1) + '○' + (n.length > 2 ? n.slice(-1) : ''), paidAt: o.paidAt || '', receiptUrl: '', failMsg: '', doneMessage: (db.membership || {}).doneMessage }); }
     if (path.startsWith('/api/cert/')) { try { return json({ ...JSON.parse(unb64u(path.slice(10))), template: (db.settings || {}).certTemplate || '/img/cert/cert_template.jpg' }); } catch { return err('회원증서를 찾을 수 없습니다.', 404); } }
+    /* ----- 제휴 법인 포털 (데모: 샘플 계정 partner / partner1234) ----- */
+    if (path.startsWith('/api/partner/')) {
+      db.partnerUsers = db.partnerUsers || [];
+      if (!db.partnerUsers.length && (db.partners || []).some((x) => x.id === 'par_s1')) { const sp = db.partners.find((x) => x.id === 'par_s1'); if (!sp.bizNo) sp.bizNo = '123-45-67890'; db.partnerUsers.push({ id: 'pu_s1', partnerId: 'par_s1', username: '1234567890', name: '이담당', phone: '010-0000-3333', pw: 'Sample2027', mustChange: false, active: true, createdAt: now() }); }
+      const PK = {
+        dispatch: { label: '출동 접수', type: '긴급접수', main: 'chief', phone: 'chiefPhone', fields: { deceased: '고인', chief: '상주', chiefPhone: '상주 연락처', relation: '임직원과의 관계', place: '임종·안치 장소', region: '지역', memo: '전할 말' }, need: ['chief', 'chiefPhone'] },
+        wreath: { label: '근조 접수', type: '근조', main: 'applicant', phone: 'applicantPhone', fields: { hall: '장례식장', room: '호실', deceased: '고인', chief: '상주', item: '품목', qty: '수량', ribbon: '리본 문구(보내는 분)', arrive: '도착 희망', applicant: '신청자', applicantPhone: '신청자 연락처', memo: '전할 말' }, need: ['hall', 'item', 'ribbon', 'applicant', 'applicantPhone'] },
+        consult: { label: '장례상담 접수', type: '사전상담', main: 'target', phone: 'targetPhone', fields: { target: '상담 받을 분', targetPhone: '연락처', relation: '임직원과의 관계', interest: '궁금한 내용', region: '지역', memo: '자세한 내용' }, need: ['target', 'targetPhone'] },
+        supplies: { label: '일회용품 접수', type: '일회용품', main: 'applicant', phone: 'applicantPhone', fields: { hall: '장례식장', room: '호실', guests: '예상 조문객(명)', sets: '세트 수', arrive: '배송 희망', applicant: '받는 분', applicantPhone: '받는 분 연락처', memo: '전할 말' }, need: ['hall', 'applicant', 'applicantPhone'] },
+        staff: { label: '장례인력 접수', type: '장례인력', main: 'applicant', phone: 'applicantPhone', fields: { hall: '장례식장', room: '호실', role: '필요 인력', people: '인원(명)', from: '시작', to: '종료', applicant: '신청자', applicantPhone: '신청자 연락처', memo: '전할 말' }, need: ['hall', 'role', 'applicant', 'applicantPhone'] },
+        etc: { label: '기타 접수', type: '기타', main: 'applicant', phone: 'applicantPhone', fields: { title: '요청 내용(한 줄)', hall: '장소', applicant: '신청자', applicantPhone: '신청자 연락처', memo: '자세한 내용' }, need: ['title', 'applicant', 'applicantPhone'] },
+      };
+      const bizD = (v) => String(v || '').replace(/\D/g, ''); const normId = (v) => { const t = String(v || '').replace(/\s/g, ''); const mm = t.match(/^(.*)-([2-9])$/); return mm && bizD(mm[1]).length === 10 ? bizD(mm[1]) + '-' + mm[2] : bizD(t); };
+      const sub = path.slice(13);
+      if (sub === 'login' && method === 'POST') {
+        const u = db.partnerUsers.find((x) => x.username === normId(body.username) && x.active !== false); const pp = u && (db.partners || []).find((x) => x.id === u.partnerId);
+        if (!u || u.pw !== String(body.password || '') || !pp || pp.status === '종료') return err('아이디 또는 비밀번호가 올바르지 않습니다.', 401);
+        localStorage.setItem('demo_partner', u.id); u.lastLogin = now(); save(); return json({ ok: true, mustChange: !!u.mustChange });
+      }
+      if (sub === 'logout') { localStorage.removeItem('demo_partner'); return json({ ok: true }); }
+      if (sub === 'reset-request') { const id = normId(body.username); if (bizD(id).length < 10) return err('사업자등록번호 10자리를 적어 주세요.'); const u = db.partnerUsers.find((x) => x.username === id && x.active !== false); const pp = u && (db.partners || []).find((x) => x.id === u.partnerId); if (u && pp && !u.resetRequestedAt) { u.resetRequestedAt = now(); pp.resetPending = db.partnerUsers.filter((x) => x.partnerId === pp.id && x.resetRequestedAt).length; pp.logs = [{ at: now(), by: pp.name + ' (포털)', text: '비밀번호 초기화 요청 · 아이디 ' + u.username }, ...(pp.logs || [])]; pp.updatedAt = now(); save(); } return json({ ok: true }); }
+      const pu = db.partnerUsers.find((x) => x.id === localStorage.getItem('demo_partner') && x.active !== false); const P = pu && (db.partners || []).find((x) => x.id === pu.partnerId);
+      if (!pu || !P || P.status === '종료') return err('로그인이 필요합니다.', 401);
+      if (sub === 'password') { if (String(body.current || '') !== pu.pw) return err('지금 비밀번호가 맞지 않습니다.'); const n = String(body.next || ''); if (n.length < 8 || !/[A-Za-z]/.test(n) || !/\d/.test(n)) return err('새 비밀번호는 영문과 숫자를 섞어 8자 이상으로 정해 주세요.'); pu.pw = n; pu.mustChange = false; save(); return json({ ok: true }); }
+      if (sub === 'me') return json({ user: { name: pu.name, phone: pu.phone || '', username: pu.username, mustChange: !!pu.mustChange }, partner: { no: P.no, name: P.name, status: P.status, startDate: P.startDate || '', endDate: P.endDate || '', benefit: P.benefit || '', terms: P.terms || '' }, contact: { consult: db.settings.phoneConsult || '1668-0331', emergency: db.settings.phoneEmergency || '1668-0332' }, kinds: Object.fromEntries(Object.entries(PK).map(([k, v]) => [k, { label: v.label, fields: v.fields, need: v.need }])) });
+      if (pu.mustChange) return json({ error: '먼저 비밀번호를 바꿔 주세요.', mustChange: true }, 403);
+      if (sub === 'requests' && method === 'POST') {
+        const K = PK[body.kind]; if (!K) return err('접수 종류를 골라 주세요.'); const f = body.fields || {}, v = {}; Object.keys(K.fields).forEach((k) => { v[k] = String(f[k] ?? '').trim(); });
+        const miss = K.need.filter((k) => !v[k]); if (miss.length) return err(`${miss.map((k) => K.fields[k]).join(', ')}을(를) 적어 주세요.`);
+        const lines = Object.entries(K.fields).filter(([k]) => v[k] && k !== K.main && k !== K.phone).map(([k, l]) => `${l}: ${v[k]}`);
+        const it = { id: uid('inq_'), no: 'Q' + today().replace(/-/g, '') + '-' + String(db.inquiries.length + 1).padStart(4, '0'), name: v[K.main], phone: v[K.phone], type: K.type, product: '', region: v.region || v.hall || '', message: `[${K.label}] ${P.name}\n${lines.join('\n')}`, source: '제휴 법인 포털', category: '법인제휴', partnerId: P.id, partnerName: P.name, partnerKind: K.label, requestedBy: pu.name || pu.username, status: '접수', manager: '', logs: [], createdAt: now(), updatedAt: now() };
+        db.inquiries.unshift(it); P.inquiryIds = [it.id, ...(P.inquiryIds || [])]; P.logs = [{ at: now(), by: `${P.name} ${pu.name || pu.username}`, text: `${K.label} ${it.no} (포털)` }, ...(P.logs || [])]; P.updatedAt = now(); save(); return json({ ok: true, no: it.no });
+      }
+      if (sub === 'requests') return json(db.inquiries.filter((i) => i.partnerId === P.id && i.source === '제휴 법인 포털').map((i) => ({ no: i.no, at: i.createdAt, kind: i.partnerKind || i.type, status: i.status, by: i.requestedBy || '' })));
+      return err('없는 경로', 404);
+    }
     if (!path.startsWith('/api/admin/')) return err('없는 경로', 404);
     if (!logged()) return err('로그인이 필요합니다.', 401);
     const A = admin();
@@ -363,6 +400,23 @@ function visibleMenus(db) {
       const o = {}; db.inquiries.forEach((i) => { const c = db.customers.find((x) => x.id === i.customerId) || db.customers.find((x) => linkC(x, i)); const fs = liveF().filter((f) => (c && linkC(c, f)) || phonesOf(f).some((x) => phonesOf(i).includes(x)));
         o[i.id] = { customerId: c ? c.id : '', customerNo: c ? c.no : '', funerals: fs.length, state: fState(fs), prior: db.inquiries.filter((j) => j !== i && phonesOf(j).some((x) => phonesOf(i).includes(x))).length, member: isPlus(i.phone) }; });
       return json(o);
+    }
+    if ((m = path.match(/^\/api\/admin\/partners\/([^/]+)\/accounts(?:\/([^/]+)(\/reset|\/deny)?)?$/))) {
+      const P = (db.partners || []).find((x) => x.id === m[1]); if (!P) return err('없음', 404); db.partnerUsers = db.partnerUsers || [];
+      const bz = String(P.bizNo || '').replace(/\D/g, ''); const sync = () => { P.resetPending = db.partnerUsers.filter((x) => x.partnerId === P.id && x.resetRequestedAt).length; };
+      const pub = (u) => ({ id: u.id, username: u.username, name: u.name || '', phone: u.phone || '', active: u.active !== false, mustChange: !!u.mustChange, lastLogin: u.lastLogin || '', resetRequestedAt: u.resetRequestedAt || '' });
+      if (!m[2] && method === 'GET') return json({ max: 2, accounts: db.partnerUsers.filter((u) => u.partnerId === P.id).map(pub) });
+      if (!m[2] && method === 'POST') {
+        const mine = db.partnerUsers.filter((u) => u.partnerId === P.id); if (mine.length >= 2) return err('계정은 법인마다 최대 2개까지 만들 수 있습니다.');
+        if (bz.length !== 10) return err('먼저 법인 정보에 사업자등록번호 10자리를 넣고 저장해 주세요.');
+        const un = mine.some((u) => u.username === bz) ? bz + '-2' : bz; if (db.partnerUsers.some((u) => u.username === un)) return err('같은 사업자등록번호로 만든 계정이 다른 법인에 있습니다.');
+        const u = { id: uid('pu_'), partnerId: P.id, username: un, name: String(body.name || '').trim(), phone: String(body.phone || '').trim(), pw: bz.slice(-5), mustChange: true, active: true, createdAt: now() }; db.partnerUsers.push(u); save(); return json({ account: pub(u) });
+      }
+      const u = db.partnerUsers.find((x) => x.id === m[2] && x.partnerId === P.id); if (!u) return err('계정이 없습니다.', 404);
+      if (m[3] === '/reset') { if (bz.length !== 10) return err('법인 정보에 사업자등록번호 10자리가 없어 초기화할 수 없습니다.'); const asked = !!u.resetRequestedAt; u.pw = bz.slice(-5); u.mustChange = true; delete u.resetRequestedAt; sync(); P.logs = [{ at: now(), by: A.name, text: (asked ? '초기화 요청 승인' : '비밀번호 초기화') + ' · 아이디 ' + u.username }, ...(P.logs || [])]; P.updatedAt = now(); if (localStorage.getItem('demo_partner') === u.id) localStorage.removeItem('demo_partner'); save(); return json({ account: pub(u) }); }
+      if (m[3] === '/deny') { delete u.resetRequestedAt; sync(); save(); return json({ account: pub(u) }); }
+      if (method === 'PUT') { if ('active' in body) u.active = !!body.active; if ('name' in body) u.name = body.name; if ('phone' in body) u.phone = body.phone; save(); return json({ account: pub(u) }); }
+      if (method === 'DELETE') { db.partnerUsers = db.partnerUsers.filter((x) => x.id !== u.id); sync(); save(); return json({ ok: true }); }
     }
     if ((m = path.match(/^\/api\/admin\/partners\/([^/]+)\/log$/))) {
       const c = (db.partners || []).find((x) => x.id === m[1]); if (!c) return err('없음', 404);

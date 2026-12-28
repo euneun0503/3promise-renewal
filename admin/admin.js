@@ -542,6 +542,45 @@ const STAFF_XL = [['teamName', '의전팀 이름', 16], ['name', '의전팀장 �
 const STAFF_ROLES = ['의전팀장', '부팀장', '입관보조', '접객도우미', '상담사'], STAFF_ST = ['대기', '출동중', '휴무'];
 /* ===== 제휴 법인: 처리 내역 · 연결된 법인제휴 상담 ===== */
 const PAR_ST = ['협의중', '제휴중', '보류', '종료'];
+/** 제휴 법인 포털 계정 (법인마다 기본 1개 · 최대 2개)
+ *  아이디 = 사업자등록번호 (두 번째는 -2), 처음 비밀번호 = 사업자등록번호 뒷자리 5자리 */
+function partnerAccounts(d) {
+  const el = h('<div class="card" style="margin-bottom:16px"><div class="card-h"><h3>포털 계정</h3><span class="sp"></span><a class="hint" href="../partner.html" target="_blank" rel="noopener">제휴 법인 포털 열기 ↗</a></div><div class="card-b"></div></div>');
+  const body = $('.card-b', el);
+  if (!d || !d.id) { body.innerHTML = '<p class="hint" style="margin:0">먼저 저장하면 담당자 계정을 만들 수 있습니다.</p>'; return el; }
+  const biz = String(d.bizNo || '').replace(/\D/g, '');
+  const fmtBiz = (v) => String(v).replace(/^(\d{3})(\d{2})(\d{5})(-\d)?$/, '$1-$2-$3$4');
+  const draw = async () => {
+    let r; try { r = await api(`/api/admin/partners/${d.id}/accounts`); } catch (e) { body.innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
+    const fmt = (v) => { const t = new Date(v); return v && !isNaN(t) ? `${t.getFullYear()}.${String(t.getMonth() + 1).padStart(2, '0')}.${String(t.getDate()).padStart(2, '0')} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}` : '아직 없음'; };
+    body.innerHTML = `<p class="hint" style="margin:0 0 12px">아이디는 <b>사업자등록번호</b>, 처음 비밀번호는 <b>사업자등록번호 뒷자리 5자리</b>입니다. 처음 들어오면 새 비밀번호로 바꾸게 됩니다.</p>
+      ${r.accounts.length ? `<div style="display:grid;gap:10px">${r.accounts.map((a) => `<div data-acc="${esc(a.id)}" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid ${a.resetRequestedAt ? 'var(--warn)' : 'var(--line2)'};background:${a.resetRequestedAt ? 'var(--warn-bg)' : '#fff'};border-radius:10px;padding:10px 12px">
+        <div style="flex:1;min-width:200px"><b>${esc(fmtBiz(a.username))}</b> ${a.resetRequestedAt ? pill('초기화 요청', { '초기화 요청': 'warn' }) : ''} ${a.active ? (a.mustChange ? pill('처음 비밀번호', { '처음 비밀번호': '' }) : pill('사용 중', { '사용 중': 'ok' })) : pill('꺼짐', { 꺼짐: '' })}
+          <div class="sub">${esc(maskN(a.name) || '담당자 이름 없음')}${a.phone ? ' · ' + esc(maskP(a.phone)) : ''} · 최근 로그인 ${fmt(a.lastLogin)}${a.resetRequestedAt ? ' · 요청 ' + fmt(a.resetRequestedAt) : ''}</div></div>
+        ${a.resetRequestedAt ? '<button type="button" class="btn btn-sm btn-p" data-act="reset">승인 (초기화)</button><button type="button" class="btn btn-sm" data-act="deny">거절</button>' : '<button type="button" class="btn btn-sm" data-act="reset">비밀번호 초기화</button>'}
+        <button type="button" class="btn btn-sm" data-act="toggle">${a.active ? '끄기' : '켜기'}</button><button type="button" class="btn btn-sm" data-act="del" style="color:var(--bad)">삭제</button></div>`).join('')}</div>` : '<p class="hint" style="margin:0 0 4px">아직 계정이 없습니다. 계정을 만들면 담당자가 로그인해서 제휴 내용을 보고 출동·근조·장례상담·일회용품·장례인력·기타 접수를 할 수 있습니다.</p>'}
+      ${r.accounts.length < r.max ? (biz.length === 10 ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center"><span class="hint" style="margin:0">새 아이디 <b>${esc(fmtBiz(r.accounts.some((a) => a.username === biz) ? biz + '-2' : biz))}</b></span><input class="inp" data-n placeholder="담당자 이름" style="width:140px"><input class="inp" data-ph placeholder="담당자 연락처" style="width:160px"><button type="button" class="btn btn-p" data-add>계정 만들기</button></div><p class="hint" style="margin:6px 0 0">법인마다 최대 ${r.max}개 · 지금 ${r.accounts.length}개</p>` : '<p class="hint" style="margin:10px 0 0;color:var(--bad)">계정을 만들려면 아래 법인 정보에 <b>사업자등록번호 10자리</b>를 넣고 저장해 주세요.</p>') : `<p class="hint" style="margin:10px 0 0">법인마다 최대 ${r.max}개까지 만들 수 있습니다 (모두 사용 중).</p>`}`;
+    const add = $('[data-add]', body);
+    if (add) add.onclick = async () => { try { const x = await api(`/api/admin/partners/${d.id}/accounts`, { method: 'POST', body: { name: $('[data-n]', body).value, phone: $('[data-ph]', body).value } }); toast(`계정을 만들었습니다 · 아이디 ${fmtBiz(x.account.username)} / 처음 비밀번호는 사업자등록번호 뒷자리 5자리`); draw(); } catch (e) { toast(e.message, 1); } };
+    $$('[data-acc]', body).forEach((row) => {
+      const id = row.dataset.acc, acc = r.accounts.find((a) => a.id === id);
+      row.onclick = async (e) => {
+        const act = e.target.closest('[data-act]')?.dataset.act; if (!act) return;
+        try {
+          if (act === 'reset') { if (!(await confirmBox(`${fmtBiz(acc.username)} 계정의 비밀번호를 사업자등록번호 뒷자리 5자리로 초기화할까요?\n담당자는 들어오면 새 비밀번호로 바꾸게 됩니다.`))) return; await api(`/api/admin/partners/${d.id}/accounts/${id}/reset`, { method: 'POST' }); toast('비밀번호를 초기화했습니다'); refreshPartnerBadge(); }
+          if (act === 'deny') { await api(`/api/admin/partners/${d.id}/accounts/${id}/deny`, { method: 'POST' }); refreshPartnerBadge(); }
+          if (act === 'toggle') await api(`/api/admin/partners/${d.id}/accounts/${id}`, { method: 'PUT', body: { active: !acc.active } });
+          if (act === 'del') { if (!(await confirmBox(`${fmtBiz(acc.username)} 계정을 삭제할까요?`))) return; await api(`/api/admin/partners/${d.id}/accounts/${id}`, { method: 'DELETE' }); refreshPartnerBadge(); }
+          draw();
+        } catch (er) { toast(er.message, 1); }
+      };
+    });
+  };
+  draw();
+  return el;
+}
+/** 왼쪽 메뉴 "제휴 법인 DB" 옆 숫자 = 비밀번호 초기화 요청 수 */
+const refreshPartnerBadge = () => { if (ACCESS.can(ME, 'partners')) safeList('partners').then((ps) => paintCnt('partners', ps.reduce((n, x) => n + (Number(x.resetPending) || 0), 0))).catch(() => {}); };
 function partnerHistory(d) {
   const el = h('<div class="card" style="margin-bottom:16px"><div class="card-h"><h3>처리 내역</h3><span class="sp"></span><span class="hint" data-upd></span></div><div class="card-b"></div></div>');
   const body = $('.card-b', el);
@@ -1166,7 +1205,7 @@ const R = {
     desc: '제휴했거나 협의 중인 법인을 모아 봅니다. 담당자·연락처·<b>제휴 내용</b>을 적고, 연락할 때마다 <b>처리 내역</b>을 남기면 최근 업데이트 순으로 정리됩니다. 상담신청의 <b>법인제휴</b> 상담에서 "제휴 법인 등록"을 누르면 여기로 옮겨집니다.',
     filters: [{ key: 'status', label: '제휴 상태', options: PAR_ST }],
     statusBoard: { key: 'status', items: PAR_ST, tone: { 협의중: 'warn', 제휴중: 'ok', 보류: '', 종료: 'bad' } },
-    sort: (a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''),
+    sort: (a, b) => (Number(b.resetPending) || 0) - (Number(a.resetPending) || 0) || (b.updatedAt || '').localeCompare(a.updatedAt || ''),
     columns: [
       { label: '제휴 상태', render: (r) => pill(r.status || '협의중', { 협의중: 'warn', 제휴중: 'ok', 보류: '', 종료: 'bad' }) },
       { label: '번호', render: (r) => `<span class="no-s">${esc(r.no || '')}</span>` },
@@ -1174,13 +1213,14 @@ const R = {
       { label: '담당자', render: (r) => `<span style="white-space:nowrap">${esc(maskN(r.contactName))}</span>${r.contactDept ? `<div class="sub">${esc(r.contactDept)}</div>` : ''}` },
       { label: '연락처', render: (r) => `<span style="white-space:nowrap">${esc(maskP(r.contactPhone))}${msgBtns(r.contactPhone, r.contactName, { label: '제휴 법인', to: 'partner', vars: { 법인: r.name || '' } })}</span>` },
       { label: '제휴 내용', render: (r) => `<div style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.benefit || r.terms || '-')}</div>${r.startDate || r.endDate ? `<div class="sub">${esc(r.startDate || '')} ~ ${esc(r.endDate || '')}</div>` : ''}` },
+      { label: '포털', render: (r) => (r.resetPending ? pill(`초기화 요청 ${r.resetPending}`, { [`초기화 요청 ${r.resetPending}`]: 'warn' }) : '<span class="sub">-</span>') },
       { label: '최근 처리', render: (r) => { const g = (r.logs || [])[0]; return g ? `<div style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(g.text)}</div><div class="sub">${esc(g.by || '')}</div>` : '<span class="sub">-</span>'; } },
       { label: '업데이트', render: (r) => { const d = String(r.updatedAt || r.createdAt || ''); const t = d ? new Date(d) : null; return t && !isNaN(t) ? `<span style="white-space:nowrap">${t.getFullYear()}.${String(t.getMonth() + 1).padStart(2, '0')}.${String(t.getDate()).padStart(2, '0')}</span><div class="sub">${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}</div>` : ''; } },
     ],
     defaults: { status: '협의중' },
-    formTop: (d) => partnerHistory(d),
+    formTop: (d) => { const w = h('<div></div>'); w.appendChild(partnerAccounts(d)); w.appendChild(partnerHistory(d)); return w; },
     fields: [
-      { type: 'section', label: '법인 정보' }, { key: 'name', label: '법인 이름', type: 'text', required: true }, { key: 'bizType', label: '업종·구분', type: 'text', placeholder: '예: 병원, 제조업, 공공기관' }, { key: 'bizNo', label: '사업자등록번호', type: 'text' }, { key: 'homepage', label: '홈페이지', type: 'text' }, { key: 'address', label: '주소', type: 'text', full: true },
+      { type: 'section', label: '법인 정보' }, { key: 'name', label: '법인 이름', type: 'text', required: true }, { key: 'bizType', label: '업종·구분', type: 'text', placeholder: '예: 병원, 제조업, 공공기관' }, { key: 'bizNo', label: '사업자등록번호 (포털 아이디)', type: 'text', placeholder: '123-45-67890' }, { key: 'homepage', label: '홈페이지', type: 'text' }, { key: 'address', label: '주소', type: 'text', full: true },
       { type: 'section', label: '담당자' }, { key: 'contactName', label: '담당자 이름', type: 'text' }, { key: 'contactDept', label: '부서·직책', type: 'text' }, { key: 'contactPhone', label: '담당자 연락처', type: 'text' }, { key: 'contactEmail', label: '담당자 이메일', type: 'text' },
       { type: 'section', label: '제휴 내용' }, { key: 'status', label: '제휴 상태', type: 'select', options: PAR_ST }, { key: 'startDate', label: '제휴 시작일', type: 'date' }, { key: 'endDate', label: '제휴 종료일', type: 'date' }, { key: 'benefit', label: '제휴 혜택 (한 줄 요약)', type: 'text', full: true, placeholder: '예: 임직원·가족 장례비 10% 할인, 전담 상담' },
       { key: 'terms', label: '제휴 내용 (자세히)', type: 'textarea', rows: 5 }, { key: 'memo', label: '메모', type: 'textarea', rows: 3 },
@@ -1389,6 +1429,7 @@ async function route() {
     [CACHE.posts, CACHE.menus, CACHE.inquiries, CACHE.funerals] = await Promise.all(['posts', 'menus', 'inquiries', 'funerals'].map(safeList));
     paintCnt('inquiries', CACHE.inquiries.filter((i) => ['접수', '상담중'].includes(i.status)).length);
     if (ACCESS.can(ME, 'members')) safeList('members').then((ms) => paintCnt('members', ms.filter((m) => m.seen === false).length));
+    refreshPartnerBadge();
     if (SCREENS[key]) await SCREENS[key](root);
     else if (R[key]) {
       const cfg = { ...R[key] };
@@ -1564,7 +1605,7 @@ const INQ_CATS = ['일반상담', '플러스회원', '법인제휴'];
 const INQ_TYPES = ['긴급접수', '사전상담', '장지상담', '체크리스트', '기타'];
 const CAT_SHORT = { 일반상담: '일반', 플러스회원: '플러스', 법인제휴: '법인' };
 const catPill = (c) => `<span class="pill ${{ 플러스회원: 'acc', 법인제휴: 'info' }[c] || ''}" title="${esc(c)}" style="white-space:nowrap">${esc(CAT_SHORT[c] || c)}</span>`;
-function inqCat(r) { const c = r.category || '일반상담'; return catPill(c) + (r._cus && r._cus.member && c === '법인제휴' ? ' ' + catPill('플러스회원') : ''); }
+function inqCat(r) { const c = r.category || '일반상담'; return catPill(c) + (r._cus && r._cus.member && c === '법인제휴' ? ' ' + catPill('플러스회원') : '') + (r.partnerName ? `<div class="sub" style="white-space:nowrap;font-weight:600;color:var(--ink2)">${esc(r.partnerName)}</div>` : ''); }
 /** 지역 두 줄: "서울 중구" → 서울 / 중구 */
 function regionCell(v) { const t = String(v || '').trim(); if (!t) return ''; const [a, ...b] = t.split(/\s+/); return `<span class="rg2">${esc(a)}${b.length ? `<small>${esc(b.join(' '))}</small>` : ''}</span>`; }
 /** 상담 목록: 이 사람이 기존 고객인지·장례를 했는지 한눈에 */
@@ -1583,7 +1624,7 @@ SCREENS.inquiries = async (root) => {
       const inH = (v) => v && now - v <= H && now - v >= -120000;
       rows.forEach((r) => {
         const who = maskN(r.name) || '이름 없음', c = t(r.createdAt);
-        if (inH(c)) ev.push({ at: c, tone: 'bad', who, cat: r.category || '', by: r.source || '', what: ['새 상담 접수', r.type].filter(Boolean).join(' · ') });
+        if (inH(c)) ev.push({ at: c, tone: 'bad', who, cat: r.partnerName || r.category || '', by: r.source || '', what: ['새 상담 접수', r.type].filter(Boolean).join(' · ') });
         (r.logs || []).forEach((g) => {
           const a = t(g.at); if (!inH(a)) return;
           const txt = String(g.text || ''), st = /^상태 변경/.test(txt);
@@ -1603,7 +1644,7 @@ SCREENS.inquiries = async (root) => {
     },
 
     sort: (a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''),
-    columns: [{ label: '상태', render: (r) => pill(r.status, ST_INQ) }, { label: '접수번호', render: (r) => `<span class="no-s">${esc(r.no || '')}</span>` }, { label: '이름', render: (r) => `<span class="strong" style="white-space:nowrap">${esc(maskN(r.name))}</span>` }, { label: '연락처', render: (r) => `<span style="white-space:nowrap">${esc(maskP(r.phone))}${msgBtns(r.phone, r.name, { label: '상담신청', to: 'inquiry' })}</span>` }, { label: '구분', render: inqCat }, { label: '접수 유형', render: (r) => (r.type === '긴급접수' ? pill('긴급접수', { 긴급접수: 'bad' }) : esc(r.type || '')) }, { label: '고객 여부', render: inqCus }, { label: '관심상품', render: (r) => `<span style="white-space:nowrap">${esc(r.product || '')}</span>` }, { label: '지역', render: (r) => regionCell(r.region) }, { label: '담당', render: (r) => `<span style="white-space:nowrap">${esc(r.manager || '')}</span>` }, { label: '접수일시', render: (r) => { const d = dt(r.createdAt); const [a, b] = d.split(/\s+(?=\d{1,2}:)/); return `<span class="rg2">${esc(a || '')}${b ? `<small>${esc(b)}</small>` : ''}</span>`; } }],
+    columns: [{ label: '상태', render: (r) => pill(r.status, ST_INQ) }, { label: '접수번호', render: (r) => `<span class="no-s">${esc(r.no || '')}</span>` }, { label: '이름', render: (r) => `<span class="strong" style="white-space:nowrap">${esc(maskN(r.name))}</span>` }, { label: '연락처', render: (r) => `<span style="white-space:nowrap">${esc(maskP(r.phone))}${msgBtns(r.phone, r.name, { label: '상담신청', to: 'inquiry' })}</span>` }, { label: '구분', render: inqCat }, { label: '접수 유형', render: (r) => (r.type === '긴급접수' ? pill(r.partnerKind === '출동 접수' ? '출동 접수' : '긴급접수', { 긴급접수: 'bad', '출동 접수': 'bad' }) : r.partnerKind ? pill(r.partnerKind, { [r.partnerKind]: 'acc' }) : esc(r.type || '')) }, { label: '고객 여부', render: inqCus }, { label: '관심상품', render: (r) => `<span style="white-space:nowrap">${esc(r.product || '')}</span>` }, { label: '지역', render: (r) => regionCell(r.region) }, { label: '담당', render: (r) => `<span style="white-space:nowrap">${esc(r.manager || '')}</span>` }, { label: '접수일시', render: (r) => { const d = dt(r.createdAt); const [a, b] = d.split(/\s+(?=\d{1,2}:)/); return `<span class="rg2">${esc(a || '')}${b ? `<small>${esc(b)}</small>` : ''}</span>`; } }],
     tools: [{ label: '＋ 전화 상담 등록', cls: 'btn-p', fn: (reload) => inquiryDetail(null, reload) }],
     onRow: (r, reload) => inquiryDetail(r, reload),
   });

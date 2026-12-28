@@ -1,0 +1,99 @@
+/* 제휴 법인 포털 — 홈페이지와 같은 종이색·잉크·갈색을 쓰고, 한 화면에서 할 일(접수)이 먼저 보이게 */
+.pp { background: var(--paper); min-height: 100vh; display: flex; flex-direction: column; }
+.pp-wrap { width: 100%; max-width: 960px; margin: 0 auto; padding: 0 20px; }
+.pp-top { background: var(--ink); color: #fff; }
+.pp-top-in { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; }
+.pp-logo { font-family: var(--serif); font-weight: 700; font-size: 19px; letter-spacing: -0.02em; color: #fff; }
+.pp-logo span { font-family: var(--sans); font-size: 13px; font-weight: 600; color: var(--accent-soft); margin-left: 6px; letter-spacing: 0; }
+.pp-who { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--accent-soft); }
+.pp-who b { color: #fff; font-weight: 700; }
+.pp-who button { background: none; border: 1px solid rgba(255, 255, 255, .35); color: #fff; border-radius: 999px; height: 34px; padding: 0 14px; font: inherit; font-size: 13px; cursor: pointer; }
+.pp-who button:hover { border-color: #fff; }
+#app { flex: 1; padding-top: 32px; padding-bottom: 48px; }
+.pp-loading { color: var(--muted); }
+.pp-foot { font-size: 13px; color: var(--muted); padding-bottom: 28px; }
+
+.pp h1 { font-family: var(--serif); font-size: 26px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.35; text-wrap: balance; }
+.pp h2 { font-family: var(--serif); font-size: 20px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 14px; }
+.pp-lead { color: var(--muted); margin: 8px 0 0; }
+
+/* 로그인 · 비밀번호 */
+.pp-auth { max-width: 420px; margin: 24px auto 0; background: var(--white); border: 1px solid var(--line); border-radius: 14px; padding: 32px 28px; }
+.pp-auth h1 { font-size: 24px; }
+.pp-field { display: grid; gap: 6px; margin-top: 16px; }
+.pp-field label { font-size: 14px; font-weight: 600; }
+.pp-field label i { color: #c0392b; font-style: normal; margin-left: 2px; }
+.pp input, .pp select, .pp textarea { width: 100%; height: 48px; border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 0 14px; font: inherit; font-size: 16px; color: var(--ink); }
+.pp textarea { height: auto; min-height: 96px; padding: 12px 14px; line-height: 1.6; resize: vertical; }
+.pp input:focus, .pp select:focus, .pp textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
+.pp-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 50px; padding: 0 24px; border-radius: 8px; border: 0; background: var(--accent); color: #fff; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+.pp-btn:hover { background: #8f6d3e; }
+.pp-btn:disabled { opacity: .6; cursor: progress; }
+.pp-btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+.pp-btn.ghost:hover { border-color: var(--ink); }
+.pp-btn.block { width: 100%; margin-top: 22px; }
+.pp-btn:focus-visible, .pp-kind:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.pp-msg { margin-top: 12px; font-size: 14px; color: #c0392b; min-height: 1.4em; }
+.pp-help { margin-top: 18px; font-size: 14px; color: var(--muted); }
+.pp-help a { color: var(--ink); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+
+/* 홈: 긴급 → 접수 종류 → 제휴 내용 → 접수 내역 */
+.pp-hello { margin-bottom: 22px; }
+.pp-urgent { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; background: #8f6d3e; color: #fff; border-radius: 14px; padding: 22px 24px; margin-bottom: 28px; box-shadow: 0 10px 24px -16px rgba(143, 109, 62, .8); }
+.pp-urgent h2 { color: #fff; margin: 0; font-size: 21px; }
+.pp-urgent p { margin: 4px 0 0; color: var(--accent-soft); font-size: 15px; }
+.pp-urgent .grow { flex: 1; min-width: 220px; }
+.pp-urgent .pp-btn { background: #fff; color: #8f6d3e; }
+.pp-urgent .pp-btn:hover { background: var(--accent-soft); }
+.pp-urgent a.tel { color: #fff; font-weight: 700; font-size: 17px; white-space: nowrap; text-decoration: underline; text-underline-offset: 4px; }
+
+.pp-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 36px; }
+.pp-kind { display: flex; align-items: center; gap: 14px; text-align: left; background: var(--white); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; font: inherit; color: var(--ink); cursor: pointer; min-height: 72px; transition: border-color .15s, background .15s; }
+.pp-kind:hover { border-color: var(--accent); background: #fff; }
+.pp-kind b { display: block; font-size: 17px; font-weight: 700; }
+.pp-kind span { display: block; font-size: 14px; color: var(--muted); margin-top: 2px; }
+.pp-kind svg { flex-shrink: 0; color: var(--accent); }
+.pp-kind .go { margin-left: auto; color: var(--muted); }
+
+.pp-sec { margin-bottom: 36px; }
+.pp-terms { background: var(--white); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; display: grid; grid-template-columns: 120px 1fr; gap: 10px 18px; }
+.pp-terms dt { font-size: 14px; color: var(--muted); font-weight: 600; }
+.pp-terms dd { margin: 0; white-space: pre-line; }
+.pp-pill { display: inline-block; font-size: 13px; font-weight: 700; padding: 2px 10px; border-radius: 999px; background: var(--accent-soft); color: #6b4f28; }
+.pp-pill.ok { background: #e6f3ec; color: #2f7d57; } .pp-pill.warn { background: #fbf1df; color: #8a5a12; } .pp-pill.bad { background: #fbe9e7; color: #a93226; } .pp-pill.mute { background: #eceae4; color: #5b5d58; }
+
+.pp-list { background: var(--white); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.pp-list table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.pp-list th { text-align: left; font-size: 13px; color: var(--muted); font-weight: 600; padding: 12px 16px; background: var(--paper-2); }
+.pp-list td { padding: 13px 16px; border-top: 1px solid var(--line); vertical-align: middle; }
+.pp-list .no { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pp-empty { padding: 22px; color: var(--muted); font-size: 15px; }
+
+/* 접수 양식 */
+.pp-form { background: var(--white); border: 1px solid var(--line); border-radius: 14px; padding: 26px 26px 24px; }
+.pp-form-h { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+.pp-back { background: none; border: 0; font: inherit; color: var(--muted); cursor: pointer; padding: 6px 0; font-size: 15px; }
+.pp-back:hover { color: var(--ink); }
+.pp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.pp-grid .full { grid-column: 1 / -1; }
+.pp-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 24px; flex-wrap: wrap; }
+.pp-done { text-align: center; padding: 40px 20px; background: var(--white); border: 1px solid var(--line); border-radius: 14px; }
+.pp-done h1 { margin-bottom: 8px; }
+.pp-done .no { font-size: 15px; color: var(--muted); margin-bottom: 22px; }
+
+@media (max-width: 760px) {
+  .pp-wrap { padding: 0 16px; }
+  #app { padding-top: 22px; }
+  .pp h1 { font-size: 22px; }
+  .pp-auth { padding: 26px 20px; margin-top: 8px; }
+  .pp-kinds, .pp-grid { grid-template-columns: 1fr; }
+  .pp-terms { grid-template-columns: 1fr; gap: 2px; }
+  .pp-terms dd { margin-bottom: 10px; }
+  .pp-urgent { padding: 18px; }
+  .pp-urgent .pp-btn { width: 100%; }
+  .pp-form { padding: 20px 16px; }
+  .pp-list th:nth-child(4), .pp-list td:nth-child(4) { display: none; }
+  .pp-list td, .pp-list th { padding: 11px 12px; }
+  .pp-who span { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .pp-kind { transition: none; } }

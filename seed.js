@@ -430,7 +430,7 @@ function buildSeed(hash, initPw = 'admin1234') {
     ],
 
     partners: [
-      { id: 'par_s1', no: 'CP0001', name: '㈜샘플산업', bizType: '제조업', contactName: '이철수', contactDept: '인사팀 과장', contactPhone: '010-0000-3333', contactEmail: '', status: '협의중', benefit: '임직원·가족 장례비 10% 할인 (샘플)', terms: '임직원 복지 제휴 문의 (샘플 데이터)', startDate: '', endDate: '', memo: '', inquiryIds: ['inq_s3'], logs: [{ at: '2026-12-26T03:40:00.000Z', by: '김상담', text: '제휴 조건 안내 메일 보냄 (샘플)' }], createdAt: '2026-12-26T03:30:00.000Z', updatedAt: '2026-12-26T03:40:00.000Z' },
+      { id: 'par_s1', no: 'CP0001', name: '㈜샘플산업', bizType: '제조업', contactName: '이철수', contactDept: '인사팀 과장', contactPhone: '010-0000-3333', contactEmail: '', status: '제휴중', benefit: '임직원·가족 장례비 10% 할인 (샘플)', terms: '임직원 복지 제휴 (샘플 데이터)', startDate: '2027-01-01', endDate: '2027-12-31', memo: '', inquiryIds: ['inq_s3'], logs: [{ at: '2026-12-26T03:40:00.000Z', by: '김상담', text: '제휴 조건 안내 메일 보냄 (샘플)' }], createdAt: '2026-12-26T03:30:00.000Z', updatedAt: '2026-12-26T03:40:00.000Z' },
     ],
 
     customers: [

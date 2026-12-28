@@ -413,6 +413,7 @@ app.get('/api/admin/main-sections', auth, (req, res) => res.json(db.mainSections
 
 const rate = new Map();
 let notifier = null; // notify.js (아래에서 연결)
+let partnerPortal = null; // partner-portal.js (아래에서 연결)
 let custMsg = null; // customer-msg.js (고객 안내 문자·회원증서)
 /* 상담 구분: 일반상담 / 플러스회원 / 법인제휴 · 접수 유형: 긴급접수 / 사전상담 (그 밖: 장지상담·체크리스트·기타) */
 const INQ_CATS = ['일반상담', '플러스회원', '법인제휴'];
@@ -829,6 +830,7 @@ app.get('/api/admin/access', auth, (req, res) => res.json({ ...gate.status(req),
 app.put('/api/admin/access', auth, (req, res) => { const r = gate.update(req, req.body || {}); if (r.error) return res.status(400).json(r); res.json({ ...gate.status(req), ok: true }); });
 require('./retention')({ app, auth, db, save, now, vault });
 custMsg = require('./customer-msg')({ app, auth, db, save, DATA_DIR, notifier });
+partnerPortal = require('./partner-portal')({ app, auth, db, save, uid, now, today, hashPassword, verifyPassword, vault, getNotifier: () => notifier, logActivity, parseCookies });
 require('./membership')({ app, auth, db, save, DATA_DIR, notifier, defaults: MEMBERSHIP_CONFIG, vault, custMsg });
 
 /* ===== 마스터: 활동 기록 · 접속 현황 ===== */
@@ -963,6 +965,7 @@ app.delete('/api/admin/:col/:id', auth, guard, (req, res) => {
   if (col === 'admins' && req.params.id === req.admin.id) return res.status(400).json({ error: '본인 계정은 삭제할 수 없습니다.' });
   if (col === 'admins') { const t = db.admins.find((a) => a.id === req.params.id); if (t && t.role === 'super' && db.admins.filter((a) => a.role === 'super' && a.active !== false).length <= 1) return res.status(400).json({ error: '마스터는 최소 한 명 있어야 합니다.' }); }
   db[col] = db[col].filter((x) => x.id !== req.params.id);
+  if (col === 'partners' && partnerPortal) partnerPortal.prune();
   save();
   res.json({ ok: true });
 });
