@@ -561,3 +561,25 @@ body.has-photo .drawer, body.has-photo .drawer.wide { width: 54vw; } /* 왼쪽 �
 .tl-x { color: var(--ink); }
 .tl-empty { color: #7a6a52; }
 .tl-card .tl-more { border-color: #d4c09f; color: #8a6a3c; background: #fff; }
+/* 최종: 갈색 바탕 + 흰 글씨 (글씨가 잘 읽히도록 한 톤 진한 갈색 #8f6d3e) */
+.tl-card { background: #8f6d3e; color: #fff; border: 0; box-shadow: 0 10px 24px -14px rgba(143, 109, 62, .75); }
+.tl-h h3 { color: #fff; }
+.tl-h .tl-range { color: #f6efe3; }
+.tl-h .tl-count { background: #fff; color: #8f6d3e; }
+.tl-h .tl-lock { color: #f6efe3; }
+.tl-line { background: rgba(255, 255, 255, .28); }
+.tl-tick { background: rgba(255, 255, 255, .45); }
+.tl-track .tl-dot, .tl-card .tl-dot { border-color: #8f6d3e; box-shadow: 0 0 0 1.5px #fff; }
+.tl-track em { color: #f6efe3; }
+.tl-track em:last-of-type { color: #fff; font-weight: 700; }
+.tl-list { border-top-color: rgba(255, 255, 255, .25); }
+.tl-m, .tl-card .tl-list div span { color: #f6efe3; }
+.tl-m b { color: #fff; }
+.tl-card .tl-cat { color: #fff !important; font-weight: 700; }
+.tl-m small { color: #fff; opacity: .85; }
+.tl-x { color: #fff; }
+.tl-empty { color: #f6efe3; }
+.tl-card .tl-more { border-color: rgba(255, 255, 255, .55); color: #fff; background: transparent; }
+.tl-card .tl-more:hover { background: #fff; border-color: #fff; color: #8f6d3e; }
+.tl-card .tl-more:focus-visible { outline-color: #fff; }
+.tl-card .tl-list div small { color: #fff; opacity: .85; font-weight: 600; }
