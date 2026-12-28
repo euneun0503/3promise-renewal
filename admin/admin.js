@@ -2548,6 +2548,7 @@ SCREENS.pg = async (root) => {
     { key: 'mid', label: '가맹점 MID', type: 'text', noAutofill: true, placeholder: '예: testpay01m', hint: '이노페이 계약 후 받은 가맹점 아이디 (영문·숫자)' },
     { key: 'merchantKey', label: 'MerchantKey (보안키)', type: 'text', secret: true, full: true, hint: '암호화해서 저장하고 다시 보여주지 않습니다. 바꿀 때만 새로 입력하세요. 채팅·메일로 주고받지 마세요.' },
     { key: 'payMethods', label: '결제 수단', type: 'checks', options: [['CARD', '신용카드'], ['BANK', '계좌이체'], ['VBANK', '가상계좌'], ['EPAY', '간편결제']] },
+    { key: 'sdkUrl', label: '결제창 스크립트 주소', type: 'text', full: true, hint: '연결 테스트에서 "결제창 스크립트 확인"이 실패할 때만 바꿉니다. 이노페이에서 받은 결제창 JavaScript SDK 주소(…innopay.co.kr/….js)를 넣으세요.' },
     { key: 'apiUrl', label: '승인 API 주소', type: 'text', full: true, hint: '보통 바꾸지 않습니다. *.innopay.co.kr 주소만 저장됩니다.' },
   ], { ...p, payMethods: p.payMethods || ['CARD'] });
   const steps = (p.verified && p.verified.steps || []).map((s) => `<li style="margin:6px 0"><b style="color:var(--${s.ok ? 'ok' : 'bad'})">${s.ok ? '✓' : '✕'}</b> <b>${esc(s.name)}</b><br><span class="hint" style="word-break:break-all">${esc(s.msg)}</span></li>`).join('');
@@ -2560,7 +2561,7 @@ SCREENS.pg = async (root) => {
   const res = h(`<div class="card" style="margin-top:16px"><div class="card-h"><b>최근 연결 테스트</b>${p.verified ? `<span class="hint" style="margin:0">${esc(dt(p.verified.at))} · MID ${esc(p.verified.mid || '')} · ${p.verified.mode === 'live' ? '실제 결제' : '테스트'}</span>` : ''}</div><div class="card-b">${steps ? `<ul style="list-style:none;padding:0;margin:0">${steps}</ul>` : '<p class="hint">아직 테스트하지 않았습니다.</p>'}
     <p class="hint" style="margin-top:14px">연결 테스트는 ① 입력값 형식 ② 결제창 서버(pg.innopay.co.kr) 접속 ③ 승인 서버(api.innopay.co.kr)에 이 MID·키로 가짜 거래를 보내 키가 거부되는지 확인합니다. 가짜 거래라 돈이 나가거나 승인되는 일은 없습니다.<br>최종 확인은 "테스트" 구분으로 가입 화면에서 카드 결제 1건을 해 보는 것이 가장 확실합니다.</p>
     <p class="hint">이노페이 가맹점 관리자에 등록할 결과 주소(returnUrl): <code>${esc(location.origin)}/api/membership/pay/return</code></p></div></div>`);
-  const body = () => { const v = form.get(); return { mode: v.mode, mid: v.mid, merchantKey: v.merchantKey, payMethods: v.payMethods, apiUrl: v.apiUrl }; };
+  const body = () => { const v = form.get(); return { mode: v.mode, mid: v.mid, merchantKey: v.merchantKey, payMethods: v.payMethods, apiUrl: v.apiUrl, sdkUrl: v.sdkUrl }; };
   const run = (activate) => async (e) => {
     const b = e.currentTarget; b.disabled = true; const t = b.textContent; b.textContent = '확인 중…';
     try {

@@ -58,7 +58,9 @@ module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, noti
   const verifiedNow = (p = M().pg || {}) => { const v = p.verified; return !!(v && v.ok && v.mid === p.mid && v.mode === p.mode && v.keyFp === keyFp(dec(p.merchantKey))); };
   const pgReady = () => { const p = M().pg || {}; return !!(p.enabled && p.mid && dec(p.merchantKey) && verifiedNow(p)); };
   const API_URL = () => (M().pg && M().pg.apiUrl) || 'https://api.innopay.co.kr/v1/transactions/pay';
-  const SDK_URL = 'https://pg.innopay.co.kr/tpay/js/innopay.js';
+  const SDK = () => (M().pg && M().pg.sdkUrl) || SDK_DEFAULT;
+  // 결제창 스크립트 주소: 이노페이가 주소를 바꾸면 관리자(결제 설정)에서 바로 바꿀 수 있게
+  const SDK_DEFAULT = 'https://pg.innopay.co.kr/tpay/js/innopay.js';
   const onlyDigits = (s) => String(s || '').replace(/[^0-9]/g, '');
   const clean = (s, n = 200) => String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
 
@@ -68,7 +70,7 @@ module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, noti
     res.json({
       fee: m.fee, goodsName: m.goodsName, joinTitle: m.joinTitle, joinIntro: m.joinIntro,
       agreements: (m.agreements || []).map(({ key, title, required, text }) => ({ key, title, required: !!required, text })),
-      payReady: pgReady(), payMethods: (m.pg && m.pg.payMethods) || ['CARD'], sdk: SDK_URL,
+      payReady: pgReady(), payMethods: (m.pg && m.pg.payMethods) || ['CARD'], sdk: SDK(),
     });
   });
 
@@ -111,7 +113,7 @@ module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, noti
     const p = M().pg;
     const origin = `${req.protocol}://${req.get('host')}`;
     res.json({
-      moid, sdk: SDK_URL,
+      moid, sdk: SDK(),
       pay: { payMethod: (p.payMethods && p.payMethods[0]) || 'CARD', mid: p.mid, moid, goodsName: order.goodsName, amt: order.amount, buyerName: name, buyerTel: phone, buyerEmail: email, returnUrl: origin + '/api/membership/pay/return' },
     });
   });
@@ -198,7 +200,7 @@ module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, noti
       provider: 'innopay', mode: p.mode, mid: p.mid, merchantKey: p.merchantKey ? MASK : '', payMethods: p.payMethods || ['CARD'],
       enabled: !!p.enabled, payReady: pgReady(), verifiedNow: verifiedNow(p),
       verified: v ? { ok: !!v.ok, at: v.at, mid: v.mid, mode: v.mode, steps: v.steps || [], summary: v.summary || '' } : null,
-      apiUrl: API_URL(), sdk: SDK_URL,
+      apiUrl: API_URL(), sdk: SDK(), sdkUrl: SDK(),
     };
   };
   /* 값 저장. MID·키·구분이 바뀌면 지난 테스트가 무효라서 결제를 끕니다. */
@@ -212,6 +214,7 @@ module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, noti
     if ('merchantKey' in b && b.merchantKey !== MASK) p.merchantKey = b.merchantKey ? enc(String(b.merchantKey).trim()) : '';
     if (Array.isArray(b.payMethods)) p.payMethods = b.payMethods.filter((x) => ['CARD', 'BANK', 'VBANK', 'EPAY'].includes(x));
     if (!p.payMethods || !p.payMethods.length) p.payMethods = ['CARD'];
+    if ('sdkUrl' in b) p.sdkUrl = /^https:\/\/[a-z0-9.-]+\.innopay\.co\.kr\/[^\s"'<>]+\.js$/i.test(b.sdkUrl || '') ? b.sdkUrl : '';
     if ('apiUrl' in b) p.apiUrl = /^https:\/\/[a-z0-9.-]+\.innopay\.co\.kr\//i.test(b.apiUrl || '') ? b.apiUrl : '';
     if ([p.mid, p.mode, dec(p.merchantKey)].join('|') !== before) p.enabled = false;
   };
@@ -227,9 +230,9 @@ module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, noti
     add('입력값 확인', fmt, fmt ? `MID ${mid} · MerchantKey ${String(key).length}자` : (!mid ? 'MID를 넣어 주세요.' : !key ? 'MerchantKey를 넣어 주세요.' : 'MID(영문·숫자 4자 이상) 또는 MerchantKey(8자 이상) 형식이 맞지 않습니다.'));
     if (!fmt) return steps;
     try {
-      const r = await fetch(SDK_URL, { method: 'GET', signal: AbortSignal.timeout(10000) });
-      add('결제창 서버 접속 (pg.innopay.co.kr)', r.ok, r.ok ? '접속됨' : `응답 ${r.status}`);
-    } catch (e) { add('결제창 서버 접속 (pg.innopay.co.kr)', false, '접속하지 못했습니다: ' + e.message); }
+      const r = await fetch(SDK(), { method: 'GET', signal: AbortSignal.timeout(10000) });
+      add('결제창 스크립트 확인', r.ok, r.ok ? `접속됨 (${SDK()})` : `응답 ${r.status} — 결제창 스크립트 주소(${SDK()})를 찾을 수 없습니다. 이노페이가 주소를 바꾼 것 같습니다. 이노페이 고객센터(1688-1250)나 가맹점 연동가이드에서 "결제창 JavaScript SDK 주소"를 확인해 아래 "결제창 스크립트 주소" 칸에 넣어 주세요.`);
+    } catch (e) { add('결제창 스크립트 확인', false, '접속하지 못했습니다: ' + e.message); }
     const t = 'CONNTEST' + Date.now();
     try {
       const resp = await fetch(API_URL(), {

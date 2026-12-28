@@ -1164,3 +1164,6 @@ body:has(.consult-modal) .mbar, body:has(.consult-modal) .float { display: none;
 @media (min-width: 981px) and (max-width: 1100px) { :root .gnb > li > a { font-size: calc(15px * var(--fs-pc) * var(--fs-menu)); padding: 0 8px; } :root .hd-call { padding-left: 14px; } }
 /* 체크리스트를 끄면 본문·게시글 안의 체크리스트 링크와 버튼도 숨김 */
 .ck-off a[href$="#checklist"], .ck-off [data-checklist] { display: none !important; }
+/* 어두운 사진 바탕(상담 섹션) 설명글이 안 보이던 문제 */
+.contact .sec-desc, .contact .sec-head p:not(.eyebrow) { color: rgba(243,237,226,.9); }
+.contact .sec-title { color: #fff; }
