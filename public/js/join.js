@@ -22,10 +22,15 @@
         <button class="btn btn-accent join-submit" type="submit" style="margin-top:18px">가입 확인하기</button>
         <p class="pay-note" style="margin-top:12px">가입하실 때 적은 이름과 휴대폰 번호가 같아야 찾을 수 있어요. 잘 안 되면 ${telA}로 전화 주세요.</p>
       </form><div id="ckOut"></div>
-      <p style="text-align:center;margin-top:8px"><a class="btn btn-line" href="join.html">헬스플러스 가입하러 가기</a></p>
+      <section class="join-card ck-kakao"><h2>3일의약속 카카오톡 채널</h2><p class="pay-note" style="margin:-8px 0 16px">채널을 추가하면 장례 접수·상담을 카카오톡으로 편하게 하실 수 있어요.</p>
+        <div class="ck-acts" style="margin-top:0"><a class="btn btn-kakao" href="https://pf.kakao.com/_nhxjwT/friend" target="_blank" rel="noopener">카카오톡 채널 추가하기</a><a class="btn btn-line" href="https://pf.kakao.com/_nhxjwT/chat" target="_blank" rel="noopener">카카오톡 채팅 바로가기</a></div></section>
     </div></div>`;
     const f = $('#ckForm'), out = $('#ckOut');
     let T = '';
+    if (qs.has('dup')) {
+      f.insertAdjacentHTML('afterbegin', '<p class="ck-dup" role="alert">회원님은 이미 가입되어 있습니다. 휴대폰 번호와 성함을 입력하세요.</p>');
+      try { const pre = JSON.parse(sessionStorage.getItem('hp_dup') || '{}'); if (pre.name) f.name.value = pre.name; if (pre.phone) f.phone.value = pre.phone; sessionStorage.removeItem('hp_dup'); } catch { /* 없음 */ }
+    }
     const draw = (d) => {
       const ok = d.status === '정상';
       out.innerHTML = `<section class="join-card"><h2>${ok ? '헬스플러스 회원이십니다' : '가입 신청이 확인됩니다'}</h2>
@@ -163,7 +168,12 @@
     data.agrees = Object.fromEntries(boxes().map((b) => [b.dataset.ag, b.checked]));
     const btn = form.querySelector('.join-submit'); btn.disabled = true;
     try {
-      const r = await api('/api/membership/orders', { method: 'POST', body: data });
+      let r;
+      try { r = await api('/api/membership/orders', { method: 'POST', body: data }); }
+      catch (e2) {
+        if (/이미 헬스플러스에 가입/.test(e2.message || '')) { try { sessionStorage.setItem('hp_dup', JSON.stringify({ name: data.name, phone: data.phone })); } catch { /* 저장 못 해도 됨 */ } location.href = 'join.html?check=1&dup=1'; return; }
+        throw e2;
+      }
       if (r.pending) { location.href = 'join.html?done=' + encodeURIComponent(r.moid); return; }
       if (r.demo) {
         if (!confirm(`[데모] 실제 결제 없이 ${won(cfg.fee)}원 결제가 된 것으로 처리합니다.`)) { btn.disabled = false; return; }

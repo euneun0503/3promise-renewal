@@ -1179,3 +1179,7 @@ body:has(.consult-modal) .mbar, body:has(.consult-modal) .float { display: none;
 .ck-acts .btn { flex: 1; min-width: 200px; }
 .ck-mo { padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px dashed var(--line); }
 @media (max-width: 760px) { .ck-dl { grid-template-columns: 90px 1fr; } .ck-acts .btn { min-width: 0; width: 100%; } }
+.ck-dup { background: var(--accent-soft); color: #5e4421; font-weight: 700; border-radius: 8px; padding: 12px 16px; margin: 0 0 16px; }
+.btn-kakao { background: #fee500; color: #191919; font-weight: 700; border: 0; }
+.btn-kakao:hover { background: #f5dc00; }
+.ck-kakao .btn { text-decoration: none; }
