@@ -134,7 +134,7 @@
       <section class="join-card join-pay">
         <div class="pay-row"><span>${esc(cfg.goodsName || '가입비')}</span><strong>${won(cfg.fee)}<small>원</small></strong></div>
         <p class="pay-note">${cfg.payReady ? '신용카드로 결제합니다. 결제는 이노페이(㈜인피니소프트) 결제창에서 안전하게 진행됩니다.' : '지금은 온라인 결제 준비 중입니다. 신청을 남겨주시면 담당자가 확인 후 결제 방법을 안내해 드립니다.'}</p>
-        <button class="btn btn-accent join-submit" type="submit">${cfg.payReady ? `${won(cfg.fee)}원 결제하고 가입하기` : '가입 신청하기'}</button>
+        <button class="btn btn-accent join-submit" type="submit">${cfg.payReady ? '결제하고 가입하기' : '가입 신청하기'}</button>
       </section>
     </form>
     <p class="ck-link">이미 가입하셨나요? <a href="join.html?check=1">가입 확인하기</a> · 회원증서 받기 · 상주 연락처 등록</p>
