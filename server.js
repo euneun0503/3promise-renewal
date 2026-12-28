@@ -856,7 +856,11 @@ function guard(req, res, next) {
   next();
 }
 // 화면으로 보낼 때: 관리자 비밀번호 숨김 · 개인정보는 이 접속이 열쇠로 열려 있을 때만 원문
-const out = (col, x, req) => (col === 'admins' ? publicAdmin(x) : vault.SPEC[col] && req ? vault.view(req, col, x) : x);
+const outRaw = (col, x, req) => (col === 'admins' ? publicAdmin(x) : vault.SPEC[col] && req ? vault.view(req, col, x) : x);
+/** 상담 메모: OTP로 들어온 관리자만 전체, 아니면 앞 6자 + *** (상태 변경·고객 DB 등록 같은 기록은 그대로) */
+const SYS_LOG = /^(상태 변경|고객 DB 등록|장례 접수|자동 )/;
+const maskMemo = (t) => { const c = [...String(t || '')]; return c.length > 6 ? c.slice(0, 6).join('') + '***' : c.join(''); };
+const out = (col, x, req) => { const v = outRaw(col, x, req); if (col === 'inquiries' && v && req && !(req.sess && req.sess.otp) && Array.isArray(v.logs)) return { ...v, logs: v.logs.map((g) => (SYS_LOG.test(g.text || '') ? g : { ...g, text: maskMemo(g.text), masked: true })) }; return v; };
 const looksMasked = (v) => typeof v === 'string' && /○|\*\*\*\*|🔒/.test(v);
 app.get('/api/admin/:col', auth, guard, (req, res) => res.json(db[req.params.col].map((x) => out(req.params.col, x, req))));
 app.post('/api/admin/:col', auth, guard, (req, res) => {
@@ -908,9 +912,12 @@ app.put('/api/admin/:col/:id', auth, guard, (req, res) => {
     if ('perms' in body) body.perms = (Array.isArray(body.perms) ? body.perms : []).filter((k) => ACCESS.ALL_PERMS.includes(k));
     if ('username' in body && db.admins.some((a, j) => j !== i && a.username === body.username)) return res.status(400).json({ error: '이미 있는 아이디' });
   }
+  if (col === 'inquiries') delete body.logs;
+  const prevSt = col === 'inquiries' ? db[col][i].status : null;
   const prevRec = col === 'funerals' ? { ...db[col][i] } : null, plainBody = col === 'funerals' ? plainOf(body) : null;
   if (vault.SPEC[col]) { vault.applyUpdate(req, col, db[col][i], body); db[col][i].updatedAt = now(); }
   else db[col][i] = { ...db[col][i], ...body, updatedAt: now() };
+  if (col === 'inquiries' && body.status && prevSt && body.status !== prevSt) db[col][i].logs = [{ at: now(), by: req.admin.name || req.admin.username, text: `상태 변경: ${prevSt} → ${body.status}` }, ...(db[col][i].logs || [])];
   if (col === 'funerals') syncFunState();
   save();
   if (col === 'funerals' && custMsg) try { custMsg.onFuneral(prevRec, db[col][i], plainBody); } catch (e) { console.error('[고객 문자]', e.message); }

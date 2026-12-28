@@ -35,13 +35,15 @@ module.exports = function notifyModule({ app, auth, db, save, DATA_DIR }) {
 
   const SECRETS = ['smtpPass', 'smsApiSecret', 'smsApiKey'];
   const MASK = '●●●●●●●●';
+  const DEFAULT_SENDER = '1668-0331'; // 3일의약속 대표번호 (문자 업체에 발신번호로 등록돼 있어야 함)
   if (!db.notify || typeof db.notify !== 'object') {
     db.notify = {
       enabled: false, types: [],
       emailOn: true, emails: 'yth@chosun.com', smtpHost: '', smtpPort: 465, smtpSecure: true, smtpUser: '', smtpPass: '', smtpFrom: '',
-      smsOn: true, smsProvider: 'solapi', smsApiKey: '', smsApiSecret: '', smsUserId: '', smsSender: '', smsTo: '', smsTemplateId: '',
+      smsOn: true, smsProvider: 'solapi', smsApiKey: '', smsApiSecret: '', smsUserId: '', smsSender: '1668-0331', smsTo: '', smsTemplateId: '',
     };
   }
+  if (!String(db.notify.smsSender || '').trim()) { db.notify.smsSender = DEFAULT_SENDER; save(); }
   if (!Array.isArray(db.notifyLog)) db.notifyLog = [];
   const cfg = () => db.notify;
   const view = () => { const c = { ...cfg() }; SECRETS.forEach((k) => { c[k] = c[k] ? MASK : ''; }); return c; };
@@ -108,7 +110,7 @@ module.exports = function notifyModule({ app, auth, db, save, DATA_DIR }) {
   }
   async function sendSms(to, text, subject = '3일의약속 안내') {
     const c = cfg();
-    const from = digits(c.smsSender);
+    const from = digits(c.smsSender || DEFAULT_SENDER);
     if (!from) throw new Error('발신번호가 비어 있습니다.');
     const bytes = Buffer.byteLength(text, 'utf8'); // 한글 3바이트 기준 — 넉넉히 LMS 판단
     if (c.smsProvider === 'maillink') return sendMaillink(to, text, subject, from);

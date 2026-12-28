@@ -602,6 +602,8 @@ async function staffXlsxUp(reload) {
 }
 
 /* ---------------- 목록 엔진 ---------------- */
+/** 목록·타임라인용 이름 가리기: 홍길동→홍○동, 김철→김○, 남궁민수→남○○수 (이미 가려진 값은 그대로) */
+const maskN = (n = '') => { n = String(n || '').trim(); if (!n || /[○*]/.test(n)) return n; const c = [...n]; if (c.length <= 1) return n; if (c.length === 2) return c[0] + '○'; return c[0] + '○'.repeat(c.length - 2) + c[c.length - 1]; };
 const maskP = (p = '') => String(p).replace(/(\d{2,3})-?(\d{3,4})-?(\d{4})/, '$1-****-$3');
 const pill = (v, map = {}) => `<span class="pill ${map[v] || ''}">${esc(v || '-')}</span>`;
 const ST_INQ = { 접수: 'bad', 상담중: 'warn', 상담완료: 'info', 장례예정: 'acc', 장례중: 'acc', 완료: 'ok', 보류: '', 취소: '' };
@@ -619,6 +621,9 @@ async function listScreen(root, cfg) {
   if (cfg.csv) tb.appendChild(btn(cfg.bulkActions ? '전체 엑셀' : '엑셀 다운로드', '', () => downloadXlsx(cfg, lastList)));
   (cfg.tools || []).forEach((t) => tb.appendChild(btn(t.label, t.cls, () => t.fn(reload))));
   if (cfg.fields && cfg.create !== false) tb.appendChild(btn('＋ 새로 등록', 'btn-p', () => openForm(cfg, null, reload)));
+  const tline = cfg.timeline ? h('<div class="tl-card" aria-label="최근 1시간"></div>') : null;
+  const updTl = () => { if (tline) tline.innerHTML = cfg.timeline(rows); };
+  if (tline) { root.appendChild(tline); const tk = setInterval(() => { if (!tline.isConnected) return clearInterval(tk); updTl(); }, 60000); }
   const board = cfg.statusBoard ? h('<div class="st-board" role="group" aria-label="상태별 건수"></div>') : null;
   const updBoard = () => {
     if (!board) return; const sb = cfg.statusBoard, fs = $(`[data-f="${sb.key}"]`, tb), cur = fs ? fs.value : '';
@@ -662,7 +667,7 @@ async function listScreen(root, cfg) {
   $('thead', card).innerHTML = `<tr>${ck ? '<th class="ck"><input type="checkbox" data-ckall aria-label="이 쪽 전체 선택"></th>' : ''}${cols.map((c) => `<th class="${c.num ? 'num' : ''}">${esc(c.label)}</th>`).join('')}${hasActs ? '<th></th>' : ''}</tr>`;
   const syncSel = () => { if (!ck) return; const boxes = $$('[data-ck]', card); const all = $('[data-ckall]', card); all.checked = boxes.length > 0 && boxes.every((b) => b.checked); all.indeterminate = !all.checked && boxes.some((b) => b.checked); if (bulkActs.length) { const bar = $('.bulk-bar', root); bar.hidden = !sel.size; $('.bulk-n', bar).textContent = `${sel.size}건 선택됨`; bulkActs.forEach((b) => { b.disabled = !sel.size; }); if (bulkBtn) bulkBtn.disabled = !sel.size; } else if (bulkBtn) { bulkBtn.disabled = !sel.size; bulkBtn.textContent = sel.size ? `선택 삭제 (${sel.size})` : '선택 삭제'; } };
   const draw = () => {
-    updBoard();
+    updBoard(); updTl();
     const q = $('.search', tb).value.trim();
     const fs = $$('[data-f]', tb).filter((s) => s.value);
     let list = rows.filter((r) => (!tabBar || tab === '' || String(r[cfg.tabs.key]) === tab) && (!q || (cfg.search || ['name', 'title']).some((k) => String(r[k] ?? '').includes(q))) && fs.every((s) => { const fd = (cfg.filters || []).find((x) => x.key === s.dataset.f); return fd && fd.match ? fd.match(r, s.value) : String(r[s.dataset.f]) === s.value; }));
@@ -1020,7 +1025,7 @@ const R = {
     col: 'members', title: '헬스플러스 회원', csv: true, wide: true, search: ['nameMask', 'phoneMask', 'no', 'memo'], searchLabel: '회원번호, 가린 이름(김○○), 휴대폰 뒷자리, 메모',
     desc: '홈페이지 회원가입(가입비 결제)으로 들어온 헬스플러스 멤버십 회원입니다. 결제 설정 전 신청은 "결제 전"으로 들어오니 결제 안내 후 상태를 "정상"으로 바꿔 주세요. 회원 정보는 해지 후 5년 보관(약관 기준)이며, 90일 자동 파기 대상이 아닙니다.',
     filters: [{ key: 'status', label: '상태', options: ['정상', '결제 전', '해지', '환불'] }],
-    columns: [{ label: '상태', render: (r) => pill(r.status, { 정상: 'ok', '결제 전': 'warn', 해지: 'bad', 환불: 'bad' }) + (r.seen === false ? ' <span class="pill bad" title="아직 열어 보지 않은 새 가입">신규</span>' : '') }, { label: '회원번호', key: 'no' }, { label: '이름', render: (r) => `<span class="strong">${esc(r.nameMask || '')}</span>${r.encrypted ? ' <span title="암호화 보관" style="opacity:.6">🔒</span>' : ''}` }, { label: '휴대폰', render: (r) => `<span style="white-space:nowrap">${esc(r.phoneMask || '')} <button type="button" class="btn btn-xs msg-ic" data-ra="msg" title="문자·카톡 보내기" aria-label="문자·카톡 보내기"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.5-4.8A8 8 0 1 1 21 12z"/></svg></button></span>` }, { label: '가입비', num: true, render: (r) => won(r.fee) + '원' }, { label: '결제', render: (r) => r.paidAt ? `${esc(r.cardName || r.payMethod || '')}<div class="sub">${dt(r.paidAt)}</div>` : '<span class="sub">-</span>' }, { label: '사용 구좌', render: (r) => `${Number(r.usedCount) || 0} / 4` }, { label: '가입일', render: (r) => day(r.createdAt) }],
+    columns: [{ label: '상태', render: (r) => pill(r.status, { 정상: 'ok', '결제 전': 'warn', 해지: 'bad', 환불: 'bad' }) + (r.seen === false ? ' <span class="pill bad" title="아직 열어 보지 않은 새 가입">신규</span>' : '') }, { label: '회원번호', key: 'no' }, { label: '이름', render: (r) => `<span class="strong">${esc(maskN(r.nameMask || ''))}</span>${r.encrypted ? ' <span title="암호화 보관" style="opacity:.6">🔒</span>' : ''}` }, { label: '휴대폰', render: (r) => `<span style="white-space:nowrap">${esc(r.phoneMask || '')} <button type="button" class="btn btn-xs msg-ic" data-ra="msg" title="문자·카톡 보내기" aria-label="문자·카톡 보내기"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.5-4.8A8 8 0 1 1 21 12z"/></svg></button></span>` }, { label: '가입비', num: true, render: (r) => won(r.fee) + '원' }, { label: '결제', render: (r) => r.paidAt ? `${esc(r.cardName || r.payMethod || '')}<div class="sub">${dt(r.paidAt)}</div>` : '<span class="sub">-</span>' }, { label: '사용 구좌', render: (r) => `${Number(r.usedCount) || 0} / 4` }, { label: '가입일', render: (r) => day(r.createdAt) }],
     defaults: () => ({ status: '정상', fee: 100000, usedCount: 0 }),
     top: (slot, reload) => vaultBar(slot, reload),
     tools: [{ label: '엑셀 업로드', fn: (reload) => memberXlsxUp(reload) }],
@@ -1061,7 +1066,7 @@ const R = {
     enrich: async (rows) => { const m = await api('/api/admin/customers-summary'); return rows.map((r) => ({ ...r, _sum: m[r.id] || {}, _find: (m[r.id] || {}).find || '' })); },
     desc: '상담·계약·장례 고객을 한곳에서 관리합니다. 이름·<b>전화 뒷자리 4자리</b>·<b>고인·상주 이름</b>으로 찾을 수 있고, 행을 누르면 그 사람의 <b>상담·장례 이력</b>이 시간순으로 모여 보입니다. 장례가 등록되면 상태는 자동으로 바뀝니다.',
     filters: [{ key: 'status', label: '상태', options: ['상담중', '장례예정', '장례중', '완료', '휴면'] }, { key: 'grade', label: '등급', options: ['일반', 'VIP', '법인'] }],
-    columns: [{ label: '고객번호', key: 'no' }, { label: '이름', render: (r) => `<span class="strong">${esc(r.name)}</span>` }, { label: '연락처', render: (r) => `<span style="white-space:nowrap">${esc(maskP(r.phone))}${msgBtns(r.phone, r.name, { label: '고객 DB', to: 'customer', vars: { 고객번호: r.no || '' } })}</span>` }, { label: '지역', key: 'address' }, { label: '관심상품', key: 'interest' }, { label: '등급', render: (r) => pill(r.grade, { VIP: 'acc', 법인: 'info' }) }, { label: '상태', render: (r) => pill(r.status, ST_CUS) }, { label: '장례 이력', render: histFun }, { label: '상담', render: histCon }, { label: '등록일', render: (r) => day(r.createdAt) }],
+    columns: [{ label: '고객번호', key: 'no' }, { label: '이름', render: (r) => `<span class="strong">${esc(maskN(r.name))}</span>` }, { label: '연락처', render: (r) => `<span style="white-space:nowrap">${esc(maskP(r.phone))}${msgBtns(r.phone, r.name, { label: '고객 DB', to: 'customer', vars: { 고객번호: r.no || '' } })}</span>` }, { label: '지역', key: 'address' }, { label: '관심상품', key: 'interest' }, { label: '등급', render: (r) => pill(r.grade, { VIP: 'acc', 법인: 'info' }) }, { label: '상태', render: (r) => pill(r.status, ST_CUS) }, { label: '장례 이력', render: histFun }, { label: '상담', render: histCon }, { label: '등록일', render: (r) => day(r.createdAt) }],
     defaults: { status: '상담중', grade: '일반', source: '전화' },
     formTop: (d) => customerHistory(d),
     fields: [
@@ -1446,8 +1451,33 @@ SCREENS.inquiries = async (root) => {
     tabs: { key: 'category', options: () => [['', '전체'], ...INQ_CATS.map((c) => [c, c])] },
     filters: [{ key: 'type', label: '접수 유형', options: INQ_TYPES }, { key: 'status', label: '상태', options: Object.keys(ST_INQ) }],
     statusBoard: { key: 'status', items: ['접수', '상담중', '장례중', '완료'], tone: ST_INQ },
+    timeline: (rows) => {
+      const now = Date.now(), H = 3600000, ev = [];
+      const t = (x) => { const v = Date.parse(String(x || '').replace(' ', 'T')); return isNaN(v) ? 0 : v; };
+      const inH = (v) => v && now - v <= H && now - v >= -120000;
+      rows.forEach((r) => {
+        const who = maskN(r.name) || '이름 없음', c = t(r.createdAt);
+        if (inH(c)) ev.push({ at: c, tone: 'bad', who, by: r.source || '', what: ['새 상담 접수', r.category, r.type].filter(Boolean).join(' · ') });
+        (r.logs || []).forEach((g) => {
+          const a = t(g.at); if (!inH(a)) return;
+          const txt = String(g.text || ''), st = /^상태 변경/.test(txt);
+          ev.push({ at: a, tone: st ? (ST_INQ[txt.split('→').pop().trim()] || 'info') : 'info', who, by: g.by || '', what: txt, masked: !!g.masked });
+        });
+      });
+      ev.sort((a, b) => b.at - a.at);
+      const p2 = (n) => String(n).padStart(2, '0');
+      const hm = (v) => { const d = new Date(v); return p2(d.getHours()) + ':' + p2(d.getMinutes()); };
+      const dt = (v) => { const d = new Date(v); return `${d.getFullYear()}.${p2(d.getMonth() + 1)}.${p2(d.getDate())} ${hm(v)}`; };
+      const ago = (v) => { const m = Math.max(0, Math.round((now - v) / 60000)); return m < 1 ? '방금' : m + '분 전'; };
+      const dots = ev.map((e) => `<i class="tl-dot st-${e.tone}" style="left:${Math.min(100, 100 - ((now - e.at) / H) * 100).toFixed(2)}%" title="${hm(e.at)} · ${esc(e.who)}"></i>`).join('');
+      const anyMask = ev.some((e) => e.masked);
+      return `<div class="tl-h"><b>최근 1시간</b><span>${hm(now - H)} ~ ${hm(now)} · ${ev.length}건</span>${anyMask ? '<span class="tl-lock">메모 내용은 OTP로 접속하면 모두 보입니다</span>' : ''}</div>
+        <div class="tl-track"><span class="tl-line"></span>${dots}<em style="left:0">60분 전</em><em style="left:50%">30분 전</em><em style="left:100%">지금</em></div>
+        ${ev.length ? `<ol class="tl-list">${ev.slice(0, 8).map((e) => `<li><i class="tl-dot st-${e.tone}"></i><div><p class="tl-m"><b>${esc(e.who)}</b> <span>${dt(e.at)}</span>${e.by ? ` <span>(${esc(e.by)})</span>` : ''} <small>${ago(e.at)}</small></p><p class="tl-x">${esc(e.what)}</p></div></li>`).join('')}</ol>${ev.length > 8 ? `<p class="hint" style="margin:6px 0 0">외 ${ev.length - 8}건</p>` : ''}` : '<p class="tl-empty">최근 1시간 동안 새 상담이나 변경이 없습니다.</p>'}`;
+    },
+
     sort: (a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''),
-    columns: [{ label: '상태', render: (r) => pill(r.status, ST_INQ) }, { label: '접수번호', render: (r) => `<span class="no-s">${esc(r.no || '')}</span>` }, { label: '이름', render: (r) => `<span class="strong" style="white-space:nowrap">${esc(r.name)}</span>` }, { label: '연락처', render: (r) => `<span style="white-space:nowrap">${esc(maskP(r.phone))}${msgBtns(r.phone, r.name, { label: '상담신청', to: 'inquiry' })}</span>` }, { label: '구분', render: inqCat }, { label: '접수 유형', render: (r) => (r.type === '긴급접수' ? pill('긴급접수', { 긴급접수: 'bad' }) : esc(r.type || '')) }, { label: '고객 여부', render: inqCus }, { label: '관심상품', render: (r) => `<span style="white-space:nowrap">${esc(r.product || '')}</span>` }, { label: '지역', render: (r) => regionCell(r.region) }, { label: '담당', render: (r) => `<span style="white-space:nowrap">${esc(r.manager || '')}</span>` }, { label: '접수일시', render: (r) => { const d = dt(r.createdAt); const [a, b] = d.split(/\s+(?=\d{1,2}:)/); return `<span class="rg2">${esc(a || '')}${b ? `<small>${esc(b)}</small>` : ''}</span>`; } }],
+    columns: [{ label: '상태', render: (r) => pill(r.status, ST_INQ) }, { label: '접수번호', render: (r) => `<span class="no-s">${esc(r.no || '')}</span>` }, { label: '이름', render: (r) => `<span class="strong" style="white-space:nowrap">${esc(maskN(r.name))}</span>` }, { label: '연락처', render: (r) => `<span style="white-space:nowrap">${esc(maskP(r.phone))}${msgBtns(r.phone, r.name, { label: '상담신청', to: 'inquiry' })}</span>` }, { label: '구분', render: inqCat }, { label: '접수 유형', render: (r) => (r.type === '긴급접수' ? pill('긴급접수', { 긴급접수: 'bad' }) : esc(r.type || '')) }, { label: '고객 여부', render: inqCus }, { label: '관심상품', render: (r) => `<span style="white-space:nowrap">${esc(r.product || '')}</span>` }, { label: '지역', render: (r) => regionCell(r.region) }, { label: '담당', render: (r) => `<span style="white-space:nowrap">${esc(r.manager || '')}</span>` }, { label: '접수일시', render: (r) => { const d = dt(r.createdAt); const [a, b] = d.split(/\s+(?=\d{1,2}:)/); return `<span class="rg2">${esc(a || '')}${b ? `<small>${esc(b)}</small>` : ''}</span>`; } }],
     tools: [{ label: '＋ 전화 상담 등록', cls: 'btn-p', fn: (reload) => inquiryDetail(null, reload) }],
     onRow: (r, reload) => inquiryDetail(r, reload),
   });
@@ -1639,7 +1669,7 @@ SCREENS.funerals = async (root) => {
     bulkDelete: true, del: false,
     bulkActions: [{ label: '선택 엑셀', fn: (list) => (list.length === 1 ? downloadFuneralXlsx(list[0]) : downloadXlsx(cfg, list, '장례_선택')) }, { label: '고객 정산서', single: true, fn: (list) => printStatement(migrateFuneral({ ...list[0] }), 'customer') }, { label: '의전팀 정산서', single: true, fn: (list) => printStatement(migrateFuneral({ ...list[0] }), 'team') }],
     sort: (a, b) => (b.startDate || '').localeCompare(a.startDate || ''),
-    columns: [{ label: '진행', render: (r) => pill(r.status, ST_FUN) }, { label: '접수번호', render: (r) => `<span class="no-s">${esc(r.no || '')}</span>` }, { label: '고인', render: (r) => `<span class="strong" style="white-space:nowrap">${esc(r.deceased || '-')}</span>` }, { label: '상주', render: (r) => `<span style="white-space:nowrap">${esc(r.chiefMourner)}</span><div class="sub" style="white-space:nowrap">${esc(maskP(r.chiefPhone))}${msgBtns(r.chiefPhone, r.chiefMourner, { label: '장례 상주', to: 'funeral', vars: { 상주: r.chiefMourner || '', 고인: r.deceased || '' } })}</div>` }, { label: '장례식장', render: (r) => `<span style="display:inline-block;min-width:118px;word-break:keep-all">${esc(r.funeralHall || '')}</span>` }, { label: '상품', render: (r) => `<span style="white-space:nowrap">${esc(r.productName || '')}</span>` }, { label: '의전팀', render: (r) => r.staffId ? `<span style="white-space:nowrap">${esc(teamOf(r))}</span><div class="sub" style="white-space:nowrap">${esc(leadOf(r))}</div>` : '<span class="hint" style="margin:0">미배정</span>' }, { label: '일정', render: (r) => `<span class="rg2">${esc(r.startDate || '')}${r.endDate ? `<small>~ ${esc(r.endDate)}</small>` : ''}</span>` },
+    columns: [{ label: '진행', render: (r) => pill(r.status, ST_FUN) }, { label: '접수번호', render: (r) => `<span class="no-s">${esc(r.no || '')}</span>` }, { label: '고인', render: (r) => `<span class="strong" style="white-space:nowrap">${esc(maskN(r.deceased) || '-')}</span>` }, { label: '상주', render: (r) => `<span style="white-space:nowrap">${esc(maskN(r.chiefMourner))}</span><div class="sub" style="white-space:nowrap">${esc(maskP(r.chiefPhone))}${msgBtns(r.chiefPhone, r.chiefMourner, { label: '장례 상주', to: 'funeral', vars: { 상주: r.chiefMourner || '', 고인: r.deceased || '' } })}</div>` }, { label: '장례식장', render: (r) => `<span style="display:inline-block;min-width:118px;word-break:keep-all">${esc(r.funeralHall || '')}</span>` }, { label: '상품', render: (r) => `<span style="white-space:nowrap">${esc(r.productName || '')}</span>` }, { label: '의전팀', render: (r) => r.staffId ? `<span style="white-space:nowrap">${esc(teamOf(r))}</span><div class="sub" style="white-space:nowrap">${esc(leadOf(r))}</div>` : '<span class="hint" style="margin:0">미배정</span>' }, { label: '일정', render: (r) => `<span class="rg2">${esc(r.startDate || '')}${r.endDate ? `<small>~ ${esc(r.endDate)}</small>` : ''}</span>` },
       { label: '고객 정산', num: true, render: (r) => `<b style="white-space:nowrap">${won(r.totalAmount)}</b><div class="sub">${pill(r.payStatus, ST_PAY)}</div>` }, { label: '팀장 지급', num: true, render: (r) => r.staffId ? `<b style="white-space:nowrap">${won(r.payout ?? 0)}</b><div class="sub">${pill(r.payoutStatus || '미지급', ST_PAYOUT)}</div>${r.fee ? `<div class="sub" style="white-space:nowrap">수수료 ${won(r.fee)}</div>` : ''}` : '<span class="hint" style="margin:0">미배정</span>' }],
     defaults: () => ({ status: '접수', payStatus: '미납', startDate: new Date().toISOString().slice(0, 10), memberGrade: '일반회원', services: {}, extraItems2: [], discountItems: [], teamItems: [], paidAmount: 0, feeType: '비율', feeValue: 0, payoutStatus: '미지급', photos: [] }),
     fields: [
@@ -2416,7 +2446,7 @@ async function msgDialog({ phone = '', name = '', vars = {}, label = '', to = 'c
   let d = { custom: [], common: {} }; try { d = await api('/api/admin/custmsg'); } catch (e) { /* 문구 없이 직접 쓰기 */ }
   const V = { 이름: name, ...d.common, ...vars };
   const fill = (t) => String(t || '').replace(/\{([^}]+)\}/g, (m, k) => (V[k] != null ? V[k] : m));
-  const dg = dialog(`${name ? name + '님에게 ' : ''}문자·카톡 보내기`, `<div class="fg" style="grid-template-columns:1fr">
+  const dg = dialog(`${name ? maskN(name) + '님에게 ' : ''}문자·카톡 보내기`, `<div class="fg" style="grid-template-columns:1fr">
     <div class="f"><label>받는 휴대폰</label><input class="inp" data-m="phone" value="${esc(phone)}" inputmode="tel" placeholder="010-0000-0000">${/\*/.test(phone) ? '<p class="hint" style="margin:4px 0 0;color:var(--bad)">번호가 가려져 있습니다. 위쪽 "개인정보" 열쇠로 열거나 번호를 직접 넣어 주세요.</p>' : ''}</div>
     <div class="f"><label>저장한 문구</label><select class="sel" data-m="tpl"></select></div>
     <div class="f"><label>보낼 내용</label><textarea class="inp" data-m="text" style="min-height:150px;height:auto;line-height:1.6;padding:10px 12px;font-family:inherit"></textarea><p class="hint" style="margin:4px 0 0" data-m="len"></p></div>

@@ -399,7 +399,8 @@ function visibleMenus(db) {
     if ((m = path.match(/^\/api\/admin\/(\w+)(\/([^/]+))?$/)) && COLS.includes(m[1])) {
       const col = m[1], id = m[3]; db[col] = db[col] || [];
       const strip2 = (x) => { if (col !== 'admins') return x; const { password, totp, ...r } = x; return { ...r, totpOn: !!(totp && totp.on) }; };
-      if (method === 'GET') return json(db[col].map((x) => gView(col, strip2(x))));
+      const mMemo = (x) => { if (col !== 'inquiries' || (A.totp && A.totp.on) || !Array.isArray(x.logs)) return x; return { ...x, logs: x.logs.map((g) => (/^(상태 변경|고객 DB 등록|장례 접수|자동 )/.test(g.text || '') ? g : { ...g, text: [...String(g.text || '')].length > 6 ? [...String(g.text)].slice(0, 6).join('') + '***' : g.text, masked: true })) }; };
+      if (method === 'GET') return json(db[col].map((x) => mMemo(gView(col, strip2(x)))));
       if (method === 'POST') {
         const it = { id: uid(col.slice(0, 3) + '_'), ...body, createdAt: now(), updatedAt: now() };
         if (col === 'customers' && !it.no) it.no = 'C' + String(db.customers.length + 1).padStart(5, '0');
@@ -409,7 +410,7 @@ function visibleMenus(db) {
         if (col === 'inquiries') demoClassify(it, body.category); db[col].unshift(it); if (col === 'funerals') syncF(); save(); return json(gView(col, strip2(it)));
       }
       const i = db[col].findIndex((x) => x.id === id); if (i < 0) return err('없음', 404);
-      if (method === 'PUT') { const b = { ...body }; delete b.id; if (col === 'admins' && !b.password) delete b.password; if (col === 'admins') { const t = db[col][i]; const ms = db.admins.filter((a) => a.role === 'super' && a.active !== false); if (t.role === 'super' && ((b.role && b.role !== 'super') || b.active === false) && ms.length <= 1) return err('마스터는 최소 한 명 있어야 합니다.'); if (t.id === A.id && (b.active === false || (b.role && b.role !== 'super'))) return err('내 계정의 마스터 권한이나 사용 여부는 직접 바꿀 수 없습니다.'); } delete b._locked; if (SPEC[col] && V && !vOpen()) SPEC[col].f.forEach((k) => delete b[k]); db[col][i] = { ...db[col][i], ...b, updatedAt: now() }; if (col === 'funerals') syncF(); save(); return json(gView(col, strip2(db[col][i]))); }
+      if (method === 'PUT') { const b = { ...body }; delete b.id; if (col === 'inquiries') delete b.logs; if (col === 'inquiries' && b.status && db[col][i].status && b.status !== db[col][i].status) b.logs = [{ at: now(), by: A.name || A.username, text: `상태 변경: ${db[col][i].status} → ${b.status}` }, ...(db[col][i].logs || [])]; if (col === 'admins' && !b.password) delete b.password; if (col === 'admins') { const t = db[col][i]; const ms = db.admins.filter((a) => a.role === 'super' && a.active !== false); if (t.role === 'super' && ((b.role && b.role !== 'super') || b.active === false) && ms.length <= 1) return err('마스터는 최소 한 명 있어야 합니다.'); if (t.id === A.id && (b.active === false || (b.role && b.role !== 'super'))) return err('내 계정의 마스터 권한이나 사용 여부는 직접 바꿀 수 없습니다.'); } delete b._locked; if (SPEC[col] && V && !vOpen()) SPEC[col].f.forEach((k) => delete b[k]); db[col][i] = { ...db[col][i], ...b, updatedAt: now() }; if (col === 'funerals') syncF(); save(); return json(gView(col, strip2(db[col][i]))); }
       if (method === 'DELETE') { db[col].splice(i, 1); save(); return json({ ok: true }); }
     }
     return err('데모에서 지원하지 않는 기능입니다.', 404);

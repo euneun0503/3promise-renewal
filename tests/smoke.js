@@ -63,6 +63,8 @@ const lg = await call(`/api/admin/customers/${cu.body.id}/log`, { method: 'POST'
     const corp = await call('/api/admin/inquiries', { method: 'POST', body: JSON.stringify({ name: '법인', phone: '010-5555-0001', type: '법인제휴' }) });
     assert.equal(corp.body.category, '법인제휴'); assert.equal(corp.body.type, '사전상담');
     const gen = await call('/api/admin/inquiries', { method: 'POST', body: JSON.stringify({ name: '일반', phone: '010-5555-0002', type: '긴급접수' }) });
+    { const up = await call('/api/admin/inquiries/' + gen.body.id, { method: 'PUT', body: JSON.stringify({ status: '상담중' }) }); assert.equal(up.status, 200); assert.ok(/^상태 변경: 접수 → 상담중/.test((up.body.logs || [])[0]?.text || ''), '상태가 바뀌면 타임라인 기록이 남음'); }
+    { const lg = await call('/api/admin/inquiries/' + gen.body.id + '/log', { method: 'POST', body: JSON.stringify({ text: '전체 장례비용 문의 요청, 서울 중구' }) }); assert.equal(lg.body.logs[0].text, '전체 장례비***', 'OTP 없이 접속하면 메모는 앞 6자만'); assert.ok(/^상태 변경/.test(lg.body.logs[1].text), '상태 변경 기록은 그대로'); const again = await call('/api/admin/inquiries/' + gen.body.id, { method: 'PUT', body: JSON.stringify({ status: '상담완료', logs: [] }) }); assert.equal(again.body.logs.length, 3, '화면에서 저장해도 메모가 지워지지 않음'); }
     assert.equal(gen.body.category, '일반상담'); assert.equal(gen.body.type, '긴급접수');
     const all = (await call('/api/admin/inquiries')).body; assert.ok(all.every((x) => ['일반상담', '플러스회원', '법인제휴'].includes(x.category)), '예전 상담도 구분이 채워짐');
     assert.ok(!all.some((x) => x.type === '법인제휴'), '유형에서 법인제휴가 빠짐');
