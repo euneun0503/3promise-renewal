@@ -60,7 +60,7 @@ module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, noti
   const API_URL = () => (M().pg && M().pg.apiUrl) || 'https://api.innopay.co.kr/v1/transactions/pay';
   const SDK = () => (M().pg && M().pg.sdkUrl) || SDK_DEFAULT;
   // 결제창 스크립트 주소: 이노페이가 주소를 바꾸면 관리자(결제 설정)에서 바로 바꿀 수 있게
-  const SDK_DEFAULT = 'https://pg.innopay.co.kr/tpay/js/innopay.js';
+  const SDK_DEFAULT = 'https://pg.innopay.co.kr/tpay/js/v1/innopay.js';
   const onlyDigits = (s) => String(s || '').replace(/[^0-9]/g, '');
   const clean = (s, n = 200) => String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
 

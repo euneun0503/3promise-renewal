@@ -131,7 +131,7 @@ const srv = app.listen(0, async () => {
     /* 6. 결제창 정보: 금액은 서버가 정함 */
     const ord = await call('/api/membership/orders', { method: 'POST', body: JSON.stringify(person({ amt: 1, fee: 1 })) });
     eq(ord.status, 200); eq(ord.body.pay.amt, 100000, '화면에서 보낸 금액 무시'); eq(ord.body.pay.mid, 'testpay01m');
-    ok(ord.body.pay.returnUrl.endsWith('/api/membership/pay/return') && ord.body.sdk === 'https://pg.innopay.co.kr/tpay/js/innopay.js', 'returnUrl · SDK');
+    ok(ord.body.pay.returnUrl.endsWith('/api/membership/pay/return') && ord.body.sdk === 'https://pg.innopay.co.kr/tpay/js/v1/innopay.js', 'returnUrl · SDK');
     ok(!JSON.stringify(ord.body).includes(KEY), 'MerchantKey 는 화면에 안 보냄');
     const moid = ord.body.moid;
 
