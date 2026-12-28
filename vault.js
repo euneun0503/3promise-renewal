@@ -43,7 +43,7 @@ module.exports = function vaultModule({ app, auth, db, save, sendSms, logActivit
     inquiries: { fields: ['name', 'phone', 'region', 'message', 'email'], names: ['name'], phones: ['phone'] },
     customers: { fields: ['name', 'phone', 'phone2', 'email', 'address', 'deceasedName', 'memo'], names: ['name', 'deceasedName'], phones: ['phone', 'phone2'] },
     partners: { fields: ['contactName', 'contactPhone', 'contactEmail'], names: ['contactName'], phones: ['contactPhone'] },
-    funerals: { fields: ['chiefMourner', 'chiefPhone', 'deceased', 'funeralHall', 'burial', 'relation', 'memberName', 'memberPhone', 'receiptName', 'receiptNo'], names: ['chiefMourner', 'deceased', 'memberName', 'receiptName'], phones: ['chiefPhone', 'memberPhone', 'receiptNo'] },
+    funerals: { fields: ['chiefMourner', 'chiefPhone', 'deceased', 'funeralHall', 'burial', 'relation', 'memberName', 'memberPhone', 'receiptName', 'receiptNo', 'reporterName', 'reporterPhone', 'reporterPhone2', 'payerName', 'payerPhone', 'cardApprovalNo', 'deceasedLocation', 'deceasedBirth'], names: ['chiefMourner', 'deceased', 'memberName', 'receiptName', 'reporterName', 'payerName'], phones: ['chiefPhone', 'memberPhone', 'receiptNo', 'reporterPhone', 'reporterPhone2', 'payerPhone'] },
     staff: { fields: ['phone', 'bank', 'bankAccount', 'accountHolder'], names: ['accountHolder'], phones: ['phone'] }, // 의전팀장 연락처·지급 계좌
   };
 

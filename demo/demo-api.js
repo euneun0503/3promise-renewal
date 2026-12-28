@@ -401,6 +401,14 @@ function visibleMenus(db) {
         o[i.id] = { customerId: c ? c.id : '', customerNo: c ? c.no : '', funerals: fs.length, state: fState(fs), prior: db.inquiries.filter((j) => j !== i && phonesOf(j).some((x) => phonesOf(i).includes(x))).length, member: isPlus(i.phone) }; });
       return json(o);
     }
+    if (path === '/api/admin/funerals/member-lookup') {
+      const d = String(qs.get('phone') || '').replace(/\D/g, ''); if (d.length < 9) return err('휴대폰 번호를 확인해 주세요.');
+      const mm = (db.members || []).find((x) => String(x.phone || '').replace(/\D/g, '') === d);
+      if (mm) return json({ found: true, kind: '헬스플러스 회원', memberNo: mm.no || '', name: mm.name || '', grade: '플러스', joinedAt: mm.joinedAt || mm.createdAt || '', paidAt: mm.paidAt || '', route: mm.source || '' });
+      const cc = (db.customers || []).find((x) => String(x.phone || '').replace(/\D/g, '') === d);
+      if (cc) return json({ found: true, kind: '고객 DB', name: cc.name || '', grade: cc.grade || '일반', joinedAt: cc.createdAt || '', route: cc.source || '' });
+      return json({ found: false });
+    }
     if ((m = path.match(/^\/api\/admin\/partners\/([^/]+)\/accounts(?:\/([^/]+)(\/reset|\/deny)?)?$/))) {
       const P = (db.partners || []).find((x) => x.id === m[1]); if (!P) return err('없음', 404); db.partnerUsers = db.partnerUsers || [];
       const bz = String(P.bizNo || '').replace(/\D/g, ''); const sync = () => { P.resetPending = db.partnerUsers.filter((x) => x.partnerId === P.id && x.resetRequestedAt).length; };
@@ -472,6 +480,7 @@ function visibleMenus(db) {
         if (col === 'customers' && !it.no) it.no = 'C' + String(db.customers.length + 1).padStart(5, '0');
         if (col === 'partners') { it.no = it.no || parNo(); it.logs = []; it.status = it.status || '협의중'; }
         if (col === 'funerals' && !it.no) it.no = 'F' + today().replace(/-/g, '') + '-' + String(db.funerals.length + 1).padStart(3, '0');
+        if (col === 'funerals' && !it.eventNo) { const ym = today().slice(2, 7).replace('-', ''); const n = db.funerals.reduce((mx, f) => { const e = String(f.eventNo || ''); return e.length === 8 && e.startsWith(ym) ? Math.max(mx, Number(e.slice(4)) || 0) : mx; }, 0); it.eventNo = ym + String(n + 1).padStart(4, '0'); }
         if (col === 'posts') { const bd = db.boards.find((x) => x.id === it.boardId); const lo = Number(bd && bd.viewStart) || 230, hi = Math.max(lo, Number(bd && bd.viewEnd) || lo + 70); if (!it.views) it.views = lo + Math.floor(Math.random() * (hi - lo + 1)); }
         if (col === 'inquiries') { it.no = it.no || 'Q' + today().replace(/-/g, '') + '-' + String(db.inquiries.length + 1).padStart(4, '0'); it.logs = it.logs || []; }
         if (col === 'inquiries') demoClassify(it, body.category); db[col].unshift(it); if (col === 'funerals') syncF(); save(); return json(gView(col, strip2(it)));

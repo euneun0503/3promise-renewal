@@ -68,6 +68,15 @@ const lg = await call(`/api/admin/customers/${cu.body.id}/log`, { method: 'POST'
       const lg2 = await call('/api/admin/partners/' + cp.body.partner.id + '/log', { method: 'POST', body: JSON.stringify({ text: '계약서 초안 전달' }) }); assert.equal(lg2.body.logs[0].text, '계약서 초안 전달', '처리 내역이 남음');
       const pl = await call('/api/admin/partners'); assert.equal(pl.status, 200); assert.ok(pl.body.some((x) => x.name === '㈜테스트'), '제휴 법인 목록에 보임');
       const np = await call('/api/admin/partners', { method: 'POST', body: JSON.stringify({ name: '㈜직접등록', contactName: '홍담당', contactPhone: '010-3333-4444' }) }); assert.equal(np.status, 200); assert.equal(np.body.status, '협의중'); }
+    { // 장례: 행사번호 자동, 카드 승인번호는 OTP 접속 때만, 회원 조회(휴대폰)
+      const f1 = await call('/api/admin/funerals', { method: 'POST', body: JSON.stringify({ deceased: '고인가', chiefMourner: '상주가', chiefPhone: '010-4444-0001', cardApprovalNo: '12345678', status: '접수' }), headers: { 'X-Import': '1' } });
+      assert.equal(f1.status, 200); assert.match(f1.body.eventNo, /^\d{8}$/, '행사번호 자동'); assert.equal(f1.body.cardApprovalNo, '●●●● (OTP 접속 때만 보임)', 'OTP 없으면 카드 승인번호 가림');
+      const f2 = await call('/api/admin/funerals', { method: 'POST', body: JSON.stringify({ eventNo: '26120100', deceased: '고인나', chiefMourner: '상주나', chiefPhone: '010-4444-0002' }) }); assert.equal(f2.body.eventNo, '26120100', '옮긴 행사번호는 그대로');
+      const up = await call('/api/admin/funerals/' + f1.body.id, { method: 'PUT', body: JSON.stringify({ cardApprovalNo: '●●●● (OTP 접속 때만 보임)', memo: 'x' }) }); assert.equal(up.status, 200);
+      const raw = require('../server').__db ? null : null; void raw;
+      const lk = await call('/api/admin/funerals/member-lookup?phone=010-9999-0000'); assert.equal(lk.status, 200); assert.equal(lk.body.found, false, '없으면 비회원');
+      assert.equal((await call('/api/admin/funerals/member-lookup?phone=12')).status, 400);
+    }
     { // 제휴 법인 포털: 아이디=사업자등록번호, 처음 비밀번호=뒷자리 5자리, 최대 2개, 초기화 요청→승인
       const P = (await call('/api/admin/partners')).body.find((x) => x.name === '㈜직접등록');
       assert.equal((await call(`/api/admin/partners/${P.id}/accounts`, { method: 'POST', body: JSON.stringify({ name: '홍담당' }) })).status, 400, '사업자등록번호 없으면 못 만듦');

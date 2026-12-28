@@ -695,6 +695,24 @@ app.post('/api/admin/inquiries/:id/convert', auth, (req, res) => {
   res.json({ inquiry: out('inquiries', i, req), customer: out('customers', c, req) });
 });
 
+/* ===== 장례: 행사번호 · 회원 조회 (휴대폰 번호) ===== */
+/** 행사번호: 연월(YYMM) + 그 달 순번 4자리 (예: 26120101). 옛 홈페이지에서 옮긴 번호는 그대로 둠 */
+const nextEventNo = () => { const ym = today().slice(2, 7).replace('-', ''); const n = (db.funerals || []).reduce((m, f) => { const e = String(f.eventNo || ''); return e.length === 8 && e.startsWith(ym) ? Math.max(m, Number(e.slice(4)) || 0) : m; }, 0); return ym + String(n + 1).padStart(4, '0'); };
+app.get('/api/admin/funerals/member-lookup', auth, (req, res) => {
+  const d = String(req.query.phone || '').replace(/\D/g, '');
+  if (d.length < 9) return res.status(400).json({ error: '휴대폰 번호를 확인해 주세요.' });
+  const idx = vault.phoneIdx(d), open = vault.isOpen(req);
+  const m = (db.members || []).find((x) => (x.phoneIdx || []).includes(idx) || String(x.phone || '').replace(/\D/g, '') === d);
+  if (m) {
+    let name = m.name || m.nameMask || '';
+    if (m.enc && open) { const pii = vault.open(m.enc, vault.privOf(req)); if (pii && pii.name) name = pii.name; }
+    return res.json({ found: true, kind: '헬스플러스 회원', locked: !!(m.enc && !open), memberNo: m.no || '', name, phone: open || !m.enc ? (m.phone || d) : m.phoneMask || '', grade: m.grade || '플러스', joinedAt: m.joinedAt || m.createdAt || '', paidAt: m.paidAt || '', route: m.source || '', routeDetail: m.sourceDetail || '', discount: m.discount || '', status: m.status || '' });
+  }
+  const c = (db.customers || []).find((x) => vault.samePhone(x, { phone: d }));
+  if (c) { const v = vault.view(req, 'customers', c); return res.json({ found: true, kind: '고객 DB', locked: !!v._locked, name: v.name || '', grade: c.grade || '일반', joinedAt: c.createdAt || '', route: c.source || '', customerId: c.id }); }
+  res.json({ found: false });
+});
+
 /* ===== 제휴 법인 DB: 번호 · 처리 내역 · 법인제휴 상담에서 등록 ===== */
 const nextPartnerNo = () => 'CP' + String((db.partners || []).reduce((m, x) => Math.max(m, Number(String(x.no || '').replace(/\D/g, '')) || 0), 0) + 1).padStart(4, '0');
 app.post('/api/admin/partners/:id/log', auth, (req, res) => {
@@ -896,7 +914,8 @@ const outRaw = (col, x, req) => (col === 'admins' ? publicAdmin(x) : vault.SPEC[
 /** 상담 메모: OTP로 들어온 관리자만 전체, 아니면 앞 6자 + *** (상태 변경·고객 DB 등록 같은 기록은 그대로) */
 const SYS_LOG = /^(상태 변경|고객 DB 등록|제휴 법인 DB 등록|장례 접수|자동 )/;
 const maskMemo = (t) => { const c = [...String(t || '')]; return c.length > 6 ? c.slice(0, 6).join('') + '***' : c.join(''); };
-const out = (col, x, req) => { const v = outRaw(col, x, req); if (col === 'inquiries' && v && req && !(req.sess && req.sess.otp) && Array.isArray(v.logs)) return { ...v, logs: v.logs.map((g) => (SYS_LOG.test(g.text || '') ? g : { ...g, text: maskMemo(g.text), masked: true })) }; return v; };
+const CARD_HIDDEN = '●●●● (OTP 접속 때만 보임)';
+const out = (col, x, req) => { let v = outRaw(col, x, req); if (col === 'funerals' && v && req && !(req.sess && req.sess.otp) && v.cardApprovalNo) v = { ...v, cardApprovalNo: CARD_HIDDEN }; if (col === 'inquiries' && v && req && !(req.sess && req.sess.otp) && Array.isArray(v.logs)) return { ...v, logs: v.logs.map((g) => (SYS_LOG.test(g.text || '') ? g : { ...g, text: maskMemo(g.text), masked: true })) }; return v; };
 const looksMasked = (v) => typeof v === 'string' && /○|\*\*\*\*|🔒/.test(v);
 app.get('/api/admin/:col', auth, guard, (req, res) => res.json(db[req.params.col].map((x) => out(req.params.col, x, req))));
 app.post('/api/admin/:col', auth, guard, (req, res) => {
@@ -916,6 +935,7 @@ app.post('/api/admin/:col', auth, guard, (req, res) => {
   if (col === 'customers' && !item.no) item.no = 'C' + String(db.customers.length + 1).padStart(5, '0');
   if (col === 'partners') { item.no = item.no || nextPartnerNo(); item.logs = []; item.status = item.status || '협의중'; }
   if (col === 'funerals' && !item.no) item.no = 'F' + today().replace(/-/g, '') + '-' + String(db.funerals.length + 1).padStart(3, '0');
+  if (col === 'funerals') { if (String(item.cardApprovalNo || '').startsWith('●')) delete item.cardApprovalNo; if (!item.eventNo) item.eventNo = nextEventNo(); }
   if (col === 'posts') { const bd = db.boards.find((x) => x.id === item.boardId); if (!item.views) item.views = pickViews(bd); }
   if (col === 'inquiries') classifyInquiry(item, body.phone, body.category);
   if (col === 'inquiries') { item.no = item.no || 'Q' + today().replace(/-/g, '') + '-' + String(db.inquiries.length + 1).padStart(4, '0'); item.logs = item.logs || []; item.status = item.status || '접수'; }
@@ -928,7 +948,7 @@ app.post('/api/admin/:col', auth, guard, (req, res) => {
   db[col].unshift(item);
   if (col === 'funerals') syncFunState();
   save();
-  if (col === 'funerals' && custMsg) try { custMsg.onFuneral(null, item, plainNew); } catch (e) { console.error('[고객 문자]', e.message); }
+  if (col === 'funerals' && custMsg && req.headers['x-import'] !== '1') try { custMsg.onFuneral(null, item, plainNew); } catch (e) { console.error('[고객 문자]', e.message); }
   res.json(out(col, item, req));
 });
 app.put('/api/admin/:col/:id', auth, guard, (req, res) => {
@@ -950,6 +970,7 @@ app.put('/api/admin/:col/:id', auth, guard, (req, res) => {
     if ('username' in body && db.admins.some((a, j) => j !== i && a.username === body.username)) return res.status(400).json({ error: '이미 있는 아이디' });
   }
   if (col === 'inquiries' || col === 'partners') delete body.logs;
+  if (col === 'funerals' && String(body.cardApprovalNo || '').startsWith('●')) delete body.cardApprovalNo;
   const prevSt = col === 'inquiries' ? db[col][i].status : null;
   const prevRec = col === 'funerals' ? { ...db[col][i] } : null, plainBody = col === 'funerals' ? plainOf(body) : null;
   if (vault.SPEC[col]) { vault.applyUpdate(req, col, db[col][i], body); db[col][i].updatedAt = now(); }
@@ -957,7 +978,7 @@ app.put('/api/admin/:col/:id', auth, guard, (req, res) => {
   if (col === 'inquiries' && body.status && prevSt && body.status !== prevSt) db[col][i].logs = [{ at: now(), by: req.admin.name || req.admin.username, text: `상태 변경: ${prevSt} → ${body.status}` }, ...(db[col][i].logs || [])];
   if (col === 'funerals') syncFunState();
   save();
-  if (col === 'funerals' && custMsg) try { custMsg.onFuneral(prevRec, db[col][i], plainBody); } catch (e) { console.error('[고객 문자]', e.message); }
+  if (col === 'funerals' && custMsg && req.headers['x-import'] !== '1') try { custMsg.onFuneral(prevRec, db[col][i], plainBody); } catch (e) { console.error('[고객 문자]', e.message); }
   res.json(out(col, db[col][i], req));
 });
 app.delete('/api/admin/:col/:id', auth, guard, (req, res) => {

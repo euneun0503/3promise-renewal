@@ -258,7 +258,7 @@ function buildForm(fields, data = {}, ctx = {}) {
         getters[f.key] = () => $$('input[value]:checked', inner).map((c) => c.value); break;
       }
       case 'date': inner = h('<input class="inp" type="date">'); inner.value = v; getters[f.key] = () => inner.value; break;
-      case 'datetime': inner = h('<input class="inp" type="datetime-local">'); inner.value = v ? String(v).slice(0, 16) : ''; getters[f.key] = () => inner.value; break;
+      case 'datetime': inner = h('<input class="inp" type="datetime-local">'); inner.value = v ? String(v).replace(' ', 'T').slice(0, 16) : ''; getters[f.key] = () => inner.value; break;
       case 'color':
         inner = h(`<div class="color-fld"><input type="color"><input class="inp" style="width:120px"></div>`);
         $('input[type=color]', inner).value = v || '#000000'; $('.inp', inner).value = v;
@@ -601,6 +601,36 @@ function partnerHistory(d) {
 const CUS_ST = ['상담중', '장례예정', '장례중', '완료', '휴면'], CUS_GRADE = ['일반', 'VIP', '법인'], CUS_SRC = ['홈페이지', '홈페이지(빠른상담)', '전화', '지인소개', '법인제휴', '병원', '기타'];
 const isMaskedV = (v) => /[○*]/.test(String(v || ''));
 const XL_CONF = {
+  funerals: { file: '장례접수', sheet: '장례접수', unit: '건', who: '행사', nameKey: 'deceased', phoneKey: 'chiefPhone', needPhone: false, importHeader: true,
+    cols: [['eventNo', '행사번호', 11], ['isMember', '회원여부', 9], ['memberName', '회원명', 10], ['memberPhone', '회원 연락처', 15], ['memberGrade', '회원등급', 10], ['memberJoinedAt', '회원가입일', 12], ['memberPaidAt', '가입비결제일', 12], ['memberRoute', '가입경로', 10], ['memberRouteDetail', '경로상세', 10], ['memberDiscount', '상례할인', 10],
+      ['reporterName', '접수자 이름', 10], ['reporterRelation', '접수자 관계', 10], ['reporterPhone', '접수자 연락처', 15], ['reporterPhone2', '비상연락처', 15],
+      ['deceased', '고인명 (필수)', 10], ['relation', '회원과의관계', 10], ['deceasedLocation', '현재위치', 16], ['receivedAt', '접수일시', 16], ['religion', '종교', 12], ['familyRelation', '가족관계', 10], ['deceasedBirth', '생년월일', 12], ['deceasedGender', '성별', 7], ['specialNote', '특이사항', 30],
+      ['center', '의전센터', 10], ['manualStaffName', '팀장 이름', 10], ['manualStaffPhone', '팀장 연락처', 15], ['etcNote', '기타', 20], ['proceed', '행사진행여부', 9], ['chiefMourner', '상주', 10], ['chiefPhone', '상주연락처', 15], ['funeralHall', '장례식장', 18],
+      ['arrivalAt', '도착일시', 16], ['periodText', '장례기간', 16], ['deathAt', '사망일시', 16], ['encoffinAt', '입관일시', 16], ['burial', '1차장지', 16], ['departAt', '발인일시', 16], ['burial2', '2차장지', 16], ['cremationAt', '화장일시', 16],
+      ['altarType', '제단장식', 10], ['altarText', '제단장식 내용', 14], ['burialFacility', '장지시설', 10], ['burialFacilityText', '장지시설 내용', 14], ['applyReason', '상례신청경위', 14], ['cancelReason', '취소사유', 20],
+      ['productName', '상품', 14], ['listPrice', '정상가', 12], ['deduction', '공제', 10], ['extraAmount', '추가', 10], ['paidAmount', '결제금액', 12], ['payMethod', '결제방법', 9], ['cardCompany', '카드사', 9], ['payerName', '결제자성함', 10], ['payerPhone', '결제자연락처', 15], ['payApprovedAt', '결제승인일', 12], ['cardApprovalNo', '카드승인번호', 13],
+      ['memo', '메모', 30], ['closed', '마감여부', 8], ['status', '진행 상태', 9], ['id', '관리번호 (바꾸지 마세요 · 새 행사는 비워두기)', 26]],
+    lists: { status: ['진행 상태', ['접수', '진행중', '완료', '취소']], proceed: ['행사진행여부', ['Y', 'N']], closed: ['마감여부', ['예', '아니오']], deceasedGender: ['성별', ['남성', '여성']], isMember: ['회원여부', ['회원', '비회원']] },
+    phones: ['memberPhone', 'reporterPhone', 'reporterPhone2', 'manualStaffPhone', 'chiefPhone', 'payerPhone'], money: ['listPrice', 'deduction', 'extraAmount', 'paidAmount'],
+    datetimes: ['receivedAt', 'arrivalAt', 'deathAt', 'encoffinAt', 'departAt', 'cremationAt'], dates: ['deceasedBirth', 'payApprovedAt', 'memberJoinedAt', 'memberPaidAt'],
+    pii: ['chiefMourner', 'chiefPhone', 'deceased', 'memberName', 'memberPhone', 'reporterName', 'reporterPhone', 'reporterPhone2', 'payerName', 'payerPhone', 'cardApprovalNo'],
+    alias: { eventNo: ['행사 번호'], memberPhone: ['회원연락처', '연락처'], deceased: ['고인', '고인명'], relation: ['관계'], manualStaffName: ['팀장이름', '팀장', '수기입력이름'], manualStaffPhone: ['팀장연락처', '수기입력연락처'], chiefPhone: ['상주 연락처'], productName: ['상품명', '이용상품'], paidAmount: ['결제 금액'], cardApprovalNo: ['승인번호', '카드 승인번호'], status: ['진행', '진행상태'] },
+    match: (x, o) => !!o.eventNo && String(x.eventNo || '') === String(o.eventNo),
+    prep: (o) => { // 옛 홈페이지 값 → 지금 칸으로
+      const st = (CACHE.staff || []).find((t) => o.manualStaffName && (t.name === o.manualStaffName || t.teamName === o.manualStaffName)); if (st) o.staffId = st.id;
+      const pr = (CACHE.products || []).find((x) => o.productName && (x.name === o.productName || o.productName.replace(/\s/g, '') === x.name.replace(/\s/g, ''))); if (pr) o.productId = pr.id;
+      if (!o.status) o.status = o.closed === '예' ? '완료' : o.proceed === 'N' ? '취소' : (o.proceed === 'Y' ? '진행중' : undefined);
+      if (!o.status) delete o.status;
+      const day = (v) => String(v || '').slice(0, 10);
+      if (!o.startDate && (o.deathAt || o.arrivalAt || o.receivedAt)) o.startDate = day(o.deathAt || o.arrivalAt || o.receivedAt);
+      if (!o.endDate && o.departAt) o.endDate = day(o.departAt);
+      if (o.isMember === undefined && o.memberName !== undefined) o.isMember = o.memberName ? '회원' : '비회원';
+      const lp = Number(o.listPrice) || 0, tot = lp ? lp - (Number(o.deduction) || 0) + (Number(o.extraAmount) || 0) : Number(o.paidAmount) || 0;
+      if (tot && o.totalAmount === undefined) o.totalAmount = tot;
+      if (o.paidAmount !== undefined && o.paidAmount !== '' && tot) o.payStatus = Number(o.paidAmount) >= tot ? '완납' : Number(o.paidAmount) > 0 ? '부분납' : '미납';
+      return o;
+    },
+    defaults: { status: '접수', payStatus: '미납' }, mask: (x) => `${x.eventNo || ''} ${maskN(x.deceased)}`.trim() },
   customers: { file: '고객DB', sheet: '고객DB', unit: '명', who: '고객', nameKey: 'name', phoneKey: 'phone', needPhone: true,
     cols: [['no', '고객번호', 11], ['name', '이름 (필수)', 12], ['phone', '연락처 (필수)', 16], ['phone2', '보조 연락처', 16], ['email', '이메일', 22], ['address', '주소/지역', 26], ['status', '상태', 10], ['grade', '등급', 8], ['source', '유입 경로', 14], ['interest', '관심 상품', 16], ['tags', '태그 (쉼표로 구분)', 18], ['memo', '메모', 40], ['id', '관리번호 (바꾸지 마세요 · 새 고객은 비워두기)', 26]],
     lists: { status: ['상태', CUS_ST], grade: ['등급', CUS_GRADE], source: ['유입 경로', CUS_SRC] }, phones: ['phone', 'phone2'], pii: ['name', 'phone', 'phone2', 'email', 'address', 'memo'],
@@ -612,17 +642,19 @@ const XL_CONF = {
     alias: { name: ['법인명', '법인', '회사명', '회사', '상호'], contactName: ['담당자', '담당자명'], contactPhone: ['연락처', '담당자연락처', '전화번호', '휴대폰'], contactEmail: ['이메일'], status: ['상태'] },
     defaults: { status: '협의중' }, mask: (x) => x.name },
 };
-async function xlDown(col) {
-  const C = XL_CONF[col]; const rows = await api('/api/admin/' + col);
+async function xlDown(col, template = false) {
+  const C = XL_CONF[col]; const rows = template ? [] : await api('/api/admin/' + col);
   if (rows.some((r) => r._locked) && !(await confirmBox('개인정보 금고가 잠겨 있어 이름·연락처가 가려진 채로 받습니다.\n전체를 받으려면 위쪽 "개인정보" 열쇠로 먼저 열어 주세요.\n\n가려진 채로 받을까요?'))) return;
-  await xlSave(`3일의약속_${C.file}_${new Date().toISOString().slice(0, 10)}`, (wb) => {
-    const ws = xlSheet(wb, C.sheet, C.cols.map(([key, label, width]) => ({ key, label, width })), rows);
+  await xlSave(template ? `3일의약속_${C.file}_서식` : `3일의약속_${C.file}_${new Date().toISOString().slice(0, 10)}`, (wb) => {
+    const ws = xlSheet(wb, C.sheet, C.cols.map(([key, label, width]) => ({ key, label, width })), rows.map((r) => { const o = { ...r }; (C.datetimes || []).forEach((k) => { if (o[k]) o[k] = String(o[k]).replace('T', ' ').slice(0, 16); }); return o; }));
     const n = Math.max(rows.length + 200, 300);
     Object.entries(C.lists).forEach(([k, [, L]]) => { const ci = C.cols.findIndex(([x]) => x === k) + 1; for (let r = 2; r <= n; r++) ws.getCell(r, ci).dataValidation = { type: 'list', allowBlank: true, formulae: ['"' + L.join(',') + '"'] }; });
     ws.getColumn(1).font = { color: { argb: 'FF9A9A9A' } }; ws.getColumn(C.cols.length).font = { color: { argb: 'FF9A9A9A' } };
     const g = wb.addWorksheet('작성 안내'); g.columns = [{ width: 90 }];
     [`① 새 ${C.who}은(는) 맨 아래 줄에 적고, "${C.cols[0][1]}"와 "관리번호" 칸은 비워 두세요. 번호는 자동으로 붙습니다.`, '② 있는 줄을 고칠 때는 내용만 바꾸고 "관리번호"는 그대로 두세요.', `③ ${Object.values(C.lists).map(([l]) => l).join('·')}은(는) 칸을 누르면 나오는 목록에서 고르세요.`, '④ 가려진 값(김○○, 010-****-1234)은 올려도 바뀌지 않습니다.', '⑤ 엑셀에서 지운 줄은 삭제되지 않습니다. 삭제는 관리자 화면에서 하세요.']
       .forEach((t) => g.addRow([t]));
+    if (C.datetimes) g.addRow(['⑥ 날짜는 2026-12-08, 날짜와 시간은 2026-12-08 08:35 처럼 적습니다. 금액은 숫자만 (쉼표 있어도 됩니다).']);
+    if (col === 'funerals') { g.addRow(['⑦ 같은 행사번호가 이미 있으면 그 행사를 고칩니다. 행사번호를 비우면 새 행사로 넣고 번호가 자동으로 붙습니다.']); g.addRow(['⑧ 옛 홈페이지 행사를 옮길 때는 옛 행사번호를 그대로 적어 주세요. 엑셀로 올린 행사에는 고객 안내 문자가 자동으로 나가지 않습니다.']); }
   }, rows.length);
 }
 function xlUp(col, reload) {
@@ -647,14 +679,17 @@ function xlUp(col, reload) {
       const adds = [], upds = [], warns = []; let same = 0;
       ws.eachRow((row, n) => {
         if (n === 1) return;
-        const get = (k) => { if (!head[k]) return undefined; const cell = row.getCell(head[k]); return cell.value instanceof Date ? cell.value.toISOString().slice(0, 10) : String(cell.text || '').trim(); };
+        const get = (k) => { if (!head[k]) return undefined; const cell = row.getCell(head[k]); if (cell.value instanceof Date) { const d = cell.value; const p2 = (n) => String(n).padStart(2, '0'); return (C.datetimes || []).includes(k) ? `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}` : d.toISOString().slice(0, 10); } return String(cell.text || '').trim(); };
         const name = get(C.nameKey); if (!name) return;
         const o = {};
-        C.cols.forEach(([k]) => { if (k === 'id' || k === 'no') return; const v = get(k); if (v === undefined) return; o[k] = C.phones.includes(k) ? fmtPhone(v) : /Date$/.test(k) ? fmtDate(v) : v; });
+        const fmtDT = (v) => { const m = String(v || '').match(/(\d{4})[.\-\/년\s]*(\d{1,2})[.\-\/월\s]*(\d{1,2})[^\d]*(\d{1,2})?[:시\s]*(\d{1,2})?/); return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}${m[4] ? `T${m[4].padStart(2, '0')}:${(m[5] || '0').padStart(2, '0')}` : ''}` : String(v || '').trim(); };
+        C.cols.forEach(([k]) => { if (k === 'id' || (k === 'no' && col !== 'funerals')) return; const v = get(k); if (v === undefined) return; o[k] = C.phones.includes(k) ? fmtPhone(v) : (C.money || []).includes(k) ? (v === '' ? '' : Number(String(v).replace(/[^\d.-]/g, '')) || 0) : (C.datetimes || []).includes(k) ? fmtDT(v) : (/Date$/.test(k) || (C.dates || []).includes(k)) ? fmtDate(v) : v; });
+        if (C.prep) C.prep(o);
         Object.entries(C.lists).forEach(([k, [l, L]]) => { if (o[k] && !L.includes(o[k])) { warns.push(`${n}번째 줄: ${l} "${o[k]}" → 목록에 없어 뺐습니다`); delete o[k]; } });
         const id = get('id');
-        const ex = (id && byId[id]) || (!id ? cur.find((x) => (C.needPhone ? (o[C.phoneKey] && !isMaskedV(o[C.phoneKey]) && !isMaskedV(x[C.phoneKey]) && digits(x[C.phoneKey]) === digits(o[C.phoneKey]) && x[C.nameKey] === name) : x[C.nameKey] === name)) : null);
+        const ex = (id && byId[id]) || (!id && C.match ? cur.find((x) => C.match(x, o)) : null) || (!id && !C.match ? cur.find((x) => (C.needPhone ? (o[C.phoneKey] && !isMaskedV(o[C.phoneKey]) && !isMaskedV(x[C.phoneKey]) && digits(x[C.phoneKey]) === digits(o[C.phoneKey]) && x[C.nameKey] === name) : x[C.nameKey] === name)) : null);
         if (ex) {
+          delete o.no; if (String(o.cardApprovalNo || '').startsWith('●')) delete o.cardApprovalNo;
           C.pii.forEach((k) => { if (isMaskedV(o[k])) delete o[k]; });
           if (ex._locked) C.pii.forEach((k) => delete o[k]);
           const diff = Object.keys(o).filter((k) => String(ex[k] || '') !== String(o[k] || ''));
@@ -670,8 +705,9 @@ function xlUp(col, reload) {
       const msg = `엑셀 내용을 반영할까요?\n\n· 새로 추가: ${adds.length}${C.unit}${adds.length ? ' (' + adds.slice(0, 5).map(C.mask).join(', ') + (adds.length > 5 ? ' …' : '') + ')' : ''}\n· 수정: ${upds.length}${C.unit}${upds.length ? ' (' + upds.slice(0, 5).map(([x]) => C.mask(x)).join(', ') + (upds.length > 5 ? ' …' : '') + ')' : ''}\n· 그대로: ${same}${C.unit}${warns.length ? '\n\n확인할 점\n' + warns.slice(0, 8).join('\n') + (warns.length > 8 ? `\n외 ${warns.length - 8}건` : '') : ''}`;
       if (!(await confirmBox(msg))) return;
       let fail = 0; const errs = [];
-      for (const a of adds) { try { await api('/api/admin/' + col, { method: 'POST', body: a }); } catch (e) { fail++; errs.push(e.message); } }
-      for (const [ex, o] of upds) { try { await api(`/api/admin/${col}/${ex.id}`, { method: 'PUT', body: o }); } catch (e) { fail++; errs.push(e.message); } }
+      const hdr = C.importHeader ? { 'X-Import': '1' } : {};
+      for (const a of adds) { try { await api('/api/admin/' + col, { method: 'POST', body: a, headers: hdr }); } catch (e) { fail++; errs.push(e.message); } }
+      for (const [ex, o] of upds) { try { await api(`/api/admin/${col}/${ex.id}`, { method: 'PUT', body: o, headers: hdr }); } catch (e) { fail++; errs.push(e.message); } }
       toast(`반영했습니다: 추가 ${adds.length} · 수정 ${upds.length}${fail ? ` · 실패 ${fail} (${errs[0]})` : ''}`, !!fail);
       reload();
     } catch (e) { toast(e.message || '엑셀을 읽지 못했습니다', 1); }
@@ -1832,22 +1868,51 @@ async function showPhoto(p, localUrl) {
   document.body.appendChild(w); document.body.classList.add('has-photo');
   const watch = setInterval(() => { if (!$('.drawer')) close(); }, 500); // 입력 창을 닫으면 사진도 닫힘
 }
+/** 장례 폼: 휴대폰 번호로 회원 조회 → 회원명·등급·가입일 등을 채움. 없으면 비회원 */
+function memberLookupField() {
+  const el = h(`<div><div style="display:flex;gap:8px;flex-wrap:wrap"><input class="inp" data-lp placeholder="휴대폰 번호 (010-0000-0000)" inputmode="tel" style="flex:1;min-width:200px"><button type="button" class="btn btn-search" data-lk style="height:auto;border-radius:8px">회원조회</button></div><p class="hint" data-lr style="margin:6px 0 0">헬스플러스 회원과 고객 DB에서 찾습니다. 없으면 비회원으로 적습니다.</p></div>`);
+  const run = async () => {
+    const box = el.closest('.fg') || document; const setv = (k, v) => { const w = $(`[data-key="${k}"]`, box); const i = w && $('input, select, textarea', w); if (i && v != null && v !== '') { i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); } };
+    const ph = $('[data-lp]', el).value.trim(); const out = $('[data-lr]', el);
+    try {
+      const r = await api('/api/admin/funerals/member-lookup?phone=' + encodeURIComponent(ph));
+      if (!r.found) { setv('isMember', '비회원'); setv('memberPhone', ph); out.innerHTML = '<b>회원이 아닙니다.</b> 비회원으로 적었습니다. 아래 접수자 칸을 채워 주세요.'; return; }
+      setv('isMember', '회원'); setv('memberName', r.locked ? '' : r.name); setv('memberPhone', ph);
+      setv('memberJoinedAt', String(r.joinedAt || '').slice(0, 10)); setv('memberPaidAt', String(r.paidAt || '').slice(0, 10)); setv('memberRoute', r.route); setv('memberRouteDetail', r.routeDetail); setv('memberDiscount', r.discount);
+      if (/플러스/.test(r.grade || r.kind)) setv('memberGrade', MEMBER_GRADES.find((g) => /플러스/.test(g)) || '');
+      out.innerHTML = `<b>${esc(r.kind)}</b>${r.memberNo ? ' · ' + esc(r.memberNo) : ''} · ${esc(maskN(r.name))}${r.locked ? ' · 개인정보 금고가 잠겨 있어 회원명은 직접 적어 주세요' : ' · 회원 정보를 채웠습니다'}`;
+    } catch (e) { out.textContent = e.message; }
+  };
+  $('[data-lk]', el).onclick = run; $('[data-lp]', el).onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); run(); } };
+  return { el, get: () => undefined };
+}
 SCREENS.funerals = async (root) => {
   const settings = await api('/api/admin/settings');
   const rates = settings.teamRates || [];
   const cfg = {
-    col: 'funerals', title: '장례', wide: true, csv: true, search: ['no', 'deceased', 'chiefMourner', 'chiefPhone', 'funeralHall'], searchLabel: '접수번호, 고인, 상주, 장례식장',
+    col: 'funerals', title: '장례', wide: true,
+    tools: [{ label: '서식 받기', fn: () => xlDown('funerals', true) }, { label: '엑셀 다운로드', fn: () => xlDown('funerals') }, { label: '엑셀 업로드', fn: (reload) => xlUp('funerals', reload) }], search: ['no', 'eventNo', 'deceased', 'chiefMourner', 'chiefPhone', 'memberPhone', 'funeralHall'], searchLabel: '행사번호, 고인, 상주, 휴대폰, 장례식장',
     desc: '장례 접수부터 발인·정산까지 관리합니다. <b>고객 결제 정산</b>과 <b>의전팀 정산</b>을 항목별 금액으로 따로 적고, 각각 정산서를 인쇄할 수 있습니다.',
     filters: [{ key: 'status', label: '진행', options: Object.keys(ST_FUN) }, { key: 'payStatus', label: '고객 정산', options: Object.keys(ST_PAY) }, { key: 'payoutStatus', label: '의전팀 지급', options: Object.keys(ST_PAYOUT) }],
     bulkDelete: true, del: false,
     bulkActions: [{ label: '선택 엑셀', fn: (list) => (list.length === 1 ? downloadFuneralXlsx(list[0]) : downloadXlsx(cfg, list, '장례_선택')) }, { label: '고객 정산서', single: true, fn: (list) => printStatement(migrateFuneral({ ...list[0] }), 'customer') }, { label: '의전팀 정산서', single: true, fn: (list) => printStatement(migrateFuneral({ ...list[0] }), 'team') }],
     sort: (a, b) => (b.startDate || '').localeCompare(a.startDate || ''),
-    columns: [{ label: '진행', render: (r) => pill(r.status, ST_FUN) }, { label: '접수번호', render: (r) => `<span class="no-s">${esc(r.no || '')}</span>` }, { label: '고인', render: (r) => `<span class="strong" style="white-space:nowrap">${esc(maskN(r.deceased) || '-')}</span>` }, { label: '상주', render: (r) => `<span style="white-space:nowrap">${esc(maskN(r.chiefMourner))}</span><div class="sub" style="white-space:nowrap">${esc(maskP(r.chiefPhone))}${msgBtns(r.chiefPhone, r.chiefMourner, { label: '장례 상주', to: 'funeral', vars: { 상주: r.chiefMourner || '', 고인: r.deceased || '' } })}</div>` }, { label: '장례식장', render: (r) => `<span style="display:inline-block;min-width:118px;word-break:keep-all">${esc(r.funeralHall || '')}</span>` }, { label: '상품', render: (r) => `<span style="white-space:nowrap">${esc(r.productName || '')}</span>` }, { label: '의전팀', render: (r) => r.staffId ? `<span style="white-space:nowrap">${esc(teamOf(r))}</span><div class="sub" style="white-space:nowrap">${esc(leadOf(r))}</div>` : '<span class="hint" style="margin:0">미배정</span>' }, { label: '일정', render: (r) => `<span class="rg2">${esc(r.startDate || '')}${r.endDate ? `<small>~ ${esc(r.endDate)}</small>` : ''}</span>` },
+    columns: [{ label: '진행', render: (r) => pill(r.status, ST_FUN) }, { label: '행사번호', render: (r) => `<span style="white-space:nowrap;font-weight:600">${esc(r.eventNo || '-')}</span><div class="no-s">${esc(r.no || '')}</div>` }, { label: '고인', render: (r) => `<span class="strong" style="white-space:nowrap">${esc(maskN(r.deceased) || '-')}</span>` }, { label: '상주', render: (r) => `<span style="white-space:nowrap">${esc(maskN(r.chiefMourner))}</span><div class="sub" style="white-space:nowrap">${esc(maskP(r.chiefPhone))}${msgBtns(r.chiefPhone, r.chiefMourner, { label: '장례 상주', to: 'funeral', vars: { 상주: r.chiefMourner || '', 고인: r.deceased || '' } })}</div>` }, { label: '장례식장', render: (r) => `<span style="display:inline-block;min-width:118px;word-break:keep-all">${esc(r.funeralHall || '')}</span>` }, { label: '상품', render: (r) => `<span style="white-space:nowrap">${esc(r.productName || '')}</span>` }, { label: '의전팀', render: (r) => r.staffId ? `<span style="white-space:nowrap">${esc(teamOf(r))}</span><div class="sub" style="white-space:nowrap">${esc(leadOf(r))}</div>` : '<span class="hint" style="margin:0">미배정</span>' }, { label: '일정', render: (r) => `<span class="rg2">${esc(r.startDate || '')}${r.endDate ? `<small>~ ${esc(r.endDate)}</small>` : ''}</span>` },
       { label: '고객 정산', num: true, render: (r) => `<b style="white-space:nowrap">${won(r.totalAmount)}</b><div class="sub">${pill(r.payStatus, ST_PAY)}</div>` }, { label: '팀장 지급', num: true, render: (r) => r.staffId ? `<b style="white-space:nowrap">${won(r.payout ?? 0)}</b><div class="sub">${pill(r.payoutStatus || '미지급', ST_PAYOUT)}</div>${r.fee ? `<div class="sub" style="white-space:nowrap">수수료 ${won(r.fee)}</div>` : ''}` : '<span class="hint" style="margin:0">미배정</span>' }],
     defaults: () => ({ status: '접수', payStatus: '미납', startDate: new Date().toISOString().slice(0, 10), memberGrade: '일반회원', services: {}, extraItems2: [], discountItems: [], teamItems: [], paidAmount: 0, feeType: '비율', feeValue: 0, payoutStatus: '미지급', photos: [] }),
     fields: [
+      { type: 'section', label: '■ 행사번호 · 회원 조회' },
+      { key: 'eventNo', label: '행사번호', type: 'text', placeholder: '비워 두면 자동 (예: 26120101)', hint: '옛 홈페이지에서 옮긴 번호는 그대로 둡니다' },
+      { key: 'isMember', label: '회원 여부', type: 'select', options: ['회원', '비회원'] },
+      { key: 'memberLookup', label: '회원 조회 (휴대폰 번호)', type: 'custom', full: true, render: () => memberLookupField() },
+      { key: 'memberJoinedAt', label: '회원 가입일', type: 'text', placeholder: '2020-06-09' }, { key: 'memberPaidAt', label: '가입비 결제일', type: 'text', placeholder: '2020-06-09' },
+      { key: 'memberRoute', label: '가입 경로', type: 'text', placeholder: '콜센터 / 홈페이지 …' }, { key: 'memberRouteDetail', label: '경로 상세', type: 'text', placeholder: '신문 / 지인 …' },
+      { key: 'memberDiscount', label: '상례 할인', type: 'text' },
+      { type: 'section', label: '■ 접수자 (비회원이 접수했을 때)' },
+      { key: 'reporterName', label: '접수자 이름', type: 'text' }, { key: 'reporterRelation', label: '회원과의 관계', type: 'text' },
+      { key: 'reporterPhone', label: '접수자 연락처', type: 'text', placeholder: '010-0000-0000' }, { key: 'reporterPhone2', label: '비상 연락처', type: 'text' },
       { type: 'section', label: '■ 고객정보 (종이 정산서와 같은 순서)' },
-      { key: 'memberName', label: '회원명', type: 'text', required: true }, { key: 'memberPhone', label: '연락처', type: 'text', placeholder: '010-0000-0000' },
+      { key: 'memberName', label: '회원명', type: 'text', hint: '비회원이면 비워 두고 위 접수자 칸을 채우세요' }, { key: 'memberPhone', label: '연락처', type: 'text', placeholder: '010-0000-0000' },
       { key: 'memberGrade', label: '회원등급', type: 'select', options: MEMBER_GRADES, hint: '플러스회원·노란우산은 회원가로 계산됩니다' },
       { key: 'productId', label: '이용상품', type: 'select', options: () => [['', '선택'], ...CACHE.products.map((p) => [p.id, `${p.name} (일반 ${won(p.price)} · 회원 ${won(p.memberPrice || p.price)})`])] },
       { key: 'deceased', label: '고인명', type: 'text', required: true }, { key: 'relation', label: '관계 (회원과)', type: 'text', placeholder: '빙부상 / 장모 / 부친 …' },
@@ -1856,6 +1921,22 @@ SCREENS.funerals = async (root) => {
       { key: 'startDate', label: '장례기간 시작', type: 'date' }, { key: 'endDate', label: '장례기간 끝 (발인)', type: 'date' },
       { key: 'chiefMourner', label: '상주 (서명자)', type: 'text', required: true, hint: '회원과 같으면 같은 이름' }, { key: 'chiefPhone', label: '상주 연락처', type: 'text', required: true },
       { key: 'status', label: '진행 상태', type: 'select', options: Object.keys(ST_FUN) }, { key: 'customerId', label: '고객 DB 연결', type: 'select', options: () => [['', '연결 안 함'], ...CACHE.customers.map((c) => [c.id, `${c.name} (${maskP(c.phone)})`])] },
+      { type: 'section', label: '■ 고인정보' },
+      { key: 'deceasedLocation', label: '현재 위치', type: 'text', placeholder: '서울 ○○동 자택' }, { key: 'receivedAt', label: '접수 일시', type: 'datetime' },
+      { key: 'religion', label: '종교', type: 'text', placeholder: '천주교 / 기독교 / 불교 / 무교' }, { key: 'familyRelation', label: '가족 관계', type: 'text' },
+      { key: 'deceasedBirth', label: '생년월일', type: 'date' }, { key: 'deceasedGender', label: '성별', type: 'select', options: ['', '남성', '여성'] },
+      { key: 'specialNote', label: '특이사항', type: 'textarea', full: true },
+      { type: 'section', label: '■ 행사정보' },
+      { key: 'center', label: '의전 센터', type: 'text', placeholder: '수도권' }, { key: 'proceed', label: '행사 진행 여부', type: 'select', options: ['', 'Y', 'N'] },
+      { key: 'manualStaffName', label: '팀장 수기 입력 (이름)', type: 'text', hint: '의전팀 목록에 없는 팀장일 때' }, { key: 'manualStaffPhone', label: '팀장 수기 입력 (연락처)', type: 'text' },
+      { key: 'etcNote', label: '기타', type: 'text', full: true },
+      { key: 'arrivalAt', label: '도착 일시', type: 'datetime' }, { key: 'periodText', label: '장례 기간 (글)', type: 'text', placeholder: '12월 08일 ~ 12월 09일' },
+      { key: 'deathAt', label: '사망 일시', type: 'datetime' }, { key: 'encoffinAt', label: '입관 일시', type: 'datetime' },
+      { key: 'burial', label: '1차 장지', type: 'text' }, { key: 'departAt', label: '발인 일시', type: 'datetime' },
+      { key: 'burial2', label: '2차 장지', type: 'text' }, { key: 'cremationAt', label: '화장 일시', type: 'datetime' },
+      { key: 'altarType', label: '제단 장식', type: 'select', options: ['', '기본', '고급', '특수', '없음', '기타'] }, { key: 'altarText', label: '제단 장식 (자세히)', type: 'text' },
+      { key: 'burialFacility', label: '장지 시설', type: 'select', options: ['', '봉안당', '수목장', '매장', '산골', '기타'] }, { key: 'burialFacilityText', label: '장지 시설 (자세히)', type: 'text' },
+      { key: 'applyReason', label: '상례 신청 경위', type: 'text' }, { key: 'cancelReason', label: '취소 사유', type: 'textarea', full: true },
       { key: 'photos', label: '정산서 사진 (원본 보관)', type: 'custom', full: true, render: (v) => photoField(v) },
       { type: 'section', label: '■ 정산금액 — 서비스내용' },
       { key: 'services', label: '서비스내용 (체크)', type: 'custom', full: true, render: (v) => serviceSheet(v) },
@@ -1867,6 +1948,10 @@ SCREENS.funerals = async (root) => {
       { key: 'payMethod', label: '결제 수단', type: 'select', options: ['', '현금', '카드', '계좌이체', '복합'] }, { key: 'paidAmount', label: '결제(입금) 금액', type: 'money' },
       { key: 'cashReceipt', label: '현금영수증', type: 'select', options: ['', '발행', '미발행'] }, { key: 'receiptName', label: '발행인 성명', type: 'text' }, { key: 'receiptNo', label: '발행번호', type: 'text', placeholder: '휴대폰 또는 사업자번호' },
       { key: 'payPromiseDate', label: '전액 지불 약속일', type: 'date' },
+      { key: 'listPrice', label: '정상가', type: 'money' }, { key: 'deduction', label: '공제', type: 'money' }, { key: 'extraAmount', label: '추가', type: 'money' },
+      { key: 'cardCompany', label: '카드사', type: 'text' }, { key: 'payerName', label: '결제자 성함', type: 'text' }, { key: 'payerPhone', label: '결제자 연락처', type: 'text' },
+      { key: 'payApprovedAt', label: '결제 승인일', type: 'date' }, { key: 'cardApprovalNo', label: '카드 승인번호', type: 'text', hint: 'OTP로 접속한 관리자에게만 보입니다' },
+      { key: 'closed', label: '마감 여부', type: 'select', options: ['', '예', '아니오'] },
       { key: 'staffNote', label: '의전팀장 기타사항', type: 'textarea', full: true },
       { type: 'section', label: '② 의전팀 지급 (고객 결제는 헬스조선 수납 → 수수료를 빼고 의전팀에 입금)' },
       { key: 'feeType', label: '수수료 방식', type: 'select', options: ['비율', '정액'] }, { key: 'feeValue', label: '수수료 (이 행사)', type: 'number', hint: '비율이면 % · 정액이면 원. 담당 팀장을 고르면 기본값이 채워집니다' },
