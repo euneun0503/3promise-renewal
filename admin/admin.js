@@ -1256,6 +1256,7 @@ const R = {
     defaults: () => ({ status: '정상', fee: 100000, usedCount: 0 }),
     top: (slot, reload) => vaultBar(slot, reload),
     tools: [{ label: '엑셀 업로드', fn: (reload) => memberXlsxUp(reload) }],
+    bulkActions: [{ label: '선택 엑셀', fn: (list) => downloadXlsx(R.members, list, '헬스플러스회원_선택') }],
     rowActions: [{ key: 'pay', label: '수기 결제', cls: 'btn-p', show: (r) => r.status === '결제 전', fn: (r, reload) => manualPayDialog(r, reload) }, { key: 'mo', label: '상주', fn: async (r) => {
       let list = r.mournersMask || r.mourners || [];
       try { const pii = await api(`/api/admin/members/${r.id}/pii`); if (pii && Array.isArray(pii.mourners)) list = pii.mourners; } catch { /* 금고가 잠겨 있으면 가린 값 */ }
