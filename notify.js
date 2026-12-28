@@ -39,7 +39,7 @@ module.exports = function notifyModule({ app, auth, db, save, DATA_DIR }) {
     db.notify = {
       enabled: false, types: [],
       emailOn: true, emails: 'yth@chosun.com', smtpHost: '', smtpPort: 465, smtpSecure: true, smtpUser: '', smtpPass: '', smtpFrom: '',
-      smsOn: true, smsProvider: 'solapi', smsApiKey: '', smsApiSecret: '', smsUserId: '', smsSender: '', smsTo: '',
+      smsOn: true, smsProvider: 'solapi', smsApiKey: '', smsApiSecret: '', smsUserId: '', smsSender: '', smsTo: '', smsTemplateId: '',
     };
   }
   if (!Array.isArray(db.notifyLog)) db.notifyLog = [];
@@ -76,14 +76,45 @@ module.exports = function notifyModule({ app, auth, db, save, DATA_DIR }) {
     const t = nodemailer.createTransport({ host: c.smtpHost, port: Number(c.smtpPort) || 465, secure: !!c.smtpSecure, auth: { user: c.smtpUser, pass: dec(c.smtpPass) }, connectionTimeout: 15000 });
     await t.sendMail({ from: c.smtpFrom || c.smtpUser, to: to.join(', '), subject, html, text });
   }
-  async function sendSms(to, text) {
+  /* 메일링크(넷퍼씨) REST API: 앱키·앱시크릿으로 접근토큰(24시간, 앱키당 1개)을 받아 "자동 문자" 템플릿으로 보냄
+   * https://www.maillink.co.kr/app/openapi/rest_guide.jsp · 서버 IP를 메일링크 "접속 허용 IP"에 등록해야 함 */
+  let mlToken = null; // { key, token, exp }
+  async function maillinkToken(force) {
+    const c = cfg(), key = dec(c.smsApiKey), secret = dec(c.smsApiSecret);
+    if (!key || !secret) throw new Error('메일링크 앱키·앱시크릿이 비어 있습니다.');
+    if (!force && mlToken && mlToken.key === key && mlToken.exp > Date.now()) return mlToken.token;
+    const r = await fetch('https://api.maillink.co.kr/auth/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ appkey: key, appsecret: secret }), signal: AbortSignal.timeout(15000) });
+    const j = await r.json().catch(() => ({}));
+    if (String(j.return_code) !== '0' || !j.token) {
+      const m = String(j.return_msg || r.status);
+      throw new Error('메일링크 인증 실패: ' + (/access denied/.test(m) ? '이 서버 IP가 메일링크 "접속 허용 IP"에 등록되어 있지 않습니다' : /appsecret/.test(m) ? '앱시크릿이 맞지 않습니다' : /invalid appkey/.test(m) ? '등록되지 않은 앱키입니다' : m));
+    }
+    mlToken = { key, token: j.token, exp: Date.now() + 23 * 3600e3 };
+    return j.token;
+  }
+  async function sendMaillink(to, text, subject, from) {
+    const c = cfg();
+    if (!/^AU-\d+$/.test(String(c.smsTemplateId || '').trim())) throw new Error('메일링크 자동 문자 템플릿 ID(AU-숫자)를 넣어 주세요.');
+    const body = { automail_id: String(c.smsTemplateId).trim(), content: text, subject: subject.slice(0, 40), sender_no: from, list: to.map((n, i) => ({ data_key: ('M' + Date.now().toString(36) + i).slice(0, 30), phone: digits(n) })) };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const token = await maillinkToken(attempt > 0);
+      const r = await fetch('https://api.maillink.co.kr/automation/text', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) });
+      if (r.status === 401 && attempt === 0) continue; // 토큰이 다른 곳에서 새로 발급돼 무효가 된 경우 한 번 더
+      const j = await r.json().catch(() => ({}));
+      if (String(j.return_code) === '0') return;
+      if (attempt === 0 && /token|토큰|인증/i.test(String(j.return_msg || ''))) continue;
+      throw new Error('메일링크 오류: ' + (j.return_msg || r.status));
+    }
+  }
+  async function sendSms(to, text, subject = '3일의약속 안내') {
     const c = cfg();
     const from = digits(c.smsSender);
     if (!from) throw new Error('발신번호가 비어 있습니다.');
     const bytes = Buffer.byteLength(text, 'utf8'); // 한글 3바이트 기준 — 넉넉히 LMS 판단
+    if (c.smsProvider === 'maillink') return sendMaillink(to, text, subject, from);
     if (c.smsProvider === 'aligo') {
       if (!c.smsApiKey || !c.smsUserId) throw new Error('알리고 API 키·아이디가 비어 있습니다.');
-      const body = new URLSearchParams({ key: dec(c.smsApiKey), user_id: c.smsUserId, sender: from, receiver: to.join(','), msg: text, msg_type: bytes > 130 ? 'LMS' : 'SMS', title: '3일의약속 상담 알림' });
+      const body = new URLSearchParams({ key: dec(c.smsApiKey), user_id: c.smsUserId, sender: from, receiver: to.join(','), msg: text, msg_type: bytes > 130 ? 'LMS' : 'SMS', title: subject });
       const r = await fetch('https://apis.aligo.in/send/', { method: 'POST', body, signal: AbortSignal.timeout(15000) });
       const j = await r.json().catch(() => ({}));
       if (String(j.result_code) !== '1') throw new Error(`알리고 오류: ${j.message || r.status}`);
@@ -96,7 +127,7 @@ module.exports = function notifyModule({ app, auth, db, save, DATA_DIR }) {
     const r = await fetch('https://api.solapi.com/messages/v4/send-many/detail', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `HMAC-SHA256 apiKey=${dec(c.smsApiKey)}, date=${date}, salt=${salt}, signature=${signature}` },
-      body: JSON.stringify({ messages: to.map((n) => ({ to: n, from, text, ...(bytes > 130 ? { subject: '3일의약속 상담 알림' } : {}) })) }),
+      body: JSON.stringify({ messages: to.map((n) => ({ to: n, from, text, ...(bytes > 130 ? { subject } : {}) })) }),
       signal: AbortSignal.timeout(15000),
     });
     const j = await r.json().catch(() => ({}));
@@ -116,7 +147,7 @@ module.exports = function notifyModule({ app, auth, db, save, DATA_DIR }) {
       try { await sendMail(emails, mailBody(i)); result.email = '성공'; } catch (e) { result.email = '실패: ' + e.message; }
     }
     if (c.smsOn && phones.length) {
-      try { await sendSms(phones, smsText(i)); result.sms = '성공'; } catch (e) { result.sms = '실패: ' + e.message; }
+      try { await sendSms(phones, smsText(i), '3일의약속 상담 알림'); result.sms = '성공'; } catch (e) { result.sms = '실패: ' + e.message; }
     }
     if (!Object.keys(result).length) return;
     const it = db.inquiries.find((x) => x.id === i.id); if (it) it.notified = result;
@@ -128,7 +159,7 @@ module.exports = function notifyModule({ app, auth, db, save, DATA_DIR }) {
   app.put('/api/admin/notify', auth, (req, res) => {
     const b = req.body || {};
     const c = cfg();
-    const keys = ['enabled', 'types', 'emailOn', 'emails', 'smtpHost', 'smtpPort', 'smtpSecure', 'smtpUser', 'smtpPass', 'smtpFrom', 'smsOn', 'smsProvider', 'smsApiKey', 'smsApiSecret', 'smsUserId', 'smsSender', 'smsTo'];
+    const keys = ['enabled', 'types', 'emailOn', 'emails', 'smtpHost', 'smtpPort', 'smtpSecure', 'smtpUser', 'smtpPass', 'smtpFrom', 'smsOn', 'smsProvider', 'smsApiKey', 'smsApiSecret', 'smsUserId', 'smsSender', 'smsTo', 'smsTemplateId'];
     for (const k of keys) {
       if (!(k in b)) continue;
       if (SECRETS.includes(k)) { if (b[k] === MASK) continue; c[k] = b[k] ? enc(String(b[k]).trim()) : ''; continue; }
@@ -141,7 +172,7 @@ module.exports = function notifyModule({ app, auth, db, save, DATA_DIR }) {
     const kind = (req.body || {}).kind;
     const sample = { id: '', no: 'TEST-0001', type: '사전상담', name: '테스트', phone: '010-0000-0000', product: '존엄한 380', region: '서울 중구', message: '알림 테스트입니다.', source: '관리자 테스트', createdAt: new Date().toISOString() };
     try {
-      if (kind === 'sms') { const to = list(cfg().smsTo).map(digits).filter(Boolean); if (!to.length) throw new Error('받는 번호가 비어 있습니다.'); await sendSms(to, smsText(sample)); }
+      if (kind === 'sms') { const to = list(cfg().smsTo).map(digits).filter(Boolean); if (!to.length) throw new Error('받는 번호가 비어 있습니다.'); await sendSms(to, smsText(sample), '3일의약속 상담 알림'); }
       else { const to = list(cfg().emails); if (!to.length) throw new Error('받는 메일이 비어 있습니다.'); await sendMail(to, mailBody(sample)); }
       log({ kind: kind === 'sms' ? '테스트 문자' : '테스트 메일', target: req.admin.username, email: kind === 'sms' ? '-' : '성공', sms: kind === 'sms' ? '성공' : '-' });
       res.json({ ok: true });

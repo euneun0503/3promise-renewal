@@ -56,7 +56,7 @@ const inject = (file, src) => {
   html = html.replace('<head>', `<head>\n${updater(src.startsWith('../') ? '../' : '')}\n<script src="${src}?v=${V}"></script>`);
   fs.writeFileSync(file, html);
 };
-for (const f of [...generated, 'board.html', 'page.html', 'join.html']) inject(path.join(dist, f), 'js/demo-api.js');
+for (const f of [...generated, 'board.html', 'page.html', 'join.html', 'cert.html']) inject(path.join(dist, f), 'js/demo-api.js');
 inject(path.join(dist, 'admin', 'index.html'), '../js/demo-api.js');
 // Preserve previously circulated bare-slug links. A base element keeps all
 // assets and internal navigation rooted at this project, not the alias folder.

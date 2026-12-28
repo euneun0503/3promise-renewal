@@ -273,6 +273,17 @@ app.get('/sitemap.xml',(req,res)=>res.type('application/xml').send(geo().sitemap
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h', setHeaders: (res, f) => { if (/\.(html?|js|css)$/.test(f) && !/[\\/]vendor[\\/]/.test(f)) res.set('Cache-Control', 'no-cache'); else if (/[\\/](vendor|fonts)[\\/]/.test(f)) res.set('Cache-Control', 'public, max-age=604800'); } }));
 
 /* ===== 공개 API ===== */
+/** 헬스플러스 회원번호: P + 연월(YYMM) + 그 달 순번 5자리 (예: P270100001) · 기존 회원 번호는 그대로 */
+/** 화면에서 보낸 원문 중 가린 값(김○○, 010-****-1234)은 빼고 문자에 씀 */
+const plainOf = (b) => Object.fromEntries(Object.entries(b || {}).filter(([, v]) => typeof v === 'string' && !/○|\*{2,}/.test(v)));
+function nextMemberNo() {
+  const ym = today().slice(2, 7).replace('-', ''), pre = 'P' + ym;
+  const used = new Set((db.members || []).map((m) => m.no));
+  let n = (db.members || []).filter((m) => String(m.no || '').startsWith(pre)).reduce((mx, m) => Math.max(mx, Number(String(m.no).slice(pre.length)) || 0), 0) + 1;
+  while (used.has(pre + String(n).padStart(5, '0'))) n++;
+  return pre + String(n).padStart(5, '0');
+}
+global.__nextMemberNo = nextMemberNo;
 function visibleMenus(db) {
   // 숨긴 페이지·게시판·홈 섹션으로 가는 메뉴는 함께 숨김 (모든 페이지 공통)
   const pageOn = (slug) => (db.pages || []).some((p) => p.slug === slug && p.visible);
@@ -401,6 +412,7 @@ app.get('/api/admin/main-sections', auth, (req, res) => res.json(db.mainSections
 
 const rate = new Map();
 let notifier = null; // notify.js (아래에서 연결)
+let custMsg = null; // customer-msg.js (고객 안내 문자·회원증서)
 /* 상담 구분: 일반상담 / 플러스회원 / 법인제휴 · 접수 유형: 긴급접수 / 사전상담 (그 밖: 장지상담·체크리스트·기타) */
 const INQ_CATS = ['일반상담', '플러스회원', '법인제휴'];
 const memberKeys = () => new Set(db.members.filter((m) => m.status === '정상').flatMap((m) => [...(m.phoneIdx || []), vault.phoneIdx(m.phone)]).filter(Boolean));
@@ -782,7 +794,8 @@ require('./private-files')({ app, auth, db, save, vault, logActivity, DATA_DIR }
 app.get('/api/admin/access', auth, (req, res) => res.json({ ...gate.status(req), idleMinutes: Math.round(idleMs() / 60e3) }));
 app.put('/api/admin/access', auth, (req, res) => { const r = gate.update(req, req.body || {}); if (r.error) return res.status(400).json(r); res.json({ ...gate.status(req), ok: true }); });
 require('./retention')({ app, auth, db, save, now, vault });
-require('./membership')({ app, auth, db, save, DATA_DIR, notifier, defaults: MEMBERSHIP_CONFIG, vault });
+custMsg = require('./customer-msg')({ app, auth, db, save, DATA_DIR, notifier });
+require('./membership')({ app, auth, db, save, DATA_DIR, notifier, defaults: MEMBERSHIP_CONFIG, vault, custMsg });
 
 /* ===== 마스터: 활동 기록 · 접속 현황 ===== */
 app.get('/api/admin/activity', auth, (req, res) => {
@@ -858,6 +871,8 @@ app.post('/api/admin/:col', auth, guard, (req, res) => {
     item.role = item.role === 'super' ? 'super' : 'staff';
     item.perms = (Array.isArray(body.perms) ? body.perms : []).filter((k) => ACCESS.ALL_PERMS.includes(k));
   }
+  const plainNew = col === 'funerals' ? plainOf(body) : null;
+  if (col === 'members' && !item.no) item.no = nextMemberNo();
   if (col === 'customers' && !item.no) item.no = 'C' + String(db.customers.length + 1).padStart(5, '0');
   if (col === 'funerals' && !item.no) item.no = 'F' + today().replace(/-/g, '') + '-' + String(db.funerals.length + 1).padStart(3, '0');
   if (col === 'posts') { const bd = db.boards.find((x) => x.id === item.boardId); if (!item.views) item.views = pickViews(bd); }
@@ -872,6 +887,7 @@ app.post('/api/admin/:col', auth, guard, (req, res) => {
   db[col].unshift(item);
   if (col === 'funerals') syncFunState();
   save();
+  if (col === 'funerals' && custMsg) try { custMsg.onFuneral(null, item, plainNew); } catch (e) { console.error('[고객 문자]', e.message); }
   res.json(out(col, item, req));
 });
 app.put('/api/admin/:col/:id', auth, guard, (req, res) => {
@@ -892,10 +908,12 @@ app.put('/api/admin/:col/:id', auth, guard, (req, res) => {
     if ('perms' in body) body.perms = (Array.isArray(body.perms) ? body.perms : []).filter((k) => ACCESS.ALL_PERMS.includes(k));
     if ('username' in body && db.admins.some((a, j) => j !== i && a.username === body.username)) return res.status(400).json({ error: '이미 있는 아이디' });
   }
+  const prevRec = col === 'funerals' ? { ...db[col][i] } : null, plainBody = col === 'funerals' ? plainOf(body) : null;
   if (vault.SPEC[col]) { vault.applyUpdate(req, col, db[col][i], body); db[col][i].updatedAt = now(); }
   else db[col][i] = { ...db[col][i], ...body, updatedAt: now() };
   if (col === 'funerals') syncFunState();
   save();
+  if (col === 'funerals' && custMsg) try { custMsg.onFuneral(prevRec, db[col][i], plainBody); } catch (e) { console.error('[고객 문자]', e.message); }
   res.json(out(col, db[col][i], req));
 });
 app.delete('/api/admin/:col/:id', auth, guard, (req, res) => {

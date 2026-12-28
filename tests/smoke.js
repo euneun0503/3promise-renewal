@@ -79,6 +79,16 @@ const lg = await call(`/api/admin/customers/${cu.body.id}/log`, { method: 'POST'
     const smn = (await call('/api/site')).body; assert.ok(!smn.menus.some((m) => m.type === 'board' && m.target === 'notice'), '숨긴 게시판 메뉴 빠짐');
     await call('/api/admin/boards/' + nb.id, { method: 'PUT', body: JSON.stringify({ ...nb, visible: true }) });
     assert.ok((await call('/api/site')).body.menus.some((m) => m.type === 'board' && m.target === 'notice'), '다시 켜면 메뉴 돌아옴');
+    // 회원번호(P+연월+순번) · 회원증서 링크(링크로만 풀림) · 고객 안내 문자 설정
+    const nm = await call('/api/admin/members', { method: 'POST', body: JSON.stringify({ name: '증서테스트', phone: '010-7777-0001', status: '정상' }) });
+    assert.match(nm.body.no, /^P\d{4}\d{5}$/, '새 회원번호 형식');
+    const cl = await call(`/api/admin/members/${nm.body.id}/cert-link`, { method: 'POST', body: JSON.stringify({ name: '증서테스트', grade: '헬스플러스', no: nm.body.no, date: '2027-01-02' }) });
+    assert.equal(cl.status, 200); const tok = new URL(cl.body.url).searchParams.get('t');
+    const cv = await (await fetch(base + '/api/cert/' + tok)).json(); assert.equal(cv.name, '증서테스트'); assert.equal(cv.no, nm.body.no);
+    assert.equal((await fetch(base + '/api/cert/wrongtoken')).status, 404, '틀린 링크는 못 엶');
+    assert.ok(!JSON.stringify(JSON.parse(fs.readFileSync(dbFile, 'utf8')).certs || []).includes('증서테스트'), '증서 내용은 암호화 보관');
+    assert.equal((await call(`/api/admin/members/${nm.body.id}/cert-link`, { method: 'POST', body: JSON.stringify({ name: '김○○', no: 'P1' }) })).status, 400, '가린 이름은 거부');
+    const cmg = await call('/api/admin/custmsg'); assert.equal(cmg.status, 200); assert.equal(cmg.body.on.join, false, '자동 문자는 처음엔 꺼짐');
     // 장례 준비 체크리스트 끄기 → 모든 페이지 공통 데이터에서 상단 띠·파일이 빠지고, 켜면 돌아옴
     const ck0 = (await call('/api/site')).body; assert.ok(ck0.settings.checklistUrl && ck0.banners.some((b) => /checklist/.test(b.buttonLink || '')), '체크리스트 켜짐');
     await call('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ checklistOn: false }) });

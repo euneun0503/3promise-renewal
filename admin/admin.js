@@ -1016,6 +1016,7 @@ const R = {
     defaults: () => ({ status: '정상', fee: 100000, usedCount: 0 }),
     top: (slot, reload) => vaultBar(slot, reload),
     tools: [{ label: '엑셀 업로드', fn: (reload) => memberXlsxUp(reload) }],
+    rowActions: [{ key: 'cert', label: '회원증서', fn: (r) => openCert(r) }],
     loadItem: async (r) => {
       if (r.seen === false) { api('/api/admin/members/' + r.id, { method: 'PUT', body: { seen: true } }).then(() => safeList('members')).then((ms) => paintCnt('members', ms.filter((m) => m.seen === false).length)).catch(() => {}); r = { ...r, seen: true }; }
       if (!r.encrypted || !vaultOpen()) return { ...r, _pii: !r.encrypted };
@@ -1104,7 +1105,7 @@ const NAV = [
   ['배너·팝업', [['banners', '배너 관리', 'banner'], ['popups', '팝업 관리', 'pop']]],
   ['게시판', [['boards', '게시판 관리', 'board'], ['posts', '게시글 관리', 'doc'], ['reviews', '메인 후기 카드', 'star'], ['faqs', '자주 묻는 질문', 'faq']]],
   ['SNS', [['sns-studio', 'SNS 배포', 'share'], ['sns-history', '배포 이력', 'hist'], ['sns-accounts', 'SNS 계정', 'key']]],
-  ['사이트 관리', [['settings', '기본정보·SEO', 'set'], ['typography', '글씨체·글자 크기', 'text'], ['geo', 'AI 검색·GEO 최적화', 'text'], ['menus', '메뉴 관리', 'menu'], ['sections', '메인 섹션 노출', 'layout'], ['content', '화면 콘텐츠', 'text'], ['pages', '페이지 관리', 'page'], ['brochure', '소개서(PPT) 관리', 'doc'], ['notify', '상담 알림(메일·문자)', 'bell']]],
+  ['사이트 관리', [['settings', '기본정보·SEO', 'set'], ['typography', '글씨체·글자 크기', 'text'], ['geo', 'AI 검색·GEO 최적화', 'text'], ['menus', '메뉴 관리', 'menu'], ['sections', '메인 섹션 노출', 'layout'], ['content', '화면 콘텐츠', 'text'], ['pages', '페이지 관리', 'page'], ['brochure', '소개서(PPT) 관리', 'doc'], ['notify', '상담 알림(메일·문자)', 'bell'], ['custmsg', '고객 안내 문자', 'bell']]],
   ['설정', [['admins', '관리자·권한', 'lock'], ['vault', '회원정보 금고 (암호화)', 'key'], ['access', '관리자 접속 보안 (VPN)', 'lock'], ['pg', '결제 모듈 (이노페이)', 'won'], ['activity', '활동 기록·접속', 'hist'], ['password', '비밀번호·구글 OTP', 'key']]],
 ];
 const TITLES = Object.fromEntries(NAV.flatMap(([, items]) => items.map(([k, t]) => [k, t])));
@@ -1308,6 +1309,8 @@ SCREENS.settings = async (root) => {
     { key: 'checklistName', label: '내려받을 때 파일 이름', type: 'text', hint: '예) 3일의약속_장례준비_체크리스트.pdf' },
     { type: 'section', label: '의전팀 단가표 (장례 진행 > 의전팀 정산에서 불러와 씁니다)' },
     { key: 'teamRates', label: '단가표', type: 'lines', footer: false, columns: [{ key: 'type', label: '구분', width: '100px', ph: '인건비' }, { key: 'name', label: '항목', ph: '의전팀장 수당' }, { key: 'unit', label: '단위', width: '140px', ph: '1일' }, { key: 'price', label: '단가', type: 'money', width: '130px' }] },
+    { type: 'section', label: '헬스플러스 회원증서' },
+    { key: 'certTemplate', label: '회원증서 빈 양식', type: 'image', size: '1500×1062', note: '글자 칸이 비어 있는 증서 그림 · 비워 두면 기본 양식', full: true },
     { type: 'section', label: '공유 미리보기 (카톡·문자·SNS에 홈페이지 주소를 보낼 때)' },
     { key: 'ogImage', label: '공유 이미지', type: 'image', size: '1200×630', note: '가로 1200 × 세로 630 (1.91:1) · JPG 권장 · 1MB 이하', full: true },
     { key: 'ogTitle', label: '공유 제목', type: 'text', full: true, placeholder: '비워 두면 아래 "브라우저 제목"을 씁니다', hint: '카톡 미리보기 굵은 글씨 · 40자 안쪽이 좋습니다' },
@@ -2222,11 +2225,13 @@ SCREENS.notify = async (root) => {
     { type: 'section', label: '문자 알림 (법인폰)' },
     { key: 'smsOn', label: '문자 보내기', type: 'switch', text: '사용' },
     { key: 'smsTo', label: '받는 번호 (법인폰, 여러 개는 쉼표로)', type: 'text', full: true, placeholder: '010-0000-0000, 010-1111-1111' },
-    { key: 'smsProvider', label: '문자 발송 업체', type: 'select', options: [['solapi', '솔라피 (SOLAPI)'], ['aligo', '알리고 (Aligo)']], hint: '업체 가입 후 발신번호를 등록해야 보낼 수 있습니다. 문자 1건 약 8~30원.' },
+    { key: 'smsProvider', label: '문자 발송 업체', type: 'select', options: [['maillink', '메일링크 (maillink.co.kr)'], ['solapi', '솔라피 (SOLAPI)'], ['aligo', '알리고 (Aligo)']], hint: '여기서 고른 업체로 관리자 알림, 로그인 인증번호, 고객 안내 문자(가입·장례 접수·종료·회원증서)가 모두 나갑니다.' },
     { key: 'smsSender', label: '발신번호 (업체에 등록한 번호)', type: 'text', placeholder: '1668-0331' },
-    { key: 'smsApiKey', label: 'API Key', type: 'text', inputType: 'password' },
-    { key: 'smsApiSecret', label: 'API Secret (솔라피)', type: 'text', inputType: 'password' },
+    { key: 'smsApiKey', label: 'API Key / 앱키(appkey)', type: 'text', inputType: 'password', hint: '저장하면 암호화해서 보관하고 다시 보여주지 않습니다. 채팅·메일로 주고받지 마세요.' },
+    { key: 'smsApiSecret', label: 'API Secret / 앱시크릿(appsecret)', type: 'text', inputType: 'password', hint: '솔라피·메일링크만 필요합니다.' },
+    { key: 'smsTemplateId', label: '자동 문자 템플릿 ID (메일링크)', type: 'text', placeholder: 'AU-1234567', hint: '메일링크 → 자동메시징에서 "문자" 템플릿을 하나 만들고 그 ID(AU-숫자)를 넣습니다. 본문은 홈페이지가 보내는 내용으로 바뀌어 나갑니다.' },
     { key: 'smsUserId', label: '아이디 (알리고)', type: 'text', hint: '알리고는 발송 서버 IP를 업체 사이트에 등록해야 합니다.' },
+    { type: 'note', html: '<div class="hint" style="margin:0;line-height:1.7"><b>메일링크 처음 설정 (한 번만)</b><br>① 메일링크 로그인 → <a href="https://www.maillink.co.kr/app/openapi/rest_signup.jsp" target="_blank" rel="noopener">REST API 이용신청</a>에서 앱키·앱시크릿 발급<br>② 같은 화면 <b>접속 허용 IP</b>에 홈페이지 서버 IP <b>104.105.149.220</b> 등록<br>③ <b>문자 발신번호 관리</b>에 위 발신번호가 등록돼 있는지 확인<br>④ <b>자동메시징 → 등록</b>에서 문자 템플릿 하나 만들기 → ID(AU-…)를 위 칸에<br>⑤ 저장 후 <b>테스트 문자 보내기</b></div>' },
   ], c);
   const sel = new Set(c.types || []);
   const tbox = h(`<div class="perm-box" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">${TYPES.map((t) => `<label class="perm-g" style="display:flex;gap:7px;align-items:center"><input type="checkbox" value="${t}" ${!sel.size || sel.has(t) ? 'checked' : ''}> ${t}</label>`).join('')}</div>`);
@@ -2344,6 +2349,83 @@ SCREENS.typography = async (root) => {
 /* ===== 개인정보 금고: USB 열쇠 파일 + 본인 휴대폰 인증 → 이 접속만 열림 ===== */
 let VAULT = {};
 const PII_KEYS = ['name', 'phone', 'birth', 'gender', 'email', 'zip', 'address', 'addressDetail'];
+
+/* ===== 헬스플러스 회원증서: 팝업 · 이미지 저장 · 링크 · 카톡 공유 · 문자 보내기 ===== */
+async function openCert(r) {
+  let m = r;
+  if (r.encrypted && !r._pii) {
+    if (!vaultOpen()) return toast('회원 이름이 암호화되어 있습니다. 위쪽 "개인정보" 열쇠로 연 뒤 다시 눌러 주세요.', 1);
+    try { m = { ...r, ...(await api(`/api/admin/members/${r.id}/pii`)) }; } catch (e) { return toast(e.message, 1); }
+  }
+  const d0 = String(m.joinDate || m.paidAt || m.createdAt || '').slice(0, 10).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
+  const v = { name: m.name || '', grade: m.grade || '헬스플러스', no: m.no || '', date: d0 };
+  const dg = dialog('회원증서', `<div class="cert-pop"><canvas class="cert-cv" style="width:100%;height:auto;border:1px solid var(--line2);border-radius:6px;background:#fff"></canvas>
+    <div class="fg" style="margin-top:12px;grid-template-columns:repeat(4,1fr)">
+      <div class="f"><label>회원명</label><input class="inp" data-c="name" value="${esc(v.name)}"></div>
+      <div class="f"><label>회원구분</label><input class="inp" data-c="grade" value="${esc(v.grade)}"></div>
+      <div class="f"><label>회원번호</label><input class="inp" data-c="no" value="${esc(v.no)}"></div>
+      <div class="f"><label>가입일자</label><input class="inp" data-c="date" value="${esc(v.date)}" placeholder="2026-11-09"></div>
+      <div class="f" style="grid-column:1/-1"><label>문자 받을 휴대폰</label><input class="inp" data-c="phone" value="${esc(m.phone || '')}" placeholder="010-0000-0000" inputmode="tel"></div>
+    </div><p class="hint" style="margin:6px 0 0">칸을 고치면 증서에 바로 반영됩니다. 고친 내용은 회원 정보에는 저장되지 않습니다. 문자·카톡으로는 회원 본인만 열어 볼 수 있는 <b>증서 보기 링크</b>가 나갑니다.</p></div>`, []);
+  const dlg = dg.ov.querySelector('.dialog'); if (dlg) dlg.style.width = 'min(920px, 96vw)';
+  const cv = $('.cert-cv', dg.body);
+  const val = () => Object.fromEntries($$('[data-c]', dg.body).map((x) => [x.dataset.c, x.value.trim()]));
+  const siteS = (await api('/api/site').catch(() => ({ settings: {} }))).settings || {};
+  const tpl = asset(siteS.certTemplate || '/img/cert/cert_template.jpg');
+  const paint = async () => { try { await CERT.draw(cv, val(), tpl); } catch (e) { toast(e.message, 1); } };
+  let t; $$('[data-c]', dg.body).forEach((x) => (x.oninput = () => { clearTimeout(t); t = setTimeout(paint, 250); }));
+  await paint();
+  let link = '';
+  const getLink = async () => { if (link) return link; link = (await api(`/api/admin/members/${r.id}/cert-link`, { method: 'POST', body: val() })).url; return link; };
+  $$('[data-c]', dg.body).forEach((x) => x.addEventListener('input', () => (link = '')));
+  const df = $('.df', dg.ov);
+  df.append(
+    btn('이미지 저장', '', () => CERT.download(cv, `회원증서_${val().no || ''}`)),
+    btn('링크 복사', '', async () => { try { const u = await getLink(); await navigator.clipboard.writeText(u); toast('증서 보기 링크를 복사했습니다'); } catch (e) { toast(e.message, 1); } }),
+    btn('카톡으로 공유', '', async () => {
+      try {
+        const u = await getLink();
+        const key = siteS.kakaoJsKey;
+        if (key) {
+          if (!window.Kakao) await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'https://t1.kakaocdn.net/kakao_js_sdk/2.7.4/kakao.min.js'; sc.crossOrigin = 'anonymous'; sc.onload = ok; sc.onerror = () => no(new Error('카카오 공유를 불러오지 못했습니다.')); document.head.appendChild(sc); });
+          if (!Kakao.isInitialized()) Kakao.init(key);
+          Kakao.Share.sendDefault({ objectType: 'feed', content: { title: `${val().name}님 헬스플러스 회원증서`, description: `회원번호 ${val().no} · 3일의약속`, imageUrl: new URL(tpl, location.href).href, link: { mobileWebUrl: u, webUrl: u } }, buttons: [{ title: '회원증서 보기', link: { mobileWebUrl: u, webUrl: u } }] });
+        } else if (navigator.share) await navigator.share({ title: '헬스플러스 회원증서', text: `${val().name}님 회원증서입니다.`, url: u });
+        else { await navigator.clipboard.writeText(u); toast('카카오 JavaScript 키가 없어 링크를 복사했습니다. 카톡 대화창에 붙여넣어 주세요.'); }
+      } catch (e) { if (e && e.name !== 'AbortError') toast(e.message, 1); }
+    }),
+    btn('문자 보내기', 'btn-p', async () => {
+      const x = val(); if (!(await confirmBox(`${x.phone} 번호로 회원증서 링크를 문자로 보낼까요?`))) return;
+      try { const j = await api(`/api/admin/members/${r.id}/cert-send`, { method: 'POST', body: x }); link = j.url; toast('회원증서 문자를 보냈습니다'); } catch (e) { toast(e.message, 1); }
+    }),
+  );
+}
+
+/* ===== 고객 안내 문자 (가입 · 장례 접수 · 종료 · 회원증서) ===== */
+SCREENS.custmsg = async (root) => {
+  const d = await api('/api/admin/custmsg');
+  const VARS = { join: '{이름} {회원번호} {증서링크} {상담번호}', cert: '{이름} {회원번호} {증서링크} {상담번호}', funeralOpen: '{상주} {고인} {장례식장} {의전팀} {팀장} {팀장연락처} {장례접수번호} {상담번호}', funeralStaff: '{고인} {장례식장} {상주} {상주연락처} {장례기간} {접수번호}', funeralClose: '{상주} {고인} {상담번호}' };
+  root.innerHTML = `<p class="hint" style="margin:0 0 12px">상황이 생기면 고객·의전팀장에게 자동으로 문자가 나갑니다. 문자 업체·발신번호는 <a href="#/notify">상담 알림</a> 화면에서 정합니다 (지금: <b>${esc({ maillink: '메일링크', solapi: '솔라피', aligo: '알리고' }[d.provider] || '미설정')}</b>). 엑셀로 올린 기존 회원에게는 자동으로 나가지 않습니다.</p>`;
+  const card = h('<div class="card"><div class="card-b" style="display:grid;gap:18px"></div><div class="card-h" style="border-top:1px solid var(--line2);border-bottom:0;justify-content:flex-end;gap:8px"></div></div>');
+  Object.keys(d.labels).forEach((k) => {
+    $('.card-b', card).appendChild(h(`<div data-k="${k}" style="display:grid;gap:6px">
+      <label style="display:flex;gap:8px;align-items:center;font-weight:700"><input type="checkbox" data-on ${d.on[k] ? 'checked' : ''}> ${esc(d.labels[k])}${k === 'cert' ? ' <span class="hint" style="margin:0;font-weight:400">(회원증서 팝업의 "문자 보내기"를 눌렀을 때)</span>' : ''}</label>
+      <textarea class="inp" data-tpl rows="5" style="font-family:inherit;min-height:120px;height:auto;line-height:1.6;padding:10px 12px">${esc(d.tpl[k])}</textarea>
+      <div class="hint" style="margin:0">넣을 수 있는 칸: ${esc(VARS[k])} · <a href="#" data-reset>처음 문구로</a></div></div>`));
+  });
+  $$('[data-reset]', card).forEach((a) => (a.onclick = (e) => { e.preventDefault(); const k = a.closest('[data-k]').dataset.k; $('[data-tpl]', a.closest('[data-k]')).value = d.defaults[k]; }));
+  const body = () => { const on = {}, tpl = {}; $$('[data-k]', card).forEach((x) => { on[x.dataset.k] = $('[data-on]', x).checked; tpl[x.dataset.k] = $('[data-tpl]', x).value; }); return { on, tpl }; };
+  $('.card-h', card).append(
+    btn('내 휴대폰으로 시험 보내기', '', async () => {
+      const phone = prompt('시험 문자를 받을 휴대폰 번호'); if (!phone) return;
+      const kind = prompt('어떤 문자로 시험할까요? (가입 / 증서 / 접수 / 팀장 / 종료)', '가입') || '가입';
+      const k = { 가입: 'join', 증서: 'cert', 접수: 'funeralOpen', 팀장: 'funeralStaff', 종료: 'funeralClose' }[kind.trim()] || 'join';
+      try { await api('/api/admin/custmsg', { method: 'PUT', body: body() }); await api('/api/admin/custmsg/test', { method: 'POST', body: { kind: k, phone } }); toast('시험 문자를 보냈습니다'); } catch (e) { toast(e.message, 1); }
+    }),
+    btn('저장', 'btn-p', async () => { try { await api('/api/admin/custmsg', { method: 'PUT', body: body() }); toast('저장했습니다'); } catch (e) { toast(e.message, 1); } }),
+  );
+  root.appendChild(card);
+};
 const VAULT_PERMS = ['members', 'customers', 'inquiries', 'funerals', 'settlement', 'retention', 'staff'];
 const vaultUser = () => ACCESS.isMaster(ME) || VAULT_PERMS.some((k) => ACCESS.can(ME, k));
 const vaultOpen = () => !!(VAULT.unlocked && VAULT.until > Date.now());

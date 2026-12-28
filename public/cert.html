@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>헬스플러스 회원증서 | 3일의약속</title>
+<link rel="icon" type="image/png" href="img/site/favicon.png?v=2">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  body { margin: 0; background: #f4efe6; color: #1d1a16; font-family: 'Pretendard Variable', Pretendard, sans-serif; letter-spacing: -0.02em; }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 28px 16px 48px; text-align: center; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p { margin: 0; color: #4d4c46; font-size: 16px; line-height: 1.6; }
+  canvas { display: block; width: 100%; height: auto; margin: 20px 0 22px; box-shadow: 0 6px 24px rgba(40, 30, 10, .14); border-radius: 4px; background: #fff; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 26px; border-radius: 8px; border: 0; background: #a8834f; color: #fff; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; }
+  .tel { margin-top: 18px; font-size: 15px; } .tel a { color: #1d1a16; font-weight: 700; }
+  .err { padding: 60px 10px; font-size: 17px; }
+</style>
+</head>
+<body>
+<main class="wrap" id="main"><p>회원증서를 불러오는 중입니다…</p></main>
+<script src="js/cert.js"></script>
+<script>
+(async function () {
+  const main = document.getElementById('main');
+  const t = new URLSearchParams(location.search).get('t') || '';
+  try {
+    const r = await fetch('api/cert/' + encodeURIComponent(t));
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || '회원증서를 찾을 수 없습니다.');
+    main.innerHTML = '<h1>헬스플러스 회원증서</h1><p>아래 버튼을 누르면 휴대폰·컴퓨터에 그림으로 저장됩니다.</p><canvas id="cv" aria-label="회원증서"></canvas><button class="btn" id="dl">회원증서 저장하기</button><p class="tel">문의 <a href="tel:16680331">1668-0331</a> · 장례접수 <a href="tel:16680332">1668-0332</a></p>';
+    const cv = document.getElementById('cv');
+    await CERT.draw(cv, d, String(d.template || '/img/cert/cert_template.jpg').replace(/^\//, ''));
+    document.getElementById('dl').onclick = () => CERT.download(cv, '헬스플러스_회원증서_' + (d.no || ''));
+  } catch (e) {
+    main.innerHTML = '<p class="err">' + String(e.message).replace(/[<>&]/g, '') + '<br><br>문의 <a href="tel:16680331">1668-0331</a></p>';
+  }
+})();
+</script>
+</body>
+</html>

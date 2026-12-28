@@ -355,7 +355,7 @@ module.exports = function vaultModule({ app, auth, db, save, sendSms, logActivit
   app.post('/api/admin/members', auth, (req, res) => {
     const b = { ...(req.body || {}) }; delete b.id; delete b.enc;
     if (!b.name || !b.phone) return res.status(400).json({ error: '이름과 휴대폰을 입력하세요.' });
-    const item = { id: 'mem_' + crypto.randomBytes(6).toString('hex'), status: '정상', usedCount: 0, ...b, no: b.no || 'HP' + String(db.members.length + 1).padStart(5, '0'), source: '관리자 등록', createdAt: now(), updatedAt: now() };
+    const item = { id: 'mem_' + crypto.randomBytes(6).toString('hex'), status: '정상', usedCount: 0, ...b, no: b.no || (global.__nextMemberNo ? global.__nextMemberNo() : 'HP' + String(db.members.length + 1).padStart(5, '0')), source: '관리자 등록', createdAt: now(), updatedAt: now() };
     sealRecord(item);
     db.members.unshift(item); save();
     res.json(listView(item));
@@ -418,7 +418,7 @@ module.exports = function vaultModule({ app, auth, db, save, sendSms, logActivit
       const ix = 'i:' + phoneIdx(o.phone);
       if (known.has(ix) || (unknownPhones && masksSeen.has(maskKey(o.name, o.phone)))) { skipped.push({ line, name: maskName(o.name), reason: known.has(ix) ? '같은 휴대폰 번호의 회원이 이미 있습니다' : '같은 이름·번호로 보이는 회원이 이미 있습니다' }); return; }
       known.add(ix); masksSeen.add(maskKey(o.name, o.phone));
-      const item = { id: 'mem_' + crypto.randomBytes(6).toString('hex'), status: '정상', usedCount: 0, ...o, no: o.no || 'HP' + String(db.members.length + 1).padStart(5, '0'), source: '엑셀 업로드', createdAt: o.joinedAt ? new Date(o.joinedAt).toISOString() : now(), updatedAt: now() };
+      const item = { id: 'mem_' + crypto.randomBytes(6).toString('hex'), status: '정상', usedCount: 0, ...o, no: o.no || (global.__nextMemberNo ? global.__nextMemberNo() : 'HP' + String(db.members.length + 1).padStart(5, '0')), source: '엑셀 업로드', createdAt: o.joinedAt ? new Date(o.joinedAt).toISOString() : now(), updatedAt: now() };
       delete item.joinedAt;
       if (isNaN(new Date(item.createdAt))) item.createdAt = now();
       sealRecord(item); db.members.unshift(item); added++;

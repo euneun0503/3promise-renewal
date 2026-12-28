@@ -3,6 +3,10 @@
  * 서버 없이 브라우저 안에서 /api/* 요청을 처리합니다. 데이터는 이 브라우저의 IndexedDB에만 저장됩니다.
  * (실서버 배포 시에는 이 파일이 포함되지 않습니다)
  */
+const CM_DEF = { join: '[3일의약속] {이름}님, 헬스플러스 회원가입을 환영합니다.\n회원번호: {회원번호}\n회원증서 보기: {증서링크}\n문의 {상담번호}', cert: '[3일의약속] {이름}님의 헬스플러스 회원증서입니다.\n{증서링크}\n문의 {상담번호}', funeralOpen: '[3일의약속] {상주}님, 삼가 고인의 명복을 빕니다.\n장례 접수가 완료되었습니다.\n담당 의전팀: {의전팀} {팀장} {팀장연락처}\n24시간 장례접수 {장례접수번호}', funeralStaff: '[3일의약속 출동] {고인} / {장례식장}\n상주 {상주} {상주연락처}\n장례기간 {장례기간}\n접수번호 {접수번호}', funeralClose: '[3일의약속] {상주}님, 장례를 잘 마치셨습니다. 그동안 애쓰셨습니다.\n정산·사후 문의는 {상담번호}로 연락 주세요.' };
+const CM_LABEL = { join: '가입 완료 (회원에게)', cert: '회원증서 보내기', funeralOpen: '장례 접수 (상주에게)', funeralStaff: '장례 접수·배정 (의전팀장에게)', funeralClose: '장례 종료 (상주에게)' };
+const b64u = (s) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = (s) => decodeURIComponent(escape(atob(String(s).replace(/-/g, '+').replace(/_/g, '/'))));
 function visibleMenus(db) {
   // 숨긴 페이지·게시판·홈 섹션으로 가는 메뉴는 함께 숨김 (모든 페이지 공통)
   const pageOn = (slug) => (db.pages || []).some((p) => p.slug === slug && p.visible);
@@ -165,12 +169,13 @@ function visibleMenus(db) {
       if (o.status !== '결제완료') {
         Object.assign(o, { status: '결제완료', paidAt: new Date().toISOString(), payMethod: 'CARD', cardName: '데모카드', authNum: 'DEMO' });
         db.members = db.members || [];
-        db.members.unshift({ id: 'mem_' + o.moid, no: 'HP' + String(db.members.length + 1).padStart(5, '0'), ...o.applicant, status: '정상', fee: o.amount, moid: o.moid, paidAt: o.paidAt, payMethod: 'CARD', cardName: '데모카드', authNum: 'DEMO', tid: '', receiptUrl: '', marketing: !!(o.agrees && o.agrees.marketing), usedCount: 0, memo: '데모 가입', seen: false, createdAt: o.paidAt, updatedAt: o.paidAt });
+        db.members.unshift({ id: 'mem_' + o.moid, no: 'P' + new Date(Date.now() + 9 * 3600e3).toISOString().slice(2, 7).replace('-', '') + String(db.members.length + 1).padStart(5, '0'), ...o.applicant, status: '정상', fee: o.amount, moid: o.moid, paidAt: o.paidAt, payMethod: 'CARD', cardName: '데모카드', authNum: 'DEMO', tid: '', receiptUrl: '', marketing: !!(o.agrees && o.agrees.marketing), usedCount: 0, memo: '데모 가입', seen: false, createdAt: o.paidAt, updatedAt: o.paidAt });
         clearTimeout(saveT); await idbSet('db', db); // 다음 화면으로 넘어가기 전에 바로 저장
       }
       return json({ ok: true });
     }
     if ((m = path.match(/^\/api\/membership\/orders\/([\w-]+)$/))) { const o = (db.memberOrders || []).find((x) => x.moid === m[1]); if (!o) return err('주문 정보를 찾을 수 없습니다.', 404); const n = o.applicant.name; return json({ moid: o.moid, status: o.status, amount: o.amount, goodsName: o.goodsName, name: n.slice(0, 1) + '○' + (n.length > 2 ? n.slice(-1) : ''), paidAt: o.paidAt || '', receiptUrl: '', failMsg: '', doneMessage: (db.membership || {}).doneMessage }); }
+    if (path.startsWith('/api/cert/')) { try { return json({ ...JSON.parse(unb64u(path.slice(10))), template: (db.settings || {}).certTemplate || '/img/cert/cert_template.jpg' }); } catch { return err('회원증서를 찾을 수 없습니다.', 404); } }
     if (!path.startsWith('/api/admin/')) return err('없는 경로', 404);
     if (!logged()) return err('로그인이 필요합니다.', 401);
     const A = admin();
@@ -186,6 +191,18 @@ function visibleMenus(db) {
       if (method === 'PUT') { for (const [k, v] of Object.entries(body)) { if (SEC.includes(k) && v === M) continue; db.notify[k] = v; } save(); }
       const v = { ...db.notify }; SEC.forEach((k) => (v[k] = v[k] ? M : '')); return json({ config: v, log: db.notifyLog || [] });
     }
+    if (path === '/api/admin/custmsg') {
+      db.custMsg = db.custMsg || { on: { join: false, cert: true, funeralOpen: false, funeralStaff: false, funeralClose: false }, tpl: { ...CM_DEF } };
+      if (method === 'PUT') { Object.keys(CM_LABEL).forEach((k) => { if (body.on && k in body.on) db.custMsg.on[k] = !!body.on[k]; if (body.tpl && typeof body.tpl[k] === 'string') db.custMsg.tpl[k] = body.tpl[k] || CM_DEF[k]; }); save(); }
+      return json({ on: db.custMsg.on, tpl: db.custMsg.tpl, defaults: CM_DEF, labels: CM_LABEL, provider: (db.notify || {}).smsProvider || '' });
+    }
+    if (path === '/api/admin/custmsg/test') return err('데모에서는 실제 문자를 보내지 않습니다. 실서버에서 문자 업체 정보를 넣으면 발송됩니다.');
+    { const cm = path.match(/^\/api\/admin\/members\/([^/]+)\/cert-(link|send)$/); if (cm) {
+      if (!body.name || /○/.test(body.name)) return err('회원 이름이 가려져 있습니다.');
+      const url = new URL('cert.html?t=' + b64u(JSON.stringify({ name: body.name, grade: body.grade, no: body.no, date: body.date })), location.href.replace(/admin\/.*$/, '')).href;
+      if (cm[2] === 'send') return err('데모에서는 실제 문자를 보내지 않습니다. (증서 링크: ' + url + ')');
+      return json({ url });
+    } }
     if (path === '/api/admin/notify/test') return err('데모에서는 실제 메일·문자를 보내지 않습니다. 실서버에서 메일 서버와 문자 업체 정보를 넣으면 발송됩니다.');
     if (path === '/api/admin/track') { act(A, { action: body.action, menu: body.menu, target: body.target }); return json({ ok: true }); }
     if (path === '/api/admin/online') return json([{ sid: 'me', adminId: A.id, username: A.username, name: A.name, role: A.role, ip: '데모', ua: navigator.userAgent, loginAt: localStorage.getItem('demo_login_at') || now(), lastSeen: now(), me: true }]);

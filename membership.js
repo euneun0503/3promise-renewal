@@ -17,7 +17,7 @@ const fs = require('fs');
 const path = require('path');
 const express = require('express');
 
-module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, notifier, defaults, vault }) {
+module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, notifier, defaults, vault, custMsg }) {
   /* ---------- 암호화 (notify.js 와 같은 열쇠 파일 사용) ---------- */
   const keyFile = path.join(DATA_DIR, 'secret.key');
   let KEY;
@@ -99,7 +99,7 @@ module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, noti
       agrees: Object.fromEntries((m.agreements || []).map((a) => [a.key, !!agrees[a.key]])), agreedAt: now(),
     };
     // 개인정보 암호화(금고 설정 후): 신청서 원문은 지우고 가린 값만 남김
-    if (vault && vault.isSetup()) { Object.assign(order, vault.masks(order.applicant), { enc: vault.seal(order.applicant) }); delete order.applicant; }
+    if (vault && vault.isSetup()) { if (custMsg && pgReady()) order.welcome = custMsg.seal({ name, phone: fmtPhone }); Object.assign(order, vault.masks(order.applicant), { enc: vault.seal(order.applicant) }); delete order.applicant; }
     db.memberOrders.unshift(order);
     if (db.memberOrders.length > 3000) db.memberOrders.length = 3000;
     if (!pgReady()) {
@@ -121,7 +121,7 @@ module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, noti
   function addMember(order, status) {
     const a = order.enc ? { nameMask: order.nameMask, phoneMask: order.phoneMask, enc: order.enc } : order.applicant;
     const mem = {
-      id: 'mem_' + crypto.randomBytes(6).toString('hex'), no: 'HP' + String(db.members.length + 1).padStart(5, '0'),
+      id: 'mem_' + crypto.randomBytes(6).toString('hex'), no: global.__nextMemberNo ? global.__nextMemberNo() : 'HP' + String(db.members.length + 1).padStart(5, '0'),
       ...a, status, fee: order.amount, moid: order.moid, paidAt: order.paidAt || '', payMethod: order.payMethod || '', tid: order.tid || '', authNum: order.authNum || '', cardName: order.cardName || '', receiptUrl: order.receiptUrl || '',
       marketing: !!(order.agrees && order.agrees.marketing), usedCount: 0, memo: '', seen: false, createdAt: now(), updatedAt: now(),
     };
@@ -167,8 +167,12 @@ module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, noti
       cardName: (d.card && (d.card.fnName || d.card.acquCardName)) || '', receiptUrl: d.receiptUrl || '', updatedAt: now(),
     });
     const mem = addMember(order, '정상');
+    // 가입 환영 문자 (회원증서 링크 포함): 주문 때 서버 열쇠로 잠깐 보관한 이름·번호를 쓰고 바로 지움
+    const w = order.welcome && custMsg ? custMsg.open(order.welcome) : (order.applicant ? { name: order.applicant.name, phone: order.applicant.phone } : null);
+    delete order.welcome;
     save();
     notify(mem, '헬스플러스 가입 · 결제완료');
+    if (custMsg && w && w.name) custMsg.onJoin({ name: w.name, phone: w.phone, no: mem.no, date: String(order.paidAt || now()).slice(0, 10).replace(/(\d{4})(\d{2})(\d{2})/, '$1-$2-$3'), memberId: mem.id }, req);
     return back(res, { done: moid });
   });
 
