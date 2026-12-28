@@ -600,7 +600,20 @@ function partnerAccounts(d) {
   return el;
 }
 /** 왼쪽 메뉴 "제휴 법인 DB" 옆 숫자 = 비밀번호 초기화 요청 수 */
-const refreshPartnerBadge = () => { if (ACCESS.can(ME, 'partners')) safeList('partners').then((ps) => paintCnt('partners', ps.reduce((n, x) => n + (Number(x.resetPending) || 0), 0))).catch(() => {}); };
+/* 제휴 종료 임박: 제휴중 + 종료일 90일(3개월) 이내 또는 지남 */
+const PAR_SOON = 90;
+const parLeft = (r) => { if (!r || r.status !== '제휴중' || !/^\d{4}-\d{2}-\d{2}$/.test(r.endDate || '')) return null; const t = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); return Math.round((Date.parse(r.endDate) - Date.parse(t)) / 864e5); };
+const parSoon = (r) => { const d = parLeft(r); return d !== null && d <= PAR_SOON; };
+const parDday = (d) => (d < 0 ? `종료일 ${-d}일 지남` : d === 0 ? '오늘 종료' : `종료 D-${d}`);
+const refreshPartnerBadge = () => { if (ACCESS.can(ME, 'partners')) safeList('partners').then((ps) => paintCnt('partners', ps.reduce((n, x) => n + (Number(x.resetPending) || 0) + (parSoon(x) ? 1 : 0), 0))).catch(() => {}); };
+function parEndingBox(slot) {
+  safeList('partners').then((ps) => {
+    const list = ps.filter(parSoon).map((r) => ({ r, d: parLeft(r) })).sort((a, b) => a.d - b.d);
+    if (!list.length) { slot.innerHTML = ''; return; }
+    slot.innerHTML = `<section class="par-end" aria-label="제휴 종료 임박"><div class="par-end-h"><h3>제휴 종료 임박</h3><span>종료일 3개월 이내 · <b>${list.length}</b>곳</span><span class="sp"></span><small>재계약 연락 후 종료일을 고치거나 상태를 바꾸면 사라집니다</small></div>
+      <ol>${list.map(({ r, d }) => `<li><a href="#/partners?open=${esc(r.id)}"><i class="tl-dot st-${d <= 30 ? 'bad' : 'warn'}"></i><b>${esc(r.name || '')}</b><span class="pe-cat">(${esc(r.no || '')}${r.contactName ? ' · 담당 ' + esc(maskN(r.contactName)) : ''})</span><span class="sp"></span><span class="pe-date">${esc(r.endDate)}</span><em class="${d <= 30 ? 'hot' : ''}">${parDday(d)}</em></a></li>`).join('')}</ol></section>`;
+  }).catch(() => {});
+}
 function partnerHistory(d) {
   const el = h('<div class="card" style="margin-bottom:16px"><div class="card-h"><h3>처리 내역</h3><span class="sp"></span><span class="hint" data-upd></span></div><div class="card-b"></div></div>');
   const body = $('.card-b', el);
@@ -1299,9 +1312,10 @@ const R = {
     desc: '제휴했거나 협의 중인 법인을 모아 봅니다. 담당자·연락처·<b>제휴 내용</b>을 적고, 연락할 때마다 <b>처리 내역</b>을 남기면 최근 업데이트 순으로 정리됩니다. 상담신청의 <b>법인제휴</b> 상담에서 "제휴 법인 등록"을 누르면 여기로 옮겨집니다.',
     filters: [{ key: 'status', label: '제휴 상태', options: PAR_ST }],
     statusBoard: { key: 'status', items: PAR_ST, tone: { 협의중: 'warn', 제휴중: 'ok', 보류: '', 종료: 'bad' } },
-    sort: (a, b) => (Number(b.resetPending) || 0) - (Number(a.resetPending) || 0) || (b.updatedAt || '').localeCompare(a.updatedAt || ''),
+    top: (slot) => parEndingBox(slot),
+    sort: (a, b) => (parSoon(b) ? 1 : 0) - (parSoon(a) ? 1 : 0) || (parSoon(a) && parSoon(b) ? parLeft(a) - parLeft(b) : 0) || (Number(b.resetPending) || 0) - (Number(a.resetPending) || 0) || (b.updatedAt || '').localeCompare(a.updatedAt || ''),
     columns: [
-      { label: '제휴 상태', render: (r) => pill(r.status || '협의중', { 협의중: 'warn', 제휴중: 'ok', 보류: '', 종료: 'bad' }) },
+      { label: '제휴 상태', render: (r) => pill(r.status || '협의중', { 협의중: 'warn', 제휴중: 'ok', 보류: '', 종료: 'bad' }) + (parSoon(r) ? ` <span class="pill ${parLeft(r) <= 30 ? 'bad' : 'warn'}" style="white-space:nowrap">${parDday(parLeft(r))}</span>` : '') },
       { label: '번호', render: (r) => `<span class="no-s">${esc(r.no || '')}</span>` },
       { label: '법인 이름', render: (r) => `<span class="strong">${esc(r.name || '')}</span>${r.bizType ? `<div class="sub">${esc(r.bizType)}</div>` : ''}` },
       { label: '담당자', render: (r) => `<span style="white-space:nowrap">${esc(maskN(r.contactName))}</span>${r.contactDept ? `<div class="sub">${esc(r.contactDept)}</div>` : ''}` },
@@ -1367,7 +1381,7 @@ const R = {
 
 /* ---------------- 화면 ---------------- */
 /** 왼쪽 메뉴 묶음 하나 (접기·펼치기·고정) */
-const grpHtml = (g, items) => `<div class="grp ${g ? 'fold' : ''}" ${g ? `data-g="${g}"` : ''}>${g ? `<div class="grp-h" role="button" tabindex="0" aria-expanded="false"><span>${g}</span><button type="button" class="pin" title="고정 열림 (항상 펼쳐 두기)" aria-label="${g} 고정 열림"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3z"/><path d="M12 14v6"/></svg></button><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></div>` : ''}<div class="grp-b">${items.map(([k, t, i]) => `<a href="#/${k}" data-k="${k}">${icon(i)} ${t}${k === 'inquiries' || k === 'members' ? `<b class="cnt" data-cnt="${k}" hidden></b>` : ''}</a>`).join('')}</div></div>`;
+const grpHtml = (g, items) => `<div class="grp ${g ? 'fold' : ''}" ${g ? `data-g="${g}"` : ''}>${g ? `<div class="grp-h" role="button" tabindex="0" aria-expanded="false"><span>${g}</span><button type="button" class="pin" title="고정 열림 (항상 펼쳐 두기)" aria-label="${g} 고정 열림"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3z"/><path d="M12 14v6"/></svg></button><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></div>` : ''}<div class="grp-b">${items.map(([k, t, i]) => `<a href="#/${k}" data-k="${k}">${icon(i)} ${t}${['inquiries', 'members', 'partners'].includes(k) ? `<b class="cnt" data-cnt="${k}" hidden></b>` : ''}</a>`).join('')}</div></div>`;
 /* 왼쪽 메뉴: 큰 구분(섹션) → 묶음(접기·펼치기) → 메뉴 */
 const NAV_SECTIONS = [
   ['고객 관리', ['상담·고객', '헬스플러스']],
@@ -1552,7 +1566,7 @@ SCREENS.dashboard = async (root) => {
   const stat = (label, val, unit, opt = {}) => `<${opt.href ? `a href="${opt.href}"` : 'div'} class="dg-stat ${opt.warn ? 'warn' : ''}"><small>${label}</small><strong>${val}<em>${unit}</em></strong>${opt.sub ? `<span>${opt.sub}</span>` : ''}</${opt.href ? 'a' : 'div'}>`;
   const group = (ic, title, href, stats, extra = '') => `<section class="dg"><header><span class="dg-ic">${icon(ic)}</span><h3>${title}</h3><span class="sp"></span>${href ? `<a class="dg-more" href="${href}">자세히</a>` : ''}</header><div class="dg-stats">${stats.join('')}</div>${extra}</section>`;
   // 오늘 할 일: 0이 아닌 것만 눈에 띄게
-  const todo = [['#/inquiries', '연락 전 상담', d.newInquiries, '건'], ['#/partners', '제휴 법인 접수 대기', pt.requests, '건'], ['#/partners', '포털 비밀번호 초기화', pt.resets, '건'], ['#/members', '헬스플러스 결제 전', m.unpaid, '명'], ['#/funerals', '장례 미수금', d.unpaid, '원']];
+  const todo = [['#/inquiries', '연락 전 상담', d.newInquiries, '건'], ['#/partners', '제휴 법인 접수 대기', pt.requests, '건'], ['#/partners', '포털 비밀번호 초기화', pt.resets, '건'], ['#/partners', '제휴 종료 임박', pt.ending, '곳'], ['#/members', '헬스플러스 결제 전', m.unpaid, '명'], ['#/funerals', '장례 미수금', d.unpaid, '원']];
   const todoOn = todo.filter((t) => Number(t[2]) > 0);
   // 최근 14일 (방문자·상담신청 같은 눈금, 막대 위 숫자)
   const days = d.trend.map((t, k) => ({ day: t.day, inq: t.count, uv: (v.days[k] || {}).uv || 0 }));
@@ -1570,7 +1584,7 @@ SCREENS.dashboard = async (root) => {
     ${group('flower', '장례', '#/funerals', [stat('진행 중', n(d.ongoingFunerals), '건', { href: '#/funerals' }), stat('이번 달 장례', n(d.monthFunerals), '건'), stat('이번 달 매출', won(d.monthRevenue), '원', { href: '#/settlement' }), stat('미수금', won(d.unpaid), '원', { warn: d.unpaid > 0 })], funList)}
     <div class="dg-col">
       ${group('users', '헬스플러스', '#/members', [stat('전체 회원', n(m.total), '명', { href: '#/members' }), stat('이번 달 신규', n(m.month), '명'), stat('결제 전', n(m.unpaid), '명', { href: '#/members', warn: m.unpaid > 0, sub: m.unpaid ? '수기 결제 필요' : '' })])}
-      ${group('biz', '제휴 법인', '#/partners', [stat('제휴중 법인', n(pt.active), '곳', { href: '#/partners' }), stat('포털 접수 대기', n(pt.requests), '건', { href: '#/inquiries', warn: pt.requests > 0 }), stat('비밀번호 초기화', n(pt.resets), '건', { href: '#/partners', warn: pt.resets > 0 })])}
+      ${group('biz', '제휴 법인', '#/partners', [stat('제휴중 법인', n(pt.active), '곳', { href: '#/partners' }), stat('포털 접수 대기', n(pt.requests), '건', { href: '#/inquiries', warn: pt.requests > 0 }), stat('종료 임박 (3개월)', n(pt.ending), '곳', { href: '#/partners', warn: pt.ending > 0 }), stat('비밀번호 초기화', n(pt.resets), '건', { href: '#/partners', warn: pt.resets > 0 })])}
     </div>
   </div>`;
 };

@@ -682,3 +682,16 @@ a.dg-stat:hover { background: var(--bg); }
 @media (max-width: 1200px) { .dg-grid { grid-template-columns: 1fr; } }
 @media (max-width: 760px) { .dg-top { grid-template-columns: 1fr; } .dg-stats { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } .dg-stat { border-bottom: 1px solid var(--line2); } }
 .dg header .sp, .dg-chart .lg .sp { flex: 1; }
+/* 제휴 종료 임박 (상담신청 타임라인과 같은 틀) */
+.par-end { background: #8f6d3e; color: #fff; border-radius: 14px; padding: 16px 20px; margin-bottom: 14px; }
+.par-end-h { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.par-end-h h3 { margin: 0; font-size: 16px; font-weight: 800; }
+.par-end-h span { font-size: 13.5px; opacity: .92; } .par-end-h b { font-size: 15px; }
+.par-end-h .sp { flex: 1; } .par-end-h small { font-size: 12.5px; opacity: .8; }
+.par-end ol { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
+.par-end a { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 10px; background: rgba(255,255,255,.1); color: #fff; text-decoration: none; font-size: 14px; }
+.par-end a:hover { background: rgba(255,255,255,.18); }
+.par-end a .sp { flex: 1; } .par-end .tl-dot { position: static; transform: none; flex: none; }
+.par-end .pe-cat { opacity: .82; font-size: 13px; } .par-end .pe-date { opacity: .85; font-variant-numeric: tabular-nums; }
+.par-end em { font-style: normal; font-weight: 800; background: #fff; color: #8f6d3e; border-radius: 999px; padding: 2px 10px; font-size: 12.5px; white-space: nowrap; }
+.par-end em.hot { background: #fde7e3; color: #b3261e; }
