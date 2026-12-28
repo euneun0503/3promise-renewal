@@ -1535,6 +1535,7 @@ SCREENS.settings = async (root) => {
     { key: 'privacyOfficer', label: '개인정보 보호책임자', type: 'text' }, { key: 'copyright', label: '저작권 문구', type: 'text' },
     { type: 'section', label: '장례 준비 체크리스트 (전화번호·상담 동의 후 다운로드)' },
     { key: 'checklistOn', label: '체크리스트 홈페이지에 보이기', type: 'switch', default: true, hint: '끄면 맨 위 안내 띠, 오른쪽 "체크리스트 받기" 버튼, 홈 화면 체크리스트 카드가 한꺼번에 사라집니다. 파일은 지워지지 않고, 다시 켜면 그대로 나옵니다.' },
+    { key: 'ckTopbarOn', label: '체크리스트 · 맨 위 안내 띠', type: 'switch', default: true }, { key: 'ckContactOn', label: '체크리스트 · 홈 상담 영역 카드', type: 'switch', default: true, hint: '홈 화면 맨 아래 상담 영역의 "장례 준비 체크리스트 받기" 카드만 켜고 끕니다. 오른쪽 날개 버튼은 아래 "오른쪽 날개 버튼"에서 켜고 끕니다.' },
     { type: 'section', label: '오른쪽 날개 버튼 (PC 오른쪽에 떠 있는 동그란 버튼)' },
     { key: 'wingOn', label: '날개 버튼 전체 보이기', type: 'switch', default: true, hint: '끄면 PC 오른쪽 동그란 버튼이 모두 사라집니다 (모바일 아래 막대는 그대로).' },
     { key: 'wingEmg', label: '긴급접수 전화', type: 'switch', default: true }, { key: 'wingConsult', label: '장례상담 전화', type: 'switch', default: true },

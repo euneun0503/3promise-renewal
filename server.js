@@ -325,7 +325,7 @@ app.get('/api/site', (req, res) => {
   res.json({
     settings: { ...pub, kakaoMemo: !!kakaoRestKey, ...(ckOff ? { checklistUrl: '' } : {}) },
     content: db.content,
-    banners: db.banners.filter((b) => b.active && inPeriod(b) && !(ckOff && isCkBanner(b))).sort(sortBy),
+    banners: db.banners.filter((b) => b.active && inPeriod(b) && !((ckOff || db.settings.ckTopbarOn === false) && isCkBanner(b))).sort(sortBy),
     popups: db.popups.filter((p) => p.active && inPeriod(p)).sort(sortBy),
     products: db.products.filter((p) => p.visible).sort(sortBy),
     extras: db.extras.filter((p) => p.visible !== false).sort(sortBy),

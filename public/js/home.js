@@ -107,7 +107,7 @@
       <div class="reveal"><p class="eyebrow">${esc(c.contact.eyebrow)}</p><h2 class="sec-title">${esc(c.contact.title)}</h2><p class="sec-desc">${esc(c.contact.desc)}</p>
         <button type="button" class="btn btn-accent cs-btn" data-consult>상담하기</button></div>
       <div class="reveal cs-side">
-        ${s.checklistUrl ? `<button type="button" class="ck-card" data-checklist><span class="ck-ic">PDF</span><span><small>무료 · 전화번호만 입력</small><strong>장례 준비 체크리스트 받기</strong></span>${icon('arrow')}</button>` : ''}
+        ${s.checklistUrl && s.ckContactOn !== false ? `<button type="button" class="ck-card" data-checklist><span class="ck-ic">PDF</span><span><small>무료 · 전화번호만 입력</small><strong>장례 준비 체크리스트 받기</strong></span>${icon('arrow')}</button>` : ''}
       </div>
     </div></section>`,
   };
