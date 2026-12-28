@@ -65,7 +65,8 @@ function visibleMenus(db) {
   const strip = (h) => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
   const firstImg = (h) => (String(h || '').match(/<img[^>]+src=["']([^"']+)["']/i) || [])[1] || '';
   const summary = (p) => ({ id: p.id, title: p.title, isNotice: !!p.isNotice, createdAt: p.createdAt, views: p.views || 0, author: p.author, thumbnail: p.thumbnail || firstImg(p.content), excerpt: strip(p.content).slice(0, 120), linkUrl: /^https?:\/\//i.test(p.linkUrl || '') ? p.linkUrl : '', media: p.media || '' });
-  const COLS = ['banners', 'popups', 'products', 'extras', 'reviews', 'faqs', 'notices', 'inquiries', 'customers', 'funerals', 'staff', 'admins', 'menus', 'boards', 'posts', 'pages'];
+  const parNo = () => 'CP' + String((db.partners || []).reduce((mx, x) => Math.max(mx, Number(String(x.no || '').replace(/\D/g, '')) || 0), 0) + 1).padStart(4, '0');
+  const COLS = ['banners', 'popups', 'products', 'extras', 'reviews', 'faqs', 'notices', 'inquiries', 'customers', 'partners', 'funerals', 'staff', 'admins', 'menus', 'boards', 'posts', 'pages'];
   const DEMO_PW = { admin: 'admin1234', manager: 'manager1234' };
   const loginId = () => localStorage.getItem('demo_login');
   const admin = () => db.admins.find((a) => a.id === loginId() && a.active !== false) || null;
@@ -194,7 +195,7 @@ function visibleMenus(db) {
     if (path === '/api/admin/custmsg') {
       db.custMsg = db.custMsg || { on: { join: false, cert: true, funeralOpen: false, funeralStaff: false, funeralClose: false }, tpl: { ...CM_DEF } };
       if (!db.custMsg.custom) db.custMsg.custom = [{ id: 'c1', to: 'staff', title: '출동 요청', text: '[3일의약속] {이름}님, 장례 출동 요청드립니다. 확인 후 회신 부탁드립니다.\n문의 {장례접수번호}' }, { id: 'c2', to: 'customer', title: '일반 안내', text: '[3일의약속] {이름}님, 안녕하세요.\n\n문의 {상담번호}' }];
-      if (method === 'PUT') { Object.keys(CM_LABEL).forEach((k) => { if (body.on && k in body.on) db.custMsg.on[k] = !!body.on[k]; if (body.tpl && typeof body.tpl[k] === 'string') db.custMsg.tpl[k] = body.tpl[k] || CM_DEF[k]; }); if (Array.isArray(body.custom)) db.custMsg.custom = body.custom.map((x, i) => ({ id: x.id || 'c' + Date.now() + i, to: ['staff', 'customer', 'inquiry', 'member', 'funeral'].includes(x.to) ? x.to : 'customer', title: x.title || '문구 ' + (i + 1), text: x.text || '' })).filter((x) => x.text.trim()); save(); }
+      if (method === 'PUT') { Object.keys(CM_LABEL).forEach((k) => { if (body.on && k in body.on) db.custMsg.on[k] = !!body.on[k]; if (body.tpl && typeof body.tpl[k] === 'string') db.custMsg.tpl[k] = body.tpl[k] || CM_DEF[k]; }); if (Array.isArray(body.custom)) db.custMsg.custom = body.custom.map((x, i) => ({ id: x.id || 'c' + Date.now() + i, to: ['staff', 'customer', 'inquiry', 'member', 'funeral', 'partner'].includes(x.to) ? x.to : 'customer', title: x.title || '문구 ' + (i + 1), text: x.text || '' })).filter((x) => x.text.trim()); save(); }
       return json({ on: db.custMsg.on, tpl: db.custMsg.tpl, custom: db.custMsg.custom, defaults: CM_DEF, labels: CM_LABEL, provider: (db.notify || {}).smsProvider || '', common: { 상담번호: db.settings.phoneConsult || '1668-0331', 장례접수번호: db.settings.phoneEmergency || '1668-0332' } });
     }
     if (path === '/api/admin/custmsg/send') return err('데모에서는 실제 문자를 보내지 않습니다. 실서버에서 문자 업체(메일링크) 정보를 넣으면 발송됩니다.');
@@ -266,7 +267,7 @@ function visibleMenus(db) {
     const V = db.vaultDemo || null;
     const vOpen = () => !!(V && (window.__vaultUntil || 0) > Date.now());
     const unlocked = vOpen, viewing = vOpen;
-    const SPEC = { inquiries: { f: ['name', 'phone', 'region', 'message', 'email'], n: ['name'], p: ['phone'] }, customers: { f: ['name', 'phone', 'phone2', 'email', 'address', 'deceasedName', 'memo'], n: ['name', 'deceasedName'], p: ['phone', 'phone2'] }, funerals: { f: ['chiefMourner', 'chiefPhone', 'deceased', 'funeralHall', 'burial', 'relation'], n: ['chiefMourner', 'deceased'], p: ['chiefPhone'] } };
+    const SPEC = { partners: { f: ['contactName', 'contactPhone', 'contactEmail'], n: ['contactName'], p: ['contactPhone'] }, inquiries: { f: ['name', 'phone', 'region', 'message', 'email'], n: ['name'], p: ['phone'] }, customers: { f: ['name', 'phone', 'phone2', 'email', 'address', 'deceasedName', 'memo'], n: ['name', 'deceasedName'], p: ['phone', 'phone2'] }, funerals: { f: ['chiefMourner', 'chiefPhone', 'deceased', 'funeralHall', 'burial', 'relation'], n: ['chiefMourner', 'deceased'], p: ['chiefPhone'] } };
     const gView = (col, x) => { const s = SPEC[col]; if (!s || !V || vOpen()) return x; const o = { ...x, _locked: true }; s.f.forEach((k) => { if (o[k]) o[k] = s.n.includes(k) ? mName(o[k]) : s.p.includes(k) ? mPhone(o[k]) : '🔒'; }); return o; };
     const memView = (x) => { const o = { ...x, nameMask: mName(x.name), phoneMask: mPhone(x.phone), encrypted: !!V }; if (V) PIIK.forEach((k) => delete o[k]); return o; };
     const needView = () => (!V ? err('회원정보 암호화가 아직 설정되지 않았습니다.') : !vOpen() ? json({ error: '잠겨 있습니다. 열쇠(USB)와 휴대폰 인증으로 열어 주세요.', locked: true, needOtp: true }, 423) : null);
@@ -363,6 +364,17 @@ function visibleMenus(db) {
         o[i.id] = { customerId: c ? c.id : '', customerNo: c ? c.no : '', funerals: fs.length, state: fState(fs), prior: db.inquiries.filter((j) => j !== i && phonesOf(j).some((x) => phonesOf(i).includes(x))).length, member: isPlus(i.phone) }; });
       return json(o);
     }
+    if ((m = path.match(/^\/api\/admin\/partners\/([^/]+)\/log$/))) {
+      const c = (db.partners || []).find((x) => x.id === m[1]); if (!c) return err('없음', 404);
+      if (!String(body.text || '').trim()) return err('처리 내용을 입력하세요.');
+      c.logs = [{ at: now(), by: A.name, text: String(body.text).trim() }, ...(c.logs || [])]; c.updatedAt = now(); save(); return json({ logs: c.logs, updatedAt: c.updatedAt });
+    }
+    if ((m = path.match(/^\/api\/admin\/inquiries\/([^/]+)\/partner$/))) {
+      const i = db.inquiries.find((x) => x.id === m[1]); if (!i) return err('없음', 404); db.partners = db.partners || [];
+      let c = i.partnerId && db.partners.find((x) => x.id === i.partnerId);
+      if (!c) { const name = String(body.name || '').trim(); if (!name) return err('법인 이름을 입력하세요.'); c = { id: uid('par_'), no: parNo(), name, bizType: '', contactName: i.name, contactPhone: i.phone, contactEmail: i.email || '', status: '협의중', terms: i.message || '', inquiryIds: [i.id], logs: [{ at: now(), by: A.name, text: `법인제휴 상담 ${i.no}에서 등록` }], createdAt: now(), updatedAt: now() }; db.partners.unshift(c); }
+      i.partnerId = c.id; if (i.status === '접수') i.status = '상담중'; i.logs = [{ at: now(), by: A.name, text: `제휴 법인 DB 등록 (${c.no})` }, ...(i.logs || [])]; save(); return json({ partner: c, inquiry: i });
+    }
     if ((m = path.match(/^\/api\/admin\/inquiries\/([^/]+)\/(log|convert)$/))) {
       const i = db.inquiries.find((x) => x.id === m[1]); if (!i) return err('없음', 404);
       if (m[2] === 'log') { i.logs = [{ at: now(), by: A.name, text: body.text }, ...(i.logs || [])]; save(); return json(i); }
@@ -404,13 +416,14 @@ function visibleMenus(db) {
       if (method === 'POST') {
         const it = { id: uid(col.slice(0, 3) + '_'), ...body, createdAt: now(), updatedAt: now() };
         if (col === 'customers' && !it.no) it.no = 'C' + String(db.customers.length + 1).padStart(5, '0');
+        if (col === 'partners') { it.no = it.no || parNo(); it.logs = []; it.status = it.status || '협의중'; }
         if (col === 'funerals' && !it.no) it.no = 'F' + today().replace(/-/g, '') + '-' + String(db.funerals.length + 1).padStart(3, '0');
         if (col === 'posts') { const bd = db.boards.find((x) => x.id === it.boardId); const lo = Number(bd && bd.viewStart) || 230, hi = Math.max(lo, Number(bd && bd.viewEnd) || lo + 70); if (!it.views) it.views = lo + Math.floor(Math.random() * (hi - lo + 1)); }
         if (col === 'inquiries') { it.no = it.no || 'Q' + today().replace(/-/g, '') + '-' + String(db.inquiries.length + 1).padStart(4, '0'); it.logs = it.logs || []; }
         if (col === 'inquiries') demoClassify(it, body.category); db[col].unshift(it); if (col === 'funerals') syncF(); save(); return json(gView(col, strip2(it)));
       }
       const i = db[col].findIndex((x) => x.id === id); if (i < 0) return err('없음', 404);
-      if (method === 'PUT') { const b = { ...body }; delete b.id; if (col === 'inquiries') delete b.logs; if (col === 'inquiries' && b.status && db[col][i].status && b.status !== db[col][i].status) b.logs = [{ at: now(), by: A.name || A.username, text: `상태 변경: ${db[col][i].status} → ${b.status}` }, ...(db[col][i].logs || [])]; if (col === 'admins' && !b.password) delete b.password; if (col === 'admins') { const t = db[col][i]; const ms = db.admins.filter((a) => a.role === 'super' && a.active !== false); if (t.role === 'super' && ((b.role && b.role !== 'super') || b.active === false) && ms.length <= 1) return err('마스터는 최소 한 명 있어야 합니다.'); if (t.id === A.id && (b.active === false || (b.role && b.role !== 'super'))) return err('내 계정의 마스터 권한이나 사용 여부는 직접 바꿀 수 없습니다.'); } delete b._locked; if (SPEC[col] && V && !vOpen()) SPEC[col].f.forEach((k) => delete b[k]); db[col][i] = { ...db[col][i], ...b, updatedAt: now() }; if (col === 'funerals') syncF(); save(); return json(gView(col, strip2(db[col][i]))); }
+      if (method === 'PUT') { const b = { ...body }; delete b.id; if (col === 'inquiries' || col === 'partners') delete b.logs; if (col === 'inquiries' && b.status && db[col][i].status && b.status !== db[col][i].status) b.logs = [{ at: now(), by: A.name || A.username, text: `상태 변경: ${db[col][i].status} → ${b.status}` }, ...(db[col][i].logs || [])]; if (col === 'admins' && !b.password) delete b.password; if (col === 'admins') { const t = db[col][i]; const ms = db.admins.filter((a) => a.role === 'super' && a.active !== false); if (t.role === 'super' && ((b.role && b.role !== 'super') || b.active === false) && ms.length <= 1) return err('마스터는 최소 한 명 있어야 합니다.'); if (t.id === A.id && (b.active === false || (b.role && b.role !== 'super'))) return err('내 계정의 마스터 권한이나 사용 여부는 직접 바꿀 수 없습니다.'); } delete b._locked; if (SPEC[col] && V && !vOpen()) SPEC[col].f.forEach((k) => delete b[k]); db[col][i] = { ...db[col][i], ...b, updatedAt: now() }; if (col === 'funerals') syncF(); save(); return json(gView(col, strip2(db[col][i]))); }
       if (method === 'DELETE') { db[col].splice(i, 1); save(); return json({ ok: true }); }
     }
     return err('데모에서 지원하지 않는 기능입니다.', 404);

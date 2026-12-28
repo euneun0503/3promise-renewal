@@ -10,7 +10,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   // 권한을 줄 수 있는 메뉴 (마스터 전용 메뉴는 여기 없음)
   const MENU_GROUPS = [
-    ['고객관리', [['inquiries', '상담신청'], ['customers', '고객 DB'], ['funerals', '장례 진행'], ['settlement', '정산·매출'], ['staff', '의전팀'], ['retention', '보관기간·파기']]],
+    ['고객관리', [['inquiries', '상담신청'], ['customers', '고객 DB'], ['partners', '제휴 법인 DB'], ['funerals', '장례 진행'], ['settlement', '정산·매출'], ['staff', '의전팀'], ['retention', '보관기간·파기']]],
     ['사이트 관리', [['settings', '기본정보·SEO'], ['typography', '글씨체·글자 크기'], ['geo', 'AI 검색·GEO 최적화'], ['menus', '메뉴 관리'], ['sections', '메인 섹션 노출'], ['content', '화면 콘텐츠'], ['pages', '페이지 관리'], ['brochure', '소개서(PPT) 관리'], ['notify', '상담 알림(메일·문자)'], ['custmsg', '고객 안내 문자']]],
     ['배너·팝업', [['banners', '배너 관리'], ['popups', '팝업 관리']]],
     ['상품', [['products', '상품 관리'], ['extras', '추가품목 정찰가']]],
@@ -43,7 +43,7 @@
     const [a, b, c] = seg;
     if (['session', 'me', 'password', 'totp', 'logout', 'login', 'dashboard', 'upload', 'upload-file', 'track'].includes(a)) return null;
     if (a === 'activity' || a === 'online' || a === 'admins' || a === 'pg' || a === 'access') return 'master';
-    if (a === 'vault') return ['setup', 'unlock', 'lock', 'rotate', 'keys', 'mode'].includes(b) ? 'master' : ['members', 'customers', 'inquiries', 'funerals', 'settlement', 'retention', 'staff'];
+    if (a === 'vault') return ['setup', 'unlock', 'lock', 'rotate', 'keys', 'mode'].includes(b) ? 'master' : ['members', 'customers', 'partners', 'inquiries', 'funerals', 'settlement', 'retention', 'staff'];
     if (a === 'ocr' || a === 'files') return ['funerals', 'settlement'];
     if (a === 'settings') return read ? null : ['settings'];
     if (a === 'typography') return ['typography', 'settings'];
@@ -54,7 +54,7 @@
     if (a === 'main-sections') return ['sections'];
     if (a === 'brochure') return ['brochure'];
     if (a === 'notify') return ['notify'];
-    if (a === 'custmsg') return (b === 'send' || (read && !b)) ? ['custmsg', 'notify', 'staff', 'funerals', 'members', 'customers', 'inquiries'] : ['custmsg', 'notify'];
+    if (a === 'custmsg') return (b === 'send' || (read && !b)) ? ['custmsg', 'notify', 'staff', 'funerals', 'members', 'customers', 'partners', 'inquiries'] : ['custmsg', 'notify'];
     if (a === 'members' && (c === 'cert-link' || c === 'cert-send')) return ['members'];
     if (a === 'retention') return b === 'count' ? null : ['retention'];
     if (a === 'sns') {
@@ -65,6 +65,8 @@
     }
     if (a === 'inquiries' && (c === 'log' || c === 'convert')) return ['inquiries'];
     if (a === 'customers' && c === 'log') return ['customers', 'inquiries'];
+    if (a === 'partners') return ['partners'];
+    if (a === 'inquiries' && c === 'partner') return ['partners', 'inquiries'];
     if (a === 'customers-summary' || a === 'inquiries-summary') return ['customers', 'inquiries'];
     // 범용 목록
     if (read && SHARED_READ.includes(a)) return null;
@@ -84,8 +86,8 @@
   }
 
   /* ---------- 활동 기록 문구 ---------- */
-  const COL_LABEL = { banners: '배너', popups: '팝업', products: '상품', extras: '추가품목', reviews: '메인 후기 카드', faqs: 'FAQ', notices: '공지', inquiries: '상담신청', customers: '고객', funerals: '장례', staff: '의전팀장', admins: '관리자 계정', menus: '메뉴', boards: '게시판', posts: '게시글', pages: '페이지', members: '헬스플러스 회원' };
-  const SENSITIVE_READ = { customers: '고객 DB 조회', inquiries: '상담신청 조회', funerals: '장례 목록 조회', members: '헬스플러스 회원 조회', 'member-orders': '헬스플러스 결제 내역 조회' };
+  const COL_LABEL = { banners: '배너', popups: '팝업', products: '상품', extras: '추가품목', reviews: '메인 후기 카드', faqs: 'FAQ', notices: '공지', inquiries: '상담신청', partners: '제휴 법인 DB', customers: '고객', funerals: '장례', staff: '의전팀장', admins: '관리자 계정', menus: '메뉴', boards: '게시판', posts: '게시글', pages: '페이지', members: '헬스플러스 회원' };
+  const SENSITIVE_READ = { customers: '고객 DB 조회', partners: '제휴 법인 DB 조회', inquiries: '상담신청 조회', funerals: '장례 목록 조회', members: '헬스플러스 회원 조회', 'member-orders': '헬스플러스 결제 내역 조회' };
   const itemLabel = (x) => (x && (x.no ? `${x.no}${x.name || x.deceased ? ' ' + (x.name || x.deceased) : ''}` : x.title || x.name || x.username || x.label || x.question)) || '';
   function describe(method, p, body, item) {
     const path = String(p || '').replace(/^\/api\/admin\/?/, '').split('?')[0];

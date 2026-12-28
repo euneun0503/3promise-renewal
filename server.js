@@ -66,6 +66,7 @@ const COLLECTIONS = {
   notices: { label: '언론홍보/공지' },
   inquiries: { label: '상담신청' },
   customers: { label: '고객' },
+  partners: { label: '제휴 법인' },
   funerals: { label: '장례진행' },
   staff: { label: '의전팀' },
   menus: { label: '메뉴' },
@@ -693,6 +694,39 @@ app.post('/api/admin/inquiries/:id/convert', auth, (req, res) => {
   res.json({ inquiry: out('inquiries', i, req), customer: out('customers', c, req) });
 });
 
+/* ===== 제휴 법인 DB: 번호 · 처리 내역 · 법인제휴 상담에서 등록 ===== */
+const nextPartnerNo = () => 'CP' + String((db.partners || []).reduce((m, x) => Math.max(m, Number(String(x.no || '').replace(/\D/g, '')) || 0), 0) + 1).padStart(4, '0');
+app.post('/api/admin/partners/:id/log', auth, (req, res) => {
+  const c = db.partners.find((x) => x.id === req.params.id);
+  if (!c) return res.status(404).json({ error: '없음' });
+  const text = String(req.body?.text || '').trim().slice(0, 2000);
+  if (!text) return res.status(400).json({ error: '처리 내용을 입력하세요.' });
+  c.logs = [{ at: now(), by: req.admin.name || req.admin.username, text }, ...(c.logs || [])];
+  c.updatedAt = now(); save();
+  logActivity(req, req.admin, { action: '수정', menu: 'partners', target: `${c.no} ${c.name} 처리 내역` });
+  res.json({ logs: c.logs, updatedAt: c.updatedAt });
+});
+app.post('/api/admin/inquiries/:id/partner', auth, (req, res) => {
+  const i = db.inquiries.find((x) => x.id === req.params.id);
+  if (!i) return res.status(404).json({ error: '없음' });
+  let c = i.partnerId && db.partners.find((x) => x.id === i.partnerId);
+  if (!c) {
+    const ip = i.enc ? vault.view(req, 'inquiries', i) : i;
+    if (ip._locked) return res.status(423).json({ error: '제휴 법인으로 등록하려면 열쇠(USB)와 휴대폰 인증으로 먼저 열어 주세요.', locked: true });
+    const name = String(req.body?.name || '').trim().slice(0, 80);
+    if (!name) return res.status(400).json({ error: '법인 이름을 입력하세요.' });
+    c = { id: uid('par_'), no: nextPartnerNo(), name, bizType: '', contactName: ip.name || '', contactDept: '', contactPhone: ip.phone || '', contactEmail: ip.email || '', status: '협의중', terms: ip.message || '', benefit: '', startDate: '', endDate: '', memo: '', inquiryIds: [i.id],
+      logs: [{ at: now(), by: req.admin.name || req.admin.username, text: `법인제휴 상담 ${i.no}에서 등록` }], createdAt: now(), updatedAt: now() };
+    vault.sealGeneric('partners', c);
+    db.partners.unshift(c);
+  }
+  i.partnerId = c.id;
+  if (i.status === '접수') i.status = '상담중';
+  i.logs = [{ at: now(), by: req.admin.name || req.admin.username, text: `제휴 법인 DB 등록 (${c.no})` }, ...(i.logs || [])];
+  save();
+  res.json({ partner: out('partners', c, req), inquiry: out('inquiries', i, req) });
+});
+
 /* ===== 고객 한 사람의 상담·행사 이력 (상담만 한 사람 / 고객이 된 사람 모두 연락처로 묶음) ===== */
 const idxOf = (col, r) => (r.phoneIdx && r.phoneIdx.length ? r.phoneIdx : (vault.SPEC[col]?.phones || []).map((k) => vault.phoneIdx(r[k])).filter(Boolean));
 const linked = (c, col, r) => (col === 'funerals' || col === 'inquiries') && r.customerId === c.id || idxOf(col, r).some((x) => idxOf('customers', c).includes(x));
@@ -858,7 +892,7 @@ function guard(req, res, next) {
 // 화면으로 보낼 때: 관리자 비밀번호 숨김 · 개인정보는 이 접속이 열쇠로 열려 있을 때만 원문
 const outRaw = (col, x, req) => (col === 'admins' ? publicAdmin(x) : vault.SPEC[col] && req ? vault.view(req, col, x) : x);
 /** 상담 메모: OTP로 들어온 관리자만 전체, 아니면 앞 6자 + *** (상태 변경·고객 DB 등록 같은 기록은 그대로) */
-const SYS_LOG = /^(상태 변경|고객 DB 등록|장례 접수|자동 )/;
+const SYS_LOG = /^(상태 변경|고객 DB 등록|제휴 법인 DB 등록|장례 접수|자동 )/;
 const maskMemo = (t) => { const c = [...String(t || '')]; return c.length > 6 ? c.slice(0, 6).join('') + '***' : c.join(''); };
 const out = (col, x, req) => { const v = outRaw(col, x, req); if (col === 'inquiries' && v && req && !(req.sess && req.sess.otp) && Array.isArray(v.logs)) return { ...v, logs: v.logs.map((g) => (SYS_LOG.test(g.text || '') ? g : { ...g, text: maskMemo(g.text), masked: true })) }; return v; };
 const looksMasked = (v) => typeof v === 'string' && /○|\*\*\*\*|🔒/.test(v);
@@ -878,6 +912,7 @@ app.post('/api/admin/:col', auth, guard, (req, res) => {
   const plainNew = col === 'funerals' ? plainOf(body) : null;
   if (col === 'members' && !item.no) item.no = nextMemberNo();
   if (col === 'customers' && !item.no) item.no = 'C' + String(db.customers.length + 1).padStart(5, '0');
+  if (col === 'partners') { item.no = item.no || nextPartnerNo(); item.logs = []; item.status = item.status || '협의중'; }
   if (col === 'funerals' && !item.no) item.no = 'F' + today().replace(/-/g, '') + '-' + String(db.funerals.length + 1).padStart(3, '0');
   if (col === 'posts') { const bd = db.boards.find((x) => x.id === item.boardId); if (!item.views) item.views = pickViews(bd); }
   if (col === 'inquiries') classifyInquiry(item, body.phone, body.category);
@@ -912,7 +947,7 @@ app.put('/api/admin/:col/:id', auth, guard, (req, res) => {
     if ('perms' in body) body.perms = (Array.isArray(body.perms) ? body.perms : []).filter((k) => ACCESS.ALL_PERMS.includes(k));
     if ('username' in body && db.admins.some((a, j) => j !== i && a.username === body.username)) return res.status(400).json({ error: '이미 있는 아이디' });
   }
-  if (col === 'inquiries') delete body.logs;
+  if (col === 'inquiries' || col === 'partners') delete body.logs;
   const prevSt = col === 'inquiries' ? db[col][i].status : null;
   const prevRec = col === 'funerals' ? { ...db[col][i] } : null, plainBody = col === 'funerals' ? plainOf(body) : null;
   if (vault.SPEC[col]) { vault.applyUpdate(req, col, db[col][i], body); db[col][i].updatedAt = now(); }

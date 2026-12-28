@@ -126,7 +126,7 @@ module.exports = function customerMsg({ app, auth, db, save, DATA_DIR, notifier 
   app.put('/api/admin/custmsg', auth, (req, res) => {
     const b = req.body || {};
     Object.keys(LABEL).forEach((k) => { if (b.on && k in b.on) C.on[k] = !!b.on[k]; if (b.tpl && typeof b.tpl[k] === 'string') C.tpl[k] = b.tpl[k].slice(0, 1000) || DEFAULT_TPL[k]; });
-    if (Array.isArray(b.custom)) C.custom = b.custom.slice(0, 50).map((x, i) => ({ id: String(x.id || 'c' + Date.now().toString(36) + i).slice(0, 30), to: ['staff', 'customer', 'inquiry', 'member', 'funeral'].includes(x.to) ? x.to : 'customer', title: String(x.title || '').slice(0, 40) || '문구 ' + (i + 1), text: String(x.text || '').slice(0, 1000) })).filter((x) => x.text.trim());
+    if (Array.isArray(b.custom)) C.custom = b.custom.slice(0, 50).map((x, i) => ({ id: String(x.id || 'c' + Date.now().toString(36) + i).slice(0, 30), to: ['staff', 'customer', 'inquiry', 'member', 'funeral', 'partner'].includes(x.to) ? x.to : 'customer', title: String(x.title || '').slice(0, 40) || '문구 ' + (i + 1), text: String(x.text || '').slice(0, 1000) })).filter((x) => x.text.trim());
     save(); res.json({ on: C.on, tpl: C.tpl, custom: C.custom });
   });
   app.post('/api/admin/custmsg/test', auth, async (req, res) => {

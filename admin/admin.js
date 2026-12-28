@@ -183,7 +183,7 @@ const IC = {
   img: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/>', pop: '<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M3 8h18"/>',
   box: '<path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/>', tag: '<path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
   board: '<path d="M4 4h16v16H4zM4 9h16M9 9v11"/>', doc: '<path d="M6 3h9l5 5v13H6z"/><path d="M9 13h7M9 17h7M9 9h3"/>', star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>', faq: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 015 .5c0 1.5-2.5 2-2.5 3.5M12 17h.01"/>',
-  inq: '<path d="M4 5h16v11H9l-5 4z"/>', users: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c.8-3.5 3.4-5 7-5s6.2 1.5 7 5M16 4.5a3.5 3.5 0 010 7M22 20c-.5-2.5-2-4-4-4.6"/>',
+  inq: '<path d="M4 5h16v11H9l-5 4z"/>', biz: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>', users: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c.8-3.5 3.4-5 7-5s6.2 1.5 7 5M16 4.5a3.5 3.5 0 010 7M22 20c-.5-2.5-2-4-4-4.6"/>',
   flower: '<circle cx="12" cy="9" r="2.2"/><path d="M12 11.2V21M12 17c-2-2.5-5-2-5-2s1 4 5 4M12 15c2-2.5 5-2 5-2s-1 4-5 4M12 6.8C12 4 9.5 3 9.5 3s-1 3 2.5 3.8M12 6.8C12 4 14.5 3 14.5 3s1 3-2.5 3.8"/>',
   won: '<path d="M4 6l3 12 5-10 5 10 3-12M3 11h18M3 14h18"/>', staff: '<circle cx="12" cy="7" r="4"/><path d="M5 21v-2a7 7 0 0114 0v2M12 11v5"/>',
   share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>', key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>',
@@ -540,6 +540,105 @@ const regionTags = (r) => regionsOf(r).map((x) => `<span class="pill" style="mar
 /* ===== 의전팀 엑셀 내려받기 · 올리기 ===== */
 const STAFF_XL = [['teamName', '의전팀 이름', 16], ['name', '의전팀장 이름 (필수)', 14], ['phone', '연락처', 16], ['regions', '담당지역 (쉼표로 여러 개)', 26], ['license', '자격증', 20], ['status', '상태', 10], ['memo', '메모', 40], ['id', '관리번호 (바꾸지 마세요 · 새 팀은 비워두기)', 26]];
 const STAFF_ROLES = ['의전팀장', '부팀장', '입관보조', '접객도우미', '상담사'], STAFF_ST = ['대기', '출동중', '휴무'];
+/* ===== 제휴 법인: 처리 내역 · 연결된 법인제휴 상담 ===== */
+const PAR_ST = ['협의중', '제휴중', '보류', '종료'];
+function partnerHistory(d) {
+  const el = h('<div class="card" style="margin-bottom:16px"><div class="card-h"><h3>처리 내역</h3><span class="sp"></span><span class="hint" data-upd></span></div><div class="card-b"></div></div>');
+  const body = $('.card-b', el);
+  if (!d || !d.id) { body.innerHTML = '<p class="hint" style="margin:0">먼저 저장하면 처리 내역을 남길 수 있습니다.</p>'; return el; }
+  const fmt = (v) => { const t = new Date(v); return isNaN(t) ? '' : `${t.getFullYear()}.${String(t.getMonth() + 1).padStart(2, '0')}.${String(t.getDate()).padStart(2, '0')} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; };
+  const draw = (logs, upd) => {
+    $('[data-upd]', el).textContent = upd ? '최근 업데이트 ' + fmt(upd) : '';
+    body.innerHTML = `<div style="display:flex;gap:8px;margin-bottom:14px"><input class="inp" data-in placeholder="통화·미팅·계약 진행 내용을 남기세요" style="flex:1"><button type="button" class="btn btn-p" data-add>남기기</button></div>
+      ${(logs || []).length ? `<ol class="memo-list" style="list-style:none;margin:0;padding:0;display:grid;gap:10px">${logs.map((g) => `<li style="border-left:2px solid var(--line2);padding-left:12px"><div class="sub">${esc(fmt(g.at))}${g.by ? ' · ' + esc(g.by) : ''}</div><div style="white-space:pre-line">${esc(g.text)}</div></li>`).join('')}</ol>` : '<p class="hint" style="margin:0">아직 처리 내역이 없습니다.</p>'}
+      ${(d.inquiryIds || []).length ? `<p class="hint" style="margin:14px 0 0">연결된 법인제휴 상담 ${d.inquiryIds.length}건 · <a href="#/inquiries">상담신청에서 보기</a></p>` : ''}`;
+    const add = async () => { const v = $('[data-in]', body).value.trim(); if (!v) return toast('처리 내용을 써 주세요', 1); try { const r = await api(`/api/admin/partners/${d.id}/log`, { method: 'POST', body: { text: v } }); d.logs = r.logs; d.updatedAt = r.updatedAt; draw(r.logs, r.updatedAt); toast('처리 내역을 남겼습니다'); } catch (e) { toast(e.message, 1); } };
+    $('[data-add]', body).onclick = add; $('[data-in]', body).onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); add(); } };
+  };
+  draw(d.logs, d.updatedAt);
+  return el;
+}
+/* ===== 고객 DB · 제휴 법인 DB 엑셀 다운로드 · 업로드 (같은 틀) ===== */
+const CUS_ST = ['상담중', '장례예정', '장례중', '완료', '휴면'], CUS_GRADE = ['일반', 'VIP', '법인'], CUS_SRC = ['홈페이지', '홈페이지(빠른상담)', '전화', '지인소개', '법인제휴', '병원', '기타'];
+const isMaskedV = (v) => /[○*]/.test(String(v || ''));
+const XL_CONF = {
+  customers: { file: '고객DB', sheet: '고객DB', unit: '명', who: '고객', nameKey: 'name', phoneKey: 'phone', needPhone: true,
+    cols: [['no', '고객번호', 11], ['name', '이름 (필수)', 12], ['phone', '연락처 (필수)', 16], ['phone2', '보조 연락처', 16], ['email', '이메일', 22], ['address', '주소/지역', 26], ['status', '상태', 10], ['grade', '등급', 8], ['source', '유입 경로', 14], ['interest', '관심 상품', 16], ['tags', '태그 (쉼표로 구분)', 18], ['memo', '메모', 40], ['id', '관리번호 (바꾸지 마세요 · 새 고객은 비워두기)', 26]],
+    lists: { status: ['상태', CUS_ST], grade: ['등급', CUS_GRADE], source: ['유입 경로', CUS_SRC] }, phones: ['phone', 'phone2'], pii: ['name', 'phone', 'phone2', 'email', 'address', 'memo'],
+    alias: { name: ['이름', '성명', '고객명'], phone: ['연락처', '휴대폰', '전화번호', '휴대전화'], phone2: ['보조연락처'], address: ['주소/지역', '주소', '지역'], memo: ['메모', '비고'] },
+    defaults: { status: '상담중', grade: '일반', source: '기타' }, mask: (x) => maskN(x.name) },
+  partners: { file: '제휴법인DB', sheet: '제휴법인', unit: '곳', who: '법인', nameKey: 'name', phoneKey: 'contactPhone', needPhone: false,
+    cols: [['no', '번호', 9], ['name', '법인 이름 (필수)', 20], ['bizType', '업종·구분', 14], ['bizNo', '사업자등록번호', 16], ['contactName', '담당자 이름', 12], ['contactDept', '부서·직책', 14], ['contactPhone', '담당자 연락처', 16], ['contactEmail', '담당자 이메일', 22], ['status', '제휴 상태', 10], ['startDate', '제휴 시작일', 12], ['endDate', '제휴 종료일', 12], ['benefit', '제휴 혜택', 30], ['terms', '제휴 내용', 40], ['address', '주소', 26], ['homepage', '홈페이지', 22], ['memo', '메모', 30], ['id', '관리번호 (바꾸지 마세요 · 새 법인은 비워두기)', 26]],
+    lists: { status: ['제휴 상태', PAR_ST] }, phones: ['contactPhone'], pii: ['contactName', 'contactPhone', 'contactEmail'],
+    alias: { name: ['법인명', '법인', '회사명', '회사', '상호'], contactName: ['담당자', '담당자명'], contactPhone: ['연락처', '담당자연락처', '전화번호', '휴대폰'], contactEmail: ['이메일'], status: ['상태'] },
+    defaults: { status: '협의중' }, mask: (x) => x.name },
+};
+async function xlDown(col) {
+  const C = XL_CONF[col]; const rows = await api('/api/admin/' + col);
+  if (rows.some((r) => r._locked) && !(await confirmBox('개인정보 금고가 잠겨 있어 이름·연락처가 가려진 채로 받습니다.\n전체를 받으려면 위쪽 "개인정보" 열쇠로 먼저 열어 주세요.\n\n가려진 채로 받을까요?'))) return;
+  await xlSave(`3일의약속_${C.file}_${new Date().toISOString().slice(0, 10)}`, (wb) => {
+    const ws = xlSheet(wb, C.sheet, C.cols.map(([key, label, width]) => ({ key, label, width })), rows);
+    const n = Math.max(rows.length + 200, 300);
+    Object.entries(C.lists).forEach(([k, [, L]]) => { const ci = C.cols.findIndex(([x]) => x === k) + 1; for (let r = 2; r <= n; r++) ws.getCell(r, ci).dataValidation = { type: 'list', allowBlank: true, formulae: ['"' + L.join(',') + '"'] }; });
+    ws.getColumn(1).font = { color: { argb: 'FF9A9A9A' } }; ws.getColumn(C.cols.length).font = { color: { argb: 'FF9A9A9A' } };
+    const g = wb.addWorksheet('작성 안내'); g.columns = [{ width: 90 }];
+    [`① 새 ${C.who}은(는) 맨 아래 줄에 적고, "${C.cols[0][1]}"와 "관리번호" 칸은 비워 두세요. 번호는 자동으로 붙습니다.`, '② 있는 줄을 고칠 때는 내용만 바꾸고 "관리번호"는 그대로 두세요.', `③ ${Object.values(C.lists).map(([l]) => l).join('·')}은(는) 칸을 누르면 나오는 목록에서 고르세요.`, '④ 가려진 값(김○○, 010-****-1234)은 올려도 바뀌지 않습니다.', '⑤ 엑셀에서 지운 줄은 삭제되지 않습니다. 삭제는 관리자 화면에서 하세요.']
+      .forEach((t) => g.addRow([t]));
+  }, rows.length);
+}
+function xlUp(col, reload) {
+  const C = XL_CONF[col];
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.xlsx';
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    try {
+      const ExcelJS = await loadExcel();
+      const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await f.arrayBuffer());
+      const ws = wb.worksheets.find((w) => w.name === C.sheet) || wb.worksheets.find((w) => w.name !== '작성 안내') || wb.worksheets[0];
+      if (!ws) throw new Error('엑셀에 시트가 없습니다.');
+      const bare = (x) => String(x || '').replace(/\(.*?\)/g, '').replace(/[\s·]+/g, '');
+      const head = {}; ws.getRow(1).eachCell((cell, i) => { const t = bare(cell.text); if (!t) return; const hit = C.cols.find(([k, label]) => t === bare(label)) || C.cols.find(([k]) => (C.alias[k] || []).map(bare).includes(t)); if (hit && !head[hit[0]]) head[hit[0]] = i; });
+      const nameLabel = bare(C.cols.find(([k]) => k === C.nameKey)[1]);
+      if (!head[C.nameKey] || (C.needPhone && !head[C.phoneKey])) throw new Error(`첫 줄에 "${nameLabel}"${C.needPhone ? '과 "연락처"' : ''} 칸이 있어야 합니다. "엑셀 다운로드"로 받은 파일 양식을 써 주세요.`);
+      const cur = await api('/api/admin/' + col);
+      const byId = Object.fromEntries(cur.map((x) => [x.id, x]));
+      const digits = (v) => String(v || '').replace(/\D/g, '');
+      const fmtPhone = (v) => { const d = digits(v); return /^0\d{8,10}$/.test(d) ? d.replace(/^(02|0\d{2})(\d{3,4})(\d{4})$/, '$1-$2-$3') : String(v || '').trim(); };
+      const fmtDate = (v) => { const m = String(v || '').match(/(\d{4})[.\-\/년\s]*(\d{1,2})[.\-\/월\s]*(\d{1,2})/); return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : String(v || '').trim(); };
+      const adds = [], upds = [], warns = []; let same = 0;
+      ws.eachRow((row, n) => {
+        if (n === 1) return;
+        const get = (k) => { if (!head[k]) return undefined; const cell = row.getCell(head[k]); return cell.value instanceof Date ? cell.value.toISOString().slice(0, 10) : String(cell.text || '').trim(); };
+        const name = get(C.nameKey); if (!name) return;
+        const o = {};
+        C.cols.forEach(([k]) => { if (k === 'id' || k === 'no') return; const v = get(k); if (v === undefined) return; o[k] = C.phones.includes(k) ? fmtPhone(v) : /Date$/.test(k) ? fmtDate(v) : v; });
+        Object.entries(C.lists).forEach(([k, [l, L]]) => { if (o[k] && !L.includes(o[k])) { warns.push(`${n}번째 줄: ${l} "${o[k]}" → 목록에 없어 뺐습니다`); delete o[k]; } });
+        const id = get('id');
+        const ex = (id && byId[id]) || (!id ? cur.find((x) => (C.needPhone ? (o[C.phoneKey] && !isMaskedV(o[C.phoneKey]) && !isMaskedV(x[C.phoneKey]) && digits(x[C.phoneKey]) === digits(o[C.phoneKey]) && x[C.nameKey] === name) : x[C.nameKey] === name)) : null);
+        if (ex) {
+          C.pii.forEach((k) => { if (isMaskedV(o[k])) delete o[k]; });
+          if (ex._locked) C.pii.forEach((k) => delete o[k]);
+          const diff = Object.keys(o).filter((k) => String(ex[k] || '') !== String(o[k] || ''));
+          if (diff.length) upds.push([ex, Object.fromEntries(diff.map((k) => [k, o[k]]))]); else same++;
+        } else {
+          if (C.pii.some((k) => isMaskedV(o[k]))) { warns.push(`${n}번째 줄: 가려진 이름·연락처라 새로 넣지 않았습니다`); return; }
+          if (C.needPhone && !o[C.phoneKey]) { warns.push(`${n}번째 줄 ${maskN(name)}: 연락처가 없어 건너뜁니다`); return; }
+          if (id) warns.push(`${n}번째 줄: 없는 관리번호라 새로 추가합니다`);
+          adds.push({ ...C.defaults, ...o, [C.nameKey]: name });
+        }
+      });
+      if (!adds.length && !upds.length) return toast(`바뀐 내용이 없습니다 (그대로 ${same}${C.unit})${warns.length ? ' · ' + warns[0] : ''}`, !!warns.length);
+      const msg = `엑셀 내용을 반영할까요?\n\n· 새로 추가: ${adds.length}${C.unit}${adds.length ? ' (' + adds.slice(0, 5).map(C.mask).join(', ') + (adds.length > 5 ? ' …' : '') + ')' : ''}\n· 수정: ${upds.length}${C.unit}${upds.length ? ' (' + upds.slice(0, 5).map(([x]) => C.mask(x)).join(', ') + (upds.length > 5 ? ' …' : '') + ')' : ''}\n· 그대로: ${same}${C.unit}${warns.length ? '\n\n확인할 점\n' + warns.slice(0, 8).join('\n') + (warns.length > 8 ? `\n외 ${warns.length - 8}건` : '') : ''}`;
+      if (!(await confirmBox(msg))) return;
+      let fail = 0; const errs = [];
+      for (const a of adds) { try { await api('/api/admin/' + col, { method: 'POST', body: a }); } catch (e) { fail++; errs.push(e.message); } }
+      for (const [ex, o] of upds) { try { await api(`/api/admin/${col}/${ex.id}`, { method: 'PUT', body: o }); } catch (e) { fail++; errs.push(e.message); } }
+      toast(`반영했습니다: 추가 ${adds.length} · 수정 ${upds.length}${fail ? ` · 실패 ${fail} (${errs[0]})` : ''}`, !!fail);
+      reload();
+    } catch (e) { toast(e.message || '엑셀을 읽지 못했습니다', 1); }
+  };
+  inp.click();
+}
 async function staffXlsxDown() {
   const rows = await api('/api/admin/staff');
   await xlSave(`3일의약속_의전팀_${new Date().toISOString().slice(0, 10)}`, (wb) => {
@@ -623,7 +722,7 @@ async function listScreen(root, cfg) {
   if (cfg.fields && cfg.create !== false) tb.appendChild(btn('＋ 새로 등록', 'btn-p', () => openForm(cfg, null, reload)));
   const tline = cfg.timeline ? h('<div class="tl-card" aria-label="최근 1시간"></div>') : null;
   const updTl = () => { if (tline) tline.innerHTML = cfg.timeline(rows); };
-  if (tline) { root.appendChild(tline); const tk = setInterval(() => { if (!tline.isConnected) return clearInterval(tk); updTl(); }, 60000); }
+  if (tline) { tline.addEventListener('click', (e) => { if (!e.target.closest('[data-tl-more]')) return; window.__tlMore = !window.__tlMore; updTl(); }); root.appendChild(tline); const tk = setInterval(() => { if (!tline.isConnected) return clearInterval(tk); updTl(); }, 60000); }
   const board = cfg.statusBoard ? h('<div class="st-board" role="group" aria-label="상태별 건수"></div>') : null;
   const updBoard = () => {
     if (!board) return; const sb = cfg.statusBoard, fs = $(`[data-f="${sb.key}"]`, tb), cur = fs ? fs.value : '';
@@ -1061,12 +1160,39 @@ const R = {
       { key: 'receiptUrl', label: '영수증 주소', type: 'readonly', render: (d) => d.receiptUrl ? `<a href="${esc(d.receiptUrl)}" target="_blank" rel="noopener" style="color:var(--accent)">카드 영수증 열기</a>` : '-' },
     ],
   },
+  partners: {
+    col: 'partners', title: '제휴 법인', wide: true,
+    tools: [{ label: '엑셀 다운로드', fn: () => xlDown('partners') }, { label: '엑셀 업로드', fn: (reload) => xlUp('partners', reload) }], search: ['name', 'no', 'bizType', 'contactName', 'contactPhone', 'terms', 'memo'], searchLabel: '법인 이름, 담당자, 제휴 내용',
+    desc: '제휴했거나 협의 중인 법인을 모아 봅니다. 담당자·연락처·<b>제휴 내용</b>을 적고, 연락할 때마다 <b>처리 내역</b>을 남기면 최근 업데이트 순으로 정리됩니다. 상담신청의 <b>법인제휴</b> 상담에서 "제휴 법인 등록"을 누르면 여기로 옮겨집니다.',
+    filters: [{ key: 'status', label: '제휴 상태', options: PAR_ST }],
+    statusBoard: { key: 'status', items: PAR_ST, tone: { 협의중: 'warn', 제휴중: 'ok', 보류: '', 종료: 'bad' } },
+    sort: (a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''),
+    columns: [
+      { label: '제휴 상태', render: (r) => pill(r.status || '협의중', { 협의중: 'warn', 제휴중: 'ok', 보류: '', 종료: 'bad' }) },
+      { label: '번호', render: (r) => `<span class="no-s">${esc(r.no || '')}</span>` },
+      { label: '법인 이름', render: (r) => `<span class="strong">${esc(r.name || '')}</span>${r.bizType ? `<div class="sub">${esc(r.bizType)}</div>` : ''}` },
+      { label: '담당자', render: (r) => `<span style="white-space:nowrap">${esc(maskN(r.contactName))}</span>${r.contactDept ? `<div class="sub">${esc(r.contactDept)}</div>` : ''}` },
+      { label: '연락처', render: (r) => `<span style="white-space:nowrap">${esc(maskP(r.contactPhone))}${msgBtns(r.contactPhone, r.contactName, { label: '제휴 법인', to: 'partner', vars: { 법인: r.name || '' } })}</span>` },
+      { label: '제휴 내용', render: (r) => `<div style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.benefit || r.terms || '-')}</div>${r.startDate || r.endDate ? `<div class="sub">${esc(r.startDate || '')} ~ ${esc(r.endDate || '')}</div>` : ''}` },
+      { label: '최근 처리', render: (r) => { const g = (r.logs || [])[0]; return g ? `<div style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(g.text)}</div><div class="sub">${esc(g.by || '')}</div>` : '<span class="sub">-</span>'; } },
+      { label: '업데이트', render: (r) => { const d = String(r.updatedAt || r.createdAt || ''); const t = d ? new Date(d) : null; return t && !isNaN(t) ? `<span style="white-space:nowrap">${t.getFullYear()}.${String(t.getMonth() + 1).padStart(2, '0')}.${String(t.getDate()).padStart(2, '0')}</span><div class="sub">${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}</div>` : ''; } },
+    ],
+    defaults: { status: '협의중' },
+    formTop: (d) => partnerHistory(d),
+    fields: [
+      { type: 'section', label: '법인 정보' }, { key: 'name', label: '법인 이름', type: 'text', required: true }, { key: 'bizType', label: '업종·구분', type: 'text', placeholder: '예: 병원, 제조업, 공공기관' }, { key: 'bizNo', label: '사업자등록번호', type: 'text' }, { key: 'homepage', label: '홈페이지', type: 'text' }, { key: 'address', label: '주소', type: 'text', full: true },
+      { type: 'section', label: '담당자' }, { key: 'contactName', label: '담당자 이름', type: 'text' }, { key: 'contactDept', label: '부서·직책', type: 'text' }, { key: 'contactPhone', label: '담당자 연락처', type: 'text' }, { key: 'contactEmail', label: '담당자 이메일', type: 'text' },
+      { type: 'section', label: '제휴 내용' }, { key: 'status', label: '제휴 상태', type: 'select', options: PAR_ST }, { key: 'startDate', label: '제휴 시작일', type: 'date' }, { key: 'endDate', label: '제휴 종료일', type: 'date' }, { key: 'benefit', label: '제휴 혜택 (한 줄 요약)', type: 'text', full: true, placeholder: '예: 임직원·가족 장례비 10% 할인, 전담 상담' },
+      { key: 'terms', label: '제휴 내용 (자세히)', type: 'textarea', rows: 5 }, { key: 'memo', label: '메모', type: 'textarea', rows: 3 },
+    ],
+  },
   customers: {
-    col: 'customers', title: '고객', csv: true, wide: true, search: ['name', 'phone', 'phone2', 'no', 'memo', 'tags', '_find'], searchLabel: '이름, 전화 뒷자리 4자리, 고인·상주 이름, 메모',
+    col: 'customers', title: '고객', wide: true, search: ['name', 'phone', 'phone2', 'no', 'memo', 'tags', '_find'], searchLabel: '이름, 전화 뒷자리 4자리, 고인·상주 이름, 메모',
     enrich: async (rows) => { const m = await api('/api/admin/customers-summary'); return rows.map((r) => ({ ...r, _sum: m[r.id] || {}, _find: (m[r.id] || {}).find || '' })); },
     desc: '상담·계약·장례 고객을 한곳에서 관리합니다. 이름·<b>전화 뒷자리 4자리</b>·<b>고인·상주 이름</b>으로 찾을 수 있고, 행을 누르면 그 사람의 <b>상담·장례 이력</b>이 시간순으로 모여 보입니다. 장례가 등록되면 상태는 자동으로 바뀝니다.',
     filters: [{ key: 'status', label: '상태', options: ['상담중', '장례예정', '장례중', '완료', '휴면'] }, { key: 'grade', label: '등급', options: ['일반', 'VIP', '법인'] }],
     columns: [{ label: '고객번호', key: 'no' }, { label: '이름', render: (r) => `<span class="strong">${esc(maskN(r.name))}</span>` }, { label: '연락처', render: (r) => `<span style="white-space:nowrap">${esc(maskP(r.phone))}${msgBtns(r.phone, r.name, { label: '고객 DB', to: 'customer', vars: { 고객번호: r.no || '' } })}</span>` }, { label: '지역', key: 'address' }, { label: '관심상품', key: 'interest' }, { label: '등급', render: (r) => pill(r.grade, { VIP: 'acc', 법인: 'info' }) }, { label: '상태', render: (r) => pill(r.status, ST_CUS) }, { label: '장례 이력', render: histFun }, { label: '상담', render: histCon }, { label: '등록일', render: (r) => day(r.createdAt) }],
+    tools: [{ label: '엑셀 다운로드', fn: () => xlDown('customers') }, { label: '엑셀 업로드', fn: (reload) => xlUp('customers', reload) }],
     defaults: { status: '상담중', grade: '일반', source: '전화' },
     formTop: (d) => customerHistory(d),
     fields: [
@@ -1112,7 +1238,7 @@ const NAV_SECTIONS = [
 ];
 const NAV = [
   ['', [['dashboard', '대시보드', 'dash']]],
-  ['상담·고객', [['inquiries', '상담신청', 'inq'], ['customers', '고객 DB', 'users'], ['funerals', '장례 진행', 'flower'], ['settlement', '정산·매출', 'won'], ['staff', '의전팀', 'staff'], ['retention', '보관기간·파기', 'lock']]],
+  ['상담·고객', [['inquiries', '상담신청', 'inq'], ['customers', '고객 DB', 'users'], ['partners', '제휴 법인 DB', 'biz'], ['funerals', '장례 진행', 'flower'], ['settlement', '정산·매출', 'won'], ['staff', '의전팀', 'staff'], ['retention', '보관기간·파기', 'lock']]],
   ['헬스플러스', [['members', '헬스플러스 회원', 'user'], ['membership', '가입·결제 설정', 'set']]],
   ['상품', [['products', '상품 관리', 'box'], ['extras', '추가품목 정찰가', 'tag']]],
   ['배너·팝업', [['banners', '배너 관리', 'banner'], ['popups', '팝업 관리', 'pop']]],
@@ -1457,11 +1583,11 @@ SCREENS.inquiries = async (root) => {
       const inH = (v) => v && now - v <= H && now - v >= -120000;
       rows.forEach((r) => {
         const who = maskN(r.name) || '이름 없음', c = t(r.createdAt);
-        if (inH(c)) ev.push({ at: c, tone: 'bad', who, by: r.source || '', what: ['새 상담 접수', r.category, r.type].filter(Boolean).join(' · ') });
+        if (inH(c)) ev.push({ at: c, tone: 'bad', who, cat: r.category || '', by: r.source || '', what: ['새 상담 접수', r.type].filter(Boolean).join(' · ') });
         (r.logs || []).forEach((g) => {
           const a = t(g.at); if (!inH(a)) return;
           const txt = String(g.text || ''), st = /^상태 변경/.test(txt);
-          ev.push({ at: a, tone: st ? (ST_INQ[txt.split('→').pop().trim()] || 'info') : 'info', who, by: g.by || '', what: txt, masked: !!g.masked });
+          ev.push({ at: a, tone: st ? (ST_INQ[txt.split('→').pop().trim()] || 'info') : 'info', who, cat: r.category || '', by: g.by || '', what: txt, masked: !!g.masked });
         });
       });
       ev.sort((a, b) => b.at - a.at);
@@ -1473,7 +1599,7 @@ SCREENS.inquiries = async (root) => {
       const anyMask = ev.some((e) => e.masked);
       return `<div class="tl-h"><b>최근 1시간</b><span>${hm(now - H)} ~ ${hm(now)} · ${ev.length}건</span>${anyMask ? '<span class="tl-lock">메모 내용은 OTP로 접속하면 모두 보입니다</span>' : ''}</div>
         <div class="tl-track"><span class="tl-line"></span>${dots}<em style="left:0">60분 전</em><em style="left:50%">30분 전</em><em style="left:100%">지금</em></div>
-        ${ev.length ? `<ol class="tl-list">${ev.slice(0, 8).map((e) => `<li><i class="tl-dot st-${e.tone}"></i><div><p class="tl-m"><b>${esc(e.who)}</b> <span>${dt(e.at)}</span>${e.by ? ` <span>(${esc(e.by)})</span>` : ''} <small>${ago(e.at)}</small></p><p class="tl-x">${esc(e.what)}</p></div></li>`).join('')}</ol>${ev.length > 8 ? `<p class="hint" style="margin:6px 0 0">외 ${ev.length - 8}건</p>` : ''}` : '<p class="tl-empty">최근 1시간 동안 새 상담이나 변경이 없습니다.</p>'}`;
+        ${ev.length ? `<ol class="tl-list">${ev.slice(0, window.__tlMore ? 10 : 4).map((e) => `<li><i class="tl-dot st-${e.tone}"></i><div><p class="tl-m"><b>${esc(e.who)}</b>${e.cat ? ` <span class="tl-cat">(${esc(e.cat)})</span>` : ''} <span>${dt(e.at)}</span>${e.by ? ` <span>(${esc(e.by)})</span>` : ''} <small>${ago(e.at)}</small></p><p class="tl-x">${esc(e.what)}</p></div></li>`).join('')}</ol>${ev.length > 4 ? `<button type="button" class="tl-more" data-tl-more>${window.__tlMore ? '접기' : `더보기 (${Math.min(ev.length, 10) - 4}건)`}</button>` : ''}` : '<p class="tl-empty">최근 1시간 동안 새 상담이나 변경이 없습니다.</p>'}`;
     },
 
     sort: (a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''),
@@ -1499,6 +1625,12 @@ function inquiryDetail(r, reload) {
   const d = drawer(isNew ? '전화 상담 등록' : `상담 ${r.no}`, { footer: [btn('닫기', '', () => d.close()), save] });
   if (!isNew) {
     const bar = h(`<div class="toolbar"><a class="btn" href="tel:${esc(r.phone)}">📞 전화걸기</a><span class="sp"></span></div>`);
+    if (r.category === '법인제휴' || r.partnerId) bar.appendChild(btn(r.partnerId ? '제휴 법인 보기' : '제휴 법인 등록', '', async () => {
+      if (r.partnerId) return go('partners');
+      const dg = dialog('제휴 법인 DB에 등록', `<div class="f"><label>법인 이름</label><input class="inp" data-pn placeholder="예: ㈜○○산업"></div><p class="hint" style="margin:8px 0 0">담당자 이름·연락처와 상담 내용은 이 상담에서 그대로 옮겨집니다.</p>`, []);
+      $('.df', dg.ov).append(btn('취소', '', dg.close), btn('등록', 'btn-p', async () => { const name = $('[data-pn]', dg.body).value.trim(); if (!name) return toast('법인 이름을 써 주세요', 1); try { await api(`/api/admin/inquiries/${r.id}/partner`, { method: 'POST', body: { name } }); toast('제휴 법인 DB에 등록했습니다'); dg.close(); d.close(); reload(); } catch (e) { toast(e.message, 1); } }));
+      setTimeout(() => $('[data-pn]', dg.body).focus(), 50);
+    }));
     bar.appendChild(btn(r.customerId ? '고객 DB 보기' : '고객 DB 등록', '', async () => { if (r.customerId) return go('customers'); await api(`/api/admin/inquiries/${r.id}/convert`, { method: 'POST' }); toast('고객 DB에 등록했습니다'); d.close(); reload(); }));
     bar.appendChild(btn('장례 접수 생성', 'btn-a', async () => {
       const conv = await api(`/api/admin/inquiries/${r.id}/convert`, { method: 'POST' });
@@ -2441,7 +2573,7 @@ async function openCert(r) {
 }
 
 /* ===== 직접 문자·카톡 보내기 (의전팀장 연락처 옆 버튼 등) ===== */
-const MSG_TO = { inquiry: '상담신청', member: '헬스플러스 회원', customer: '고객 DB', funeral: '장례 상주', staff: '의전팀장' };
+const MSG_TO = { inquiry: '상담신청', member: '헬스플러스 회원', customer: '고객 DB', partner: '제휴 법인 담당자', funeral: '장례 상주', staff: '의전팀장' };
 async function msgDialog({ phone = '', name = '', vars = {}, label = '', to = 'customer' } = {}) {
   let d = { custom: [], common: {} }; try { d = await api('/api/admin/custmsg'); } catch (e) { /* 문구 없이 직접 쓰기 */ }
   const V = { 이름: name, ...d.common, ...vars };
@@ -2487,7 +2619,7 @@ async function msgDialog({ phone = '', name = '', vars = {}, label = '', to = 'c
 /** 메시지 팝업 ⚙ — 이 화면(고객용/의전팀장용)에서 쓰는 기본 메시지 추가·수정 */
 function msgTplSettings(d, to, done) {
   const WHO = MSG_TO[to] || '고객 DB';
-  const VARS = { staff: '{이름} {의전팀} {팀장} {장례접수번호} {상담번호}', member: '{이름} {회원번호} {상담번호} {장례접수번호}', customer: '{이름} {고객번호} {상담번호} {장례접수번호}', funeral: '{이름} {상주} {고인} {상담번호} {장례접수번호}', inquiry: '{이름} {상담번호} {장례접수번호}' }[to] || '{이름} {상담번호}';
+  const VARS = { partner: '{이름} {법인} {상담번호}', staff: '{이름} {의전팀} {팀장} {장례접수번호} {상담번호}', member: '{이름} {회원번호} {상담번호} {장례접수번호}', customer: '{이름} {고객번호} {상담번호} {장례접수번호}', funeral: '{이름} {상주} {고인} {상담번호} {장례접수번호}', inquiry: '{이름} {상담번호} {장례접수번호}' }[to] || '{이름} {상담번호}';
   const dg = dialog(`기본 메시지 설정 · ${WHO}`, `<p class="hint" style="margin:0 0 12px">여기서 저장한 메시지는 <b>${WHO}</b> 화면의 문자 팝업에서만 고를 수 있습니다. 다른 화면과 섞이지 않습니다. 넣을 수 있는 값: <code>${VARS}</code></p><div data-list style="display:grid;gap:12px"></div><button type="button" class="btn btn-sm" data-add style="margin-top:12px">+ 메시지 추가</button>`, []);
   dg.ov.querySelector('.dialog').style.maxWidth = '640px';
   const list = $('[data-list]', dg.body);
