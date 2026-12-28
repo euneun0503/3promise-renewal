@@ -77,6 +77,12 @@ const COLLECTIONS = {
   admins: { label: '관리자계정', super: true },
 };
 for (const k of Object.keys(COLLECTIONS)) if (!Array.isArray(db[k])) db[k] = [];
+// 헬스플러스 하위 메뉴에 '가입 확인하기' (한 번만 추가 · 지우면 다시 생기지 않음)
+if (!db.settings.menuJoinCheckV1 && Array.isArray(db.menus)) {
+  const hp = db.menus.find((m) => !m.parentId && /헬스플러스/.test(m.label || ''));
+  if (hp && !db.menus.some((m) => String(m.target || '').includes('check=1'))) db.menus.push({ id: 'm7c', parentId: hp.id, label: '가입 확인하기', type: 'link', target: 'join.html?check=1', visible: true, order: Math.max(0, ...db.menus.filter((m) => m.parentId === hp.id).map((m) => Number(m.order) || 0)) + 1 });
+  db.settings.menuJoinCheckV1 = true;
+}
 // 카카오톡 상담: 비어 있으면 3일의약속 카카오톡 채널 채팅으로
 if (db.settings && !db.settings.kakaoUrl) db.settings.kakaoUrl = 'https://pf.kakao.com/_nhxjwT/chat';
 if (db.settings && db.settings.retentionDays == null) db.settings.retentionDays = 90;

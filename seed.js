@@ -114,6 +114,7 @@ const HEALTHPLUS_MENUS = () => [
   { id: 'm7', parentId: '', label: '헬스플러스', type: 'page', target: 'membership', visible: true, order: 7 },
   { id: 'm7a', parentId: 'm7', label: '헬스플러스 멤버십', type: 'page', target: 'membership', visible: true, order: 1 },
   { id: 'm7b', parentId: 'm7', label: '회원가입', type: 'link', target: 'join.html', visible: true, order: 2 },
+  { id: 'm7c', parentId: 'm7', label: '가입 확인하기', type: 'link', target: 'join.html?check=1', visible: true, order: 3 },
 ];
 
 /* 이용후기 게시판 — 기존 3promise.com 이용후기 411건 이전분 (data/reviews-import.json) */
