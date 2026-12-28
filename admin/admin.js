@@ -619,6 +619,13 @@ async function listScreen(root, cfg) {
   if (cfg.csv) tb.appendChild(btn(cfg.bulkActions ? '전체 엑셀' : '엑셀 다운로드', '', () => downloadXlsx(cfg, lastList)));
   (cfg.tools || []).forEach((t) => tb.appendChild(btn(t.label, t.cls, () => t.fn(reload))));
   if (cfg.fields && cfg.create !== false) tb.appendChild(btn('＋ 새로 등록', 'btn-p', () => openForm(cfg, null, reload)));
+  const board = cfg.statusBoard ? h('<div class="st-board" role="group" aria-label="상태별 건수"></div>') : null;
+  const updBoard = () => {
+    if (!board) return; const sb = cfg.statusBoard, fs = $(`[data-f="${sb.key}"]`, tb), cur = fs ? fs.value : '';
+    const base = rows.filter((r) => !tabBar || tab === '' || String(r[cfg.tabs.key]) === tab);
+    board.innerHTML = [['', '전체'], ...sb.items.map((v) => [v, v])].map(([v, l]) => `<button type="button" class="st-c ${v ? 'st-' + (sb.tone?.[v] || '') : ''} ${cur === v ? 'on' : ''}" data-st="${esc(v)}" aria-pressed="${cur === v}"><small>${esc(l)}</small><strong>${v ? base.filter((r) => String(r[sb.key]) === v).length : base.length}<em>건</em></strong></button>`).join('');
+  };
+  if (board) { root.appendChild(board); board.onclick = (e) => { const b = e.target.closest('[data-st]'); if (!b) return; const fs = $(`[data-f="${cfg.statusBoard.key}"]`, tb); if (!fs) return; fs.value = fs.value === b.dataset.st ? '' : b.dataset.st; page = 1; draw(); }; }
   root.appendChild(tb);
   // 탭 (예: 게시판별) — 항목이 새로 생기면 탭도 자동으로 생김
   let tab = '';
@@ -655,6 +662,7 @@ async function listScreen(root, cfg) {
   $('thead', card).innerHTML = `<tr>${ck ? '<th class="ck"><input type="checkbox" data-ckall aria-label="이 쪽 전체 선택"></th>' : ''}${cols.map((c) => `<th class="${c.num ? 'num' : ''}">${esc(c.label)}</th>`).join('')}${hasActs ? '<th></th>' : ''}</tr>`;
   const syncSel = () => { if (!ck) return; const boxes = $$('[data-ck]', card); const all = $('[data-ckall]', card); all.checked = boxes.length > 0 && boxes.every((b) => b.checked); all.indeterminate = !all.checked && boxes.some((b) => b.checked); if (bulkActs.length) { const bar = $('.bulk-bar', root); bar.hidden = !sel.size; $('.bulk-n', bar).textContent = `${sel.size}건 선택됨`; bulkActs.forEach((b) => { b.disabled = !sel.size; }); if (bulkBtn) bulkBtn.disabled = !sel.size; } else if (bulkBtn) { bulkBtn.disabled = !sel.size; bulkBtn.textContent = sel.size ? `선택 삭제 (${sel.size})` : '선택 삭제'; } };
   const draw = () => {
+    updBoard();
     const q = $('.search', tb).value.trim();
     const fs = $$('[data-f]', tb).filter((s) => s.value);
     let list = rows.filter((r) => (!tabBar || tab === '' || String(r[cfg.tabs.key]) === tab) && (!q || (cfg.search || ['name', 'title']).some((k) => String(r[k] ?? '').includes(q))) && fs.every((s) => { const fd = (cfg.filters || []).find((x) => x.key === s.dataset.f); return fd && fd.match ? fd.match(r, s.value) : String(r[s.dataset.f]) === s.value; }));
@@ -1437,6 +1445,7 @@ SCREENS.inquiries = async (root) => {
     desc: '홈페이지·전화로 들어온 상담입니다. 행을 누르면 상세·상담 메모·고객 등록·장례 접수를 할 수 있습니다.',
     tabs: { key: 'category', options: () => [['', '전체'], ...INQ_CATS.map((c) => [c, c])] },
     filters: [{ key: 'type', label: '접수 유형', options: INQ_TYPES }, { key: 'status', label: '상태', options: Object.keys(ST_INQ) }],
+    statusBoard: { key: 'status', items: ['접수', '상담중', '장례중', '완료'], tone: ST_INQ },
     sort: (a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''),
     columns: [{ label: '상태', render: (r) => pill(r.status, ST_INQ) }, { label: '접수번호', render: (r) => `<span class="no-s">${esc(r.no || '')}</span>` }, { label: '이름', render: (r) => `<span class="strong" style="white-space:nowrap">${esc(r.name)}</span>` }, { label: '연락처', render: (r) => `<span style="white-space:nowrap">${esc(maskP(r.phone))}${msgBtns(r.phone, r.name, { label: '상담신청', to: 'inquiry' })}</span>` }, { label: '구분', render: inqCat }, { label: '접수 유형', render: (r) => (r.type === '긴급접수' ? pill('긴급접수', { 긴급접수: 'bad' }) : esc(r.type || '')) }, { label: '고객 여부', render: inqCus }, { label: '관심상품', render: (r) => `<span style="white-space:nowrap">${esc(r.product || '')}</span>` }, { label: '지역', render: (r) => regionCell(r.region) }, { label: '담당', render: (r) => `<span style="white-space:nowrap">${esc(r.manager || '')}</span>` }, { label: '접수일시', render: (r) => { const d = dt(r.createdAt); const [a, b] = d.split(/\s+(?=\d{1,2}:)/); return `<span class="rg2">${esc(a || '')}${b ? `<small>${esc(b)}</small>` : ''}</span>`; } }],
     tools: [{ label: '＋ 전화 상담 등록', cls: 'btn-p', fn: (reload) => inquiryDetail(null, reload) }],
