@@ -741,7 +741,7 @@ const vault = require('./vault')({ app, auth, db, save, sendSms: (to, text) => n
 const OPEN_INQ = ['접수', '상담중', '상담완료', '장례예정', '보류'];
 /* 의전팀장 → 의전팀 (팀 이름·담당지역 목록) */
 { const RG = ['서울', '인천', '경기남부', '경기북부', '강원', '대전', '세종', '충북', '충남', '광주', '전북', '전남', '부산', '대구', '울산', '경북', '경남', '제주'];
-  const pr = (v) => { const t = String(v || '').replace(/\s+/g, '').replace(/경기도?남부/g, '경기남부').replace(/경기도?북부/g, '경기북부').replace(/부천|수원|성남|용인|안산|안양|화성|평택|시흥|광명|군포|오산|이천|안성|하남|과천|의왕|여주/g, '경기남부').replace(/고양|의정부|파주|남양주|구리|양주|포천|동두천|가평|연천/g, '경기북부'); return RG.filter((x) => t.includes(x)); };
+  const pr = (v) => { const t = String(v || '').replace(/\s+/g, '').replace(/경기도?남부/g, '경기남부').replace(/경기도?북부/g, '경기북부').replace(/부천|수원|성남|용인|안산|안양|화성|평택|시흥|광명|군포|오산|이천|안성|하남|과천|의왕|여주/g, '경기남부').replace(/고양|의정부|파주|남양주|구리|양주|포천|동두천|가평|연천/g, '경기북부'); const set = new Set(RG.filter((x) => t.includes(x))); const G = { 수도권: RG.slice(0, 4), 충청: RG.slice(5, 9), 호남: RG.slice(9, 12), 전라: RG.slice(9, 12), 영남: RG.slice(12, 17), 경상: RG.slice(12, 17), 전국: RG }; Object.entries(G).forEach(([k, l]) => { if (t.includes(k)) l.forEach((x) => set.add(x)); }); return RG.filter((x) => set.has(x)); };
   let n = 0; (db.staff || []).forEach((x) => { if (!x.teamName) { x.teamName = `${x.name || ''}팀`; n++; } if (!Array.isArray(x.regions)) { x.regions = pr(x.region); n++; } }); (db.funerals || []).forEach((f) => { if (f.staffId && !f.staffTeam) { const t = (db.staff || []).find((x) => x.id === f.staffId); if (t) { f.staffTeam = t.teamName; n++; } } }); if (n) save(); }
 { const IM = { 신규: '접수', 계약: '장례예정', 장례진행: '장례중' }, CM = { 상담고객: '상담중', 계약고객: '장례예정', 장례진행: '장례중', 장례완료: '완료' }; let n = 0;
   (db.inquiries || []).forEach((i) => { if (IM[i.status]) { i.status = IM[i.status]; n++; } });

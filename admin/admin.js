@@ -525,7 +525,12 @@ const REGIONS = REGION_GROUPS.flatMap(([, l]) => l);
 function parseRegions(v) {
   if (Array.isArray(v)) return REGIONS.filter((x) => v.includes(x));
   const t = String(v || '').replace(/\s+/g, '').replace(/경기도?남부/g, '경기남부').replace(/경기도?북부/g, '경기북부').replace(/부천|수원|성남|용인|안산|안양|화성|평택|시흥|광명|군포|오산|이천|안성|하남|과천|의왕|여주/g, '경기남부').replace(/고양|의정부|파주|남양주|구리|양주|포천|동두천|가평|연천/g, '경기북부');
-  return REGIONS.filter((x) => t.includes(x));
+  const set = new Set(REGIONS.filter((x) => t.includes(x)));
+  // 묶음 이름도 받기: 수도권·충청·호남(전라)·영남(경상)·강원·제주·전국, "경기"만 적으면 남부·북부 둘 다
+  const G = { 수도권: REGION_GROUPS[0][1], 충청: REGION_GROUPS[2][1], 호남: REGION_GROUPS[3][1], 전라: REGION_GROUPS[3][1], 영남: REGION_GROUPS[4][1], 경상: REGION_GROUPS[4][1], 전국: REGIONS };
+  Object.entries(G).forEach(([k, l]) => { if (t.includes(k)) l.forEach((x) => set.add(x)); });
+  if (/경기(?!남부|북부)/.test(t)) { set.add('경기남부'); set.add('경기북부'); }
+  return REGIONS.filter((x) => set.has(x));
 }
 const regionsOf = (r) => (Array.isArray(r.regions) && r.regions.length ? REGIONS.filter((x) => r.regions.includes(x)) : parseRegions(r.region));
 const regionTags = (r) => regionsOf(r).map((x) => `<span class="pill" style="margin:1px 2px 1px 0">${esc(x)}</span>`).join('') || '<span class="hint" style="margin:0">미지정</span>';
@@ -558,8 +563,9 @@ async function staffXlsxUp(reload) {
       const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await f.arrayBuffer());
       const ws = wb.worksheets.find((w) => w.name === '의전팀' || w.name === '의전팀장') || wb.worksheets[0];
       if (!ws) throw new Error('엑셀에 시트가 없습니다.');
-      // 첫 줄 제목으로 칸 찾기 (순서가 바뀌어도 됨)
-      const head = {}; ws.getRow(1).eachCell((cell, i) => { const t = String(cell.text || '').replace(/\s+/g, ''); const hit = STAFF_XL.find(([, label]) => t && (t === label.replace(/\s+/g, '') || t.startsWith(label.split(' ')[0].replace(/\s+/g, '')))); if (hit) head[hit[0]] = i; });
+      // 첫 줄 제목으로 칸 찾기 (순서가 바뀌어도 됨). 괄호 설명은 빼고 비교, 같은 이름이 먼저 · "의전팀"과 "의전팀장"이 섞이지 않게
+      const bare = (x) => String(x || '').replace(/\(.*?\)/g, '').replace(/\s+/g, '');
+      const head = {}; ws.getRow(1).eachCell((cell, i) => { const t = bare(cell.text); if (!t) return; const hit = STAFF_XL.find(([, label]) => t === bare(label)) || STAFF_XL.find(([key, label]) => key !== 'teamName' && t.startsWith(bare(label))); if (hit && !head[hit[0]]) head[hit[0]] = i; });
       if (!head.name) throw new Error('첫 줄에 "의전팀장 이름" 칸이 없습니다. "엑셀 다운로드"로 받은 파일 양식을 써 주세요.');
       const cur = await api('/api/admin/staff');
       const byId = Object.fromEntries(cur.map((x) => [x.id, x]));
