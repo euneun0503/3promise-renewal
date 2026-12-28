@@ -155,7 +155,7 @@ function buildSeed(hash, initPw = 'admin1234') {
       logoSub: '후불제상조',
       logoImage: '/img/site/logo.png',
       favicon: '/img/site/favicon.png',
-      ogImage: '/img/site/og_image.jpg',
+      ogImage: '/img/site/og_image.jpg', ogTitle: '', ogDescription: '',
       slogan: '필요한 순간, 가장 먼저 도착하는 약속',
       phoneConsult: '1668-0331',
       phoneConsultHours: '평일 09:00~18:00 (점심 12:00~13:00)',

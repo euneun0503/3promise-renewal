@@ -30,6 +30,9 @@ function makeRenderer(db,opts={}) {
   const boardURL=b=>demo?'board-'+b.slug+'.html':'board.html?b='+encodeURIComponent(b.slug);
   const postURL=(p,b)=>demo?'post-'+p.id+'.html':'board.html?b='+encodeURIComponent(b.slug)+'&id='+encodeURIComponent(p.id);
   const abs=u=>base?new URL(u,base).href:undefined;
+  // 공유 미리보기(카톡·문자·SNS): 이미지는 지금 접속한 주소 기준으로 (도메인 옮기기 전에도 그림이 보이게)
+  const imgBase=safeBase(opts.imageBase)||base;
+  const shareImg=()=>{const u=s.ogImage||'/img/site/og_image.jpg';try{return imgBase?new URL(u,imgBase).href:(/^https?:/.test(u)?u:'');}catch{return '';}};
   const postList=b=>posts.filter(p=>p.boardId===b.id).sort((a,z)=>Number(!!z.isNotice)-Number(!!a.isNotice)||String(z.createdAt||'').localeCompare(String(a.createdAt||'')));
   const name=s.siteName||'3일의약속';
   const org={'@type':'Organization','@id':abs('#organization'),name,legalName:s.company||undefined,url:base||undefined,telephone:s.phoneConsult||undefined,email:s.email||undefined,address:s.address?{'@type':'PostalAddress',streetAddress:s.address,addressCountry:'KR'}:undefined};
@@ -62,14 +65,14 @@ function makeRenderer(db,opts={}) {
     d={...d,title:meta.title||d.title,description:meta.description||d.description};
     const url=abs(d.url), indexed=indexable&&d.indexable!==false;
     const graph={'@context':'https://schema.org','@graph':[org,{'@type':'WebSite',name,url:base||undefined},{'@type':d.article?'Article':'WebPage',name:d.title,description:d.description,url,...(d.article?{headline:d.heading}:{}),publisher:{'@id':abs('#organization')}},...(d.extra||[])]};
-    const tags='<meta name="robots" content="'+(indexed?'index,follow':'noindex,follow')+'">\n'+(url?'<link rel="canonical" href="'+esc(url)+'">\n':'')+'<meta property="og:title" content="'+esc(d.title)+'">\n<meta property="og:description" content="'+esc(d.description)+'">\n'+(url?'<meta property="og:url" content="'+esc(url)+'">\n':'')+'<meta property="og:type" content="'+(d.article?'article':'website')+'">\n'+'<script type="application/ld+json">'+js(graph)+'</script>\n'+css;
+    const tags='<meta name="robots" content="'+(indexed?'index,follow':'noindex,follow')+'">\n'+(url?'<link rel="canonical" href="'+esc(url)+'">\n':'')+'<meta property="og:title" content="'+esc(d.ogTitle||d.title)+'">\n<meta property="og:description" content="'+esc(d.ogDescription||d.description)+'">\n'+(url?'<meta property="og:url" content="'+esc(url)+'">\n':'')+'<meta property="og:type" content="'+(d.article?'article':'website')+'">\n'+'<meta property="og:site_name" content="'+esc(s.siteName||'3일의약속')+'">\n<meta property="og:locale" content="ko_KR">\n'+(shareImg()?'<meta property="og:image" content="'+esc(shareImg())+'">\n<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n<meta name="twitter:card" content="summary_large_image">\n<meta name="twitter:image" content="'+esc(shareImg())+'">\n':'')+'<meta name="twitter:title" content="'+esc(d.ogTitle||d.title)+'">\n<meta name="twitter:description" content="'+esc(d.ogDescription||d.description)+'">\n'+'<script type="application/ld+json">'+js(graph)+'</script>\n'+css;
     let out=template.replace(/<title>[\s\S]*?<\/title>/,()=>'<title>'+esc(d.title)+'</title>').replace(/<meta name="description" content="[^"]*">/,()=>'<meta name="description" content="'+esc(d.description)+'">').replace('</head>',()=>tags+'\n</head>').replace(/(<header\b[^>]*id="header"[^>]*>)[\s\S]*?<\/header>/,(_,a)=>a+nav+'</header>').replace(/(<footer\b[^>]*id="footer"[^>]*>)[\s\S]*?<\/footer>/,(_,a)=>a+footer+'</footer>');
     if(d.home)out=out.replace('<section class="hero" id="hero"></section>',()=>'<section class="hero" id="hero">'+wrap('<h1>'+esc(s.seoTitle||name+' 후불제상조')+'</h1>'+para(desc))+'</section>').replace('<div id="sections"></div>',()=>'<div id="sections">'+wrap(d.body)+'</div>');
     else out=out.replace('<main id="main"></main>',()=>'<main id="main">'+wrap(d.body)+'</main>');
     out=out.replace(/<body\b[^>]*>/,m=>m.slice(0,-1)+' data-geo-rendered="1" '+(d.attrs||'')+'>');
     return out;
   }
-  const homeData=()=>({key:'home',home:true,url:home,title:s.seoTitle||name+' 후불제상조',description:desc,body:sections.map(x=>homeSections[x.key]?.()||'').join(''),extra:[
+  const homeData=()=>({key:'home',home:true,url:home,title:s.seoTitle||name+' 후불제상조',description:desc,ogTitle:s.ogTitle||'',ogDescription:s.ogDescription||'',body:sections.map(x=>homeSections[x.key]?.()||'').join(''),extra:[
     ...(shown('products')?products.map(p=>({'@type':'Service',name:p.name,description:p.summary||p.subtitle,provider:{'@id':abs('#organization')},offers:{'@type':'Offer',price:Number(p.price),priceCurrency:'KRW',url:abs(home+'#products')}})):[]),
     ...(shown('faq')&&faqs.length?[{'@type':'FAQPage',mainEntity:faqs.map(f=>({'@type':'Question',name:f.question,acceptedAnswer:{'@type':'Answer',text:f.answer}}))}]:[])
   ]});

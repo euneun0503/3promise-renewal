@@ -229,6 +229,7 @@ function buildForm(fields, data = {}, ctx = {}) {
   };
   for (const f of fields) {
     if (f.type === 'section') { el.appendChild(h(`<div class="full sec-t">${esc(f.label)}</div>`)); continue; }
+    if (f.type === 'note') { el.appendChild(h(`<div class="full">${f.html}</div>`)); continue; }
     const v = data[f.key] ?? f.default ?? '';
     let inner;
     switch (f.type) {
@@ -1275,7 +1276,7 @@ SCREENS.settings = async (root) => {
   const f = buildForm([
     { type: 'section', label: '로고·브랜드' }, { key: 'siteName', label: '사이트명', type: 'text' }, { key: 'slogan', label: '슬로건', type: 'text' },
     { key: 'logoText', label: '로고 글자', type: 'text' }, { key: 'logoSub', label: '로고 옆 작은 글자', type: 'text' },
-    { key: 'logoImage', label: '로고 이미지 (넣으면 글자 대신 표시)', type: 'image', size: '400×80', note: '투명 배경 PNG · 화면에는 높이 40px로 표시', free: true }, { key: 'favicon', label: '파비콘', type: 'image', size: '64×64', note: '정사각형 PNG' }, { key: 'ogImage', label: '공유 미리보기 이미지 (카톡·SNS 링크 공유 시)', type: 'image', size: '1200×630', note: '1.91:1' },
+    { key: 'logoImage', label: '로고 이미지 (넣으면 글자 대신 표시)', type: 'image', size: '400×80', note: '투명 배경 PNG · 화면에는 높이 40px로 표시', free: true }, { key: 'favicon', label: '파비콘', type: 'image', size: '64×64', note: '정사각형 PNG' },
     { key: 'accentColor', label: '포인트 색상', type: 'color', hint: '버튼·강조색이 모두 바뀝니다' }, { key: 'siteUrl', label: '홈페이지 주소', type: 'text', placeholder: 'https://www.3promise.com', hint: 'SNS 배포 시 이미지·링크 주소에 사용합니다' },
     { type: 'section', label: '연락처' }, { key: 'phoneConsult', label: '장례상담 번호', type: 'text' }, { key: 'phoneConsultHours', label: '상담 운영시간', type: 'text' },
     { key: 'phoneEmergency', label: '긴급 장례접수 번호', type: 'text' }, { key: 'phoneEmergencyHours', label: '접수 운영시간', type: 'text' },
@@ -1299,6 +1300,11 @@ SCREENS.settings = async (root) => {
     { key: 'checklistName', label: '내려받을 때 파일 이름', type: 'text', hint: '예) 3일의약속_장례준비_체크리스트.pdf' },
     { type: 'section', label: '의전팀 단가표 (장례 진행 > 의전팀 정산에서 불러와 씁니다)' },
     { key: 'teamRates', label: '단가표', type: 'lines', footer: false, columns: [{ key: 'type', label: '구분', width: '100px', ph: '인건비' }, { key: 'name', label: '항목', ph: '의전팀장 수당' }, { key: 'unit', label: '단위', width: '140px', ph: '1일' }, { key: 'price', label: '단가', type: 'money', width: '130px' }] },
+    { type: 'section', label: '공유 미리보기 (카톡·문자·SNS에 홈페이지 주소를 보낼 때)' },
+    { key: 'ogImage', label: '공유 이미지', type: 'image', size: '1200×630', note: '가로 1200 × 세로 630 (1.91:1) · JPG 권장 · 1MB 이하', full: true },
+    { key: 'ogTitle', label: '공유 제목', type: 'text', full: true, placeholder: '비워 두면 아래 "브라우저 제목"을 씁니다', hint: '카톡 미리보기 굵은 글씨 · 40자 안쪽이 좋습니다' },
+    { key: 'ogDescription', label: '공유 설명 문구', type: 'textarea', rows: 2, full: true, placeholder: '비워 두면 아래 "검색 설명문"을 씁니다', hint: '제목 아래 작은 글씨 · 60자 안쪽이 좋습니다' },
+    { type: 'note', html: '<p class="hint" style="margin:0">※ 카카오톡은 미리보기를 한동안 기억합니다. 바꾼 뒤 바로 반영하려면 <a href="https://developers.kakao.com/tool/debugger/sharing" target="_blank" rel="noopener">카카오 공유 디버거</a>에서 홈페이지 주소를 넣고 "캐시 초기화"를 누르세요. 페이스북은 <a href="https://developers.facebook.com/tools/debug/" target="_blank" rel="noopener">공유 디버거</a>에서 "다시 가져오기"를 누르면 됩니다.</p>' },
     { type: 'section', label: '검색엔진 (SEO)' }, { key: 'seoTitle', label: '브라우저 제목', type: 'text', full: true }, { key: 'seoDescription', label: '검색 설명문', type: 'textarea', rows: 3 },
   ], s);
   root.innerHTML = '';

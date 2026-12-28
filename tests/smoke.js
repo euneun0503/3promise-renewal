@@ -79,6 +79,11 @@ const lg = await call(`/api/admin/customers/${cu.body.id}/log`, { method: 'POST'
     const ck1 = (await call('/api/site')).body; assert.equal(ck1.settings.checklistUrl, ''); assert.ok(!ck1.banners.some((b) => /checklist|체크리스트/.test(`${b.buttonLink} ${b.title}`)), '끄면 상단 띠 빠짐');
     await call('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ checklistOn: true }) });
     assert.ok((await call('/api/site')).body.settings.checklistUrl, '켜면 다시 나옴');
+    // 공유 미리보기: 서버가 처음 보내는 HTML에 이미지·제목·문구가 들어가야 카톡이 읽음
+    await call('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ ogTitle: '공유제목테스트', ogDescription: '공유문구테스트', ogImage: '/img/site/og_test.jpg' }) });
+    const ogHtml = await (await fetch(base + '/')).text();
+    assert.match(ogHtml, /<meta property="og:title" content="공유제목테스트">/); assert.match(ogHtml, /<meta property="og:description" content="공유문구테스트">/);
+    assert.match(ogHtml, /<meta property="og:image" content="http:\/\/[^"]+\/img\/site\/og_test\.jpg">/, '공유 이미지는 지금 주소 기준 전체 주소');
     const acc = await call('/api/admin/sns/accounts', { method: 'POST', body: JSON.stringify({ channel: 'naverblog', accountName: 't', password: 'secret' }) });
     assert.equal(acc.body.passwordSet, true); assert.equal(acc.body.password, undefined);
     const raw = JSON.parse(fs.readFileSync(dbFile, 'utf8'));
