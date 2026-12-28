@@ -95,7 +95,7 @@ const server=app.listen(0,'127.0.0.1',async()=>{
       page.once('dialog',d=>d.accept());
       await page.click('.join-submit');
       await page.locator('.join-result.ok').waitFor();
-      assert.match(await page.locator('.join-result h2').innerText(),/가입이 완료/);
+      assert.match(await page.locator('.join-result h2').innerText(),/회원가입 처리가 완료/);
       const jw=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
       assert.ok(jw<=0,'가입 화면 가로 넘침 없음 '+viewport.width);
       assert.deepEqual(errors,[],'browser errors at '+viewport.width);

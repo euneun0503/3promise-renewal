@@ -171,16 +171,17 @@ function renderFooter(site) {
 const kakaoChat = (s) => (s && s.kakaoUrl) || 'https://pf.kakao.com/_nhxjwT/chat';
 function renderFloat(site) {
   const s = site.settings;
+  const on = (k) => s.wingOn !== false && s[k] !== false;
   const f = document.createElement('div');
   f.className = 'float';
-  f.innerHTML = `<a class="emg" href="${tel(s.phoneEmergency)}" aria-label="긴급 장례접수 ${esc(s.phoneEmergency)} 전화걸기">${icon('phone')}<span class="lbl">24시간 긴급접수<b>${esc(s.phoneEmergency)}</b></span></a>
-    <a href="${tel(s.phoneConsult)}" aria-label="장례상담 ${esc(s.phoneConsult)} 전화걸기">${icon('chat')}<span class="lbl">장례상담<b>${esc(s.phoneConsult)}</b></span></a>
-    <a class="kakao" href="${esc(kakaoChat(s))}" target="_blank" rel="noopener" aria-label="카카오톡 상담 열기"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3.5c-5.1 0-9.2 3.2-9.2 7.2 0 2.6 1.7 4.8 4.3 6.1l-.9 3.3c-.1.3.2.5.5.4l3.9-2.6c.5.1 1 .1 1.4.1 5.1 0 9.2-3.2 9.2-7.2S17.1 3.5 12 3.5z"/></svg><span class="lbl">카카오톡 상담<b>바로 채팅</b></span></a>
-    <button class="lite" data-consult aria-label="온라인 상담신청">${icon('receipt')}<span class="lbl">온라인 상담신청</span></button>
-    ${s.checklistUrl ? `<button class="lite" data-checklist aria-label="장례 준비 체크리스트 받기">${icon('check')}<span class="lbl">체크리스트 받기<b>무료 PDF</b></span></button>` : ''}
-    <button class="top-btn" title="맨 위로">${icon('up')}</button>`;
-  document.body.appendChild(f);
-  $('.top-btn', f).onclick = () => scrollTo({ top: 0, behavior: 'smooth' });
+  f.innerHTML = `${on('wingEmg') ? `<a class="emg" href="${tel(s.phoneEmergency)}" aria-label="긴급 장례접수 ${esc(s.phoneEmergency)} 전화걸기">${icon('phone')}<span class="lbl">24시간 긴급접수<b>${esc(s.phoneEmergency)}</b></span></a>` : ''}
+    ${on('wingConsult') ? `<a href="${tel(s.phoneConsult)}" aria-label="장례상담 ${esc(s.phoneConsult)} 전화걸기">${icon('chat')}<span class="lbl">장례상담<b>${esc(s.phoneConsult)}</b></span></a>` : ''}
+    ${on('wingKakao') ? `<a class="kakao" href="${esc(kakaoChat(s))}" target="_blank" rel="noopener" aria-label="카카오톡 상담 열기"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3.5c-5.1 0-9.2 3.2-9.2 7.2 0 2.6 1.7 4.8 4.3 6.1l-.9 3.3c-.1.3.2.5.5.4l3.9-2.6c.5.1 1 .1 1.4.1 5.1 0 9.2-3.2 9.2-7.2S17.1 3.5 12 3.5z"/></svg><span class="lbl">카카오톡 상담<b>바로 채팅</b></span></a>` : ''}
+    ${on('wingForm') ? `<button class="lite" data-consult aria-label="온라인 상담신청">${icon('receipt')}<span class="lbl">온라인 상담신청</span></button>` : ''}
+    ${s.checklistUrl && on('wingChecklist') ? `<button class="lite" data-checklist aria-label="장례 준비 체크리스트 받기">${icon('check')}<span class="lbl">체크리스트 받기<b>무료 PDF</b></span></button>` : ''}
+    ${on('wingTop') ? `<button class="top-btn" title="맨 위로">${icon('up')}</button>` : ''}`;
+  if (f.querySelector('a, button')) document.body.appendChild(f);
+  const tb = $('.top-btn', f); if (tb) tb.onclick = () => scrollTo({ top: 0, behavior: 'smooth' });
   const m = document.createElement('div');
   m.className = 'mbar';
   m.innerHTML = `<button type="button" class="cs" data-consult>${icon('receipt')} 상담하기</button><a class="mb-kakao" href="${esc(kakaoChat(s))}" target="_blank" rel="noopener"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3.5c-5.1 0-9.2 3.2-9.2 7.2 0 2.6 1.7 4.8 4.3 6.1l-.9 3.3c-.1.3.2.5.5.4l3.9-2.6c.5.1 1 .1 1.4.1 5.1 0 9.2-3.2 9.2-7.2S17.1 3.5 12 3.5z"/></svg> 카톡상담</a><a class="emg" href="${tel(s.phoneEmergency)}" aria-label="24시간 긴급접수 ${esc(s.phoneEmergency)} 전화걸기">${icon('phone')} 긴급접수</a>`;
