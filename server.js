@@ -115,6 +115,13 @@ if (!db.promiseHeadline) {
   db.promiseHeadline = new Date().toISOString();
   save();
 }
+// 3대 약속 사진 기본값 (한 번만, 사진이 비어 있을 때만)
+if (!db.promiseImages) {
+  const IMG = { '후불 정산': '/img/site/promise_1.jpg', '투명한 가격': '/img/site/promise_2.jpg', '투명한 정찰제': '/img/site/promise_2.jpg', '언론사의 상조': '/img/site/promise_3.jpg' };
+  ((db.content && db.content.promise && db.content.promise.items) || []).forEach((it) => { if (!it.image && IMG[it.title]) it.image = IMG[it.title]; });
+  db.promiseImages = new Date().toISOString();
+  save();
+}
 if (!db.membershipTrim) {
   const mp = db.pages.find((x) => x.slug === 'membership' && x.template === 'membership');
   if (mp) {

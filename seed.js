@@ -191,9 +191,9 @@ function buildSeed(hash, initPw = 'admin1234') {
         eyebrow: '3일의약속이 드리는 세 가지 약속',
         title: '먼저 내지 않고,\n쓴 만큼만 정직하게',
         items: [
-          { icon: 'receipt', title: '후불 정산', headline: '가입비나\n선결제 없이 후결제', image: '', desc: '가입비·월납입금·선납금이 없습니다. 장례를 모두 마친 뒤, 사용하신 항목만 정산합니다.' },
-          { icon: 'shield', title: '투명한 가격', headline: '사용 항목만 정산,\n추가금 없음', image: '', desc: '모든 품목과 인력의 가격을 미리 공개합니다. 현장에서 끼워 파는 추가 요금이 없습니다.' },
-          { icon: 'news', title: '언론사의 상조', headline: '조선미디어그룹의\n검증된 시스템', image: '', desc: '조선미디어그룹 헬스조선이 직접 운영합니다. 이름을 걸고 약속을 지킵니다.' },
+          { icon: 'receipt', title: '후불 정산', headline: '가입비나\n선결제 없이 후결제', image: '/img/site/promise_1.jpg', desc: '가입비·월납입금·선납금이 없습니다. 장례를 모두 마친 뒤, 사용하신 항목만 정산합니다.' },
+          { icon: 'shield', title: '투명한 가격', headline: '사용 항목만 정산,\n추가금 없음', image: '/img/site/promise_2.jpg', desc: '모든 품목과 인력의 가격을 미리 공개합니다. 현장에서 끼워 파는 추가 요금이 없습니다.' },
+          { icon: 'news', title: '언론사의 상조', headline: '조선미디어그룹의\n검증된 시스템', image: '/img/site/promise_3.jpg', desc: '조선미디어그룹 헬스조선이 직접 운영합니다. 이름을 걸고 약속을 지킵니다.' },
         ],
       },
       intro: {
