@@ -1821,12 +1821,14 @@ SCREENS.inquiries = async (root) => {
   });
 };
 function inquiryDetail(r, reload) {
+  if (!CACHE.staff) { api('/api/admin/staff').catch(() => []).then((x) => { CACHE.staff = x || []; inquiryDetail(r, reload); }); return; } // 담당 의전팀장 목록
   const isNew = !r; r = r || { status: '접수', category: '일반상담', type: '사전상담', source: '전화', logs: [] };
   const f = buildForm([
     { key: 'name', label: '이름', type: 'text', required: true }, { key: 'phone', label: '연락처', type: 'text', required: true },
     { key: 'category', label: '구분', type: 'select', options: INQ_CATS, hint: '플러스회원 번호로 들어온 상담은 저절로 "플러스회원"이 됩니다.' }, { key: 'type', label: '접수 유형', type: 'select', options: INQ_TYPES }, { key: 'product', label: '관심 상품', type: 'select', options: ['', ...CACHE.products.map((p) => p.name)] },
     { key: 'region', label: '지역', type: 'text' }, { key: 'source', label: '유입', type: 'select', options: ['홈페이지', '홈페이지(빠른상담)', '전화', '지인소개', '법인제휴', '병원', '기타'] },
     { key: 'status', label: '처리 상태', type: 'select', options: Object.keys(ST_INQ) }, { key: 'manager', label: '담당자', type: 'text' },
+    { key: 'staffId', label: '담당 의전팀장', type: 'select', options: () => [['', '미배정'], ...(CACHE.staff || []).map((s2) => [s2.id, `${s2.teamName ? s2.teamName + ' · ' : ''}${s2.name} (${[regionsOf(s2).join('·'), s2.status].filter(Boolean).join(' / ')})`])], hint: '접수·상담중에 팀장을 고르고 저장하면 그 팀장과 고객에게 문자가 갑니다 (고객 안내 문자 설정에서 켜야 함). 장례 접수를 만들면 이 팀이 그대로 넘어갑니다.' },
     { key: 'message', label: '문의 내용', type: 'textarea', rows: 4 },
   ], r);
   const save = btn(isNew ? '등록' : '저장', 'btn-p', async () => {
@@ -1847,7 +1849,7 @@ function inquiryDetail(r, reload) {
     bar.appendChild(btn('장례 접수 생성', 'btn-a', async () => {
       const conv = await api(`/api/admin/inquiries/${r.id}/convert`, { method: 'POST' });
       const prod = CACHE.products.find((p) => p.name === r.product);
-      await api('/api/admin/funerals', { method: 'POST', body: { customerId: conv.customer.id, chiefMourner: r.name, chiefPhone: r.phone, productId: prod?.id || '', productName: prod?.name || '', basePrice: prod?.price || 0, totalAmount: prod?.price || 0, paidAmount: 0, payStatus: '미납', status: '접수', startDate: new Date().toISOString().slice(0, 10), extraItems: [], inquiryId: r.id } });
+      await api('/api/admin/funerals', { method: 'POST', body: { customerId: conv.customer.id, staffId: r.staffId || '', chiefMourner: r.name, chiefPhone: r.phone, productId: prod?.id || '', productName: prod?.name || '', basePrice: prod?.price || 0, totalAmount: prod?.price || 0, paidAmount: 0, payStatus: '미납', status: '접수', startDate: new Date().toISOString().slice(0, 10), extraItems: [], inquiryId: r.id } });
       await api('/api/admin/inquiries/' + r.id, { method: 'PUT', body: { status: '장례중' } });
       await api(`/api/admin/inquiries/${r.id}/log`, { method: 'POST', body: { text: '장례 접수 생성' } });
       toast('장례 진행에 등록했습니다'); d.close(); go('funerals');
@@ -2920,26 +2922,26 @@ document.addEventListener('click', (e) => { const b = e.target.closest('[data-ms
 /* ===== 고객 안내 문자 (가입 · 장례 접수 · 종료 · 회원증서) ===== */
 SCREENS.custmsg = async (root) => {
   const d = await api('/api/admin/custmsg');
-  const VARS = { join: '{이름} {회원번호} {증서링크} {상담번호}', cert: '{이름} {회원번호} {증서링크} {상담번호}', funeralOpen: '{상주} {고인} {장례식장} {의전팀} {팀장} {팀장연락처} {장례접수번호} {상담번호}', funeralStaff: '{고인} {장례식장} {상주} {상주연락처} {장례기간} {접수번호}', funeralClose: '{상주} {고인} {상담번호}' };
-  root.innerHTML = `<p class="hint" style="margin:0 0 12px">상황이 생기면 고객·의전팀장에게 자동으로 문자가 나갑니다. 문자 업체·발신번호는 <a href="#/notify">상담 알림</a> 화면에서 정합니다 (지금: <b>${esc({ maillink: '메일링크', solapi: '솔라피', aligo: '알리고' }[d.provider] || '미설정')}</b>). 엑셀로 올린 기존 회원에게는 자동으로 나가지 않습니다.</p>`;
+  const VARS = { inqStaff: '{고객} {고객연락처} {지역} {유형} {문의내용} {접수번호} {의전팀} {팀장}', inqCustomer: '{고객} {의전팀} {팀장} {팀장연락처} {장례접수번호} {상담번호}', join: '{이름} {회원번호} {증서링크} {상담번호}', cert: '{이름} {회원번호} {증서링크} {상담번호}', funeralOpen: '{상주} {고인} {장례식장} {의전팀} {팀장} {팀장연락처} {장례접수번호} {상담번호}', funeralStaff: '{고인} {장례식장} {상주} {상주연락처} {장례기간} {접수번호}', funeralClose: '{상주} {고인} {설문링크} {상담번호}' };
+  root.innerHTML = `<div class="card" style="margin-bottom:12px"><div class="card-b" style="font-size:14px;line-height:1.8"><b>자동 문자 흐름</b><br>① <b>상담신청</b>에서 담당 의전팀장을 배정 → 그 <b>팀장</b>과 <b>고객</b>에게 문자<br>② <b>장례 진행</b>으로 넘어가면 → <b>의전팀장에게만</b> (고객에게는 보내지 않음)<br>③ 장례 <b>결제 완납 + 진행 완료</b>가 되면 → 상주에게 <b>만족도 조사</b> 문자 (한 번만)</div></div>\n  <p class="hint" style="margin:0 0 12px">상황이 생기면 고객·의전팀장에게 자동으로 문자가 나갑니다. 문자 업체·발신번호는 <a href="#/notify">상담 알림</a> 화면에서 정합니다 (지금: <b>${esc({ maillink: '메일링크', solapi: '솔라피', aligo: '알리고' }[d.provider] || '미설정')}</b>). 엑셀로 올린 기존 회원에게는 자동으로 나가지 않습니다.</p>`;
   const card = h('<div class="card"><div class="card-b" style="display:grid;gap:18px"></div><div class="card-h" style="border-top:1px solid var(--line2);border-bottom:0;justify-content:flex-end;gap:8px"></div></div>');
   Object.keys(d.labels).forEach((k) => {
     $('.card-b', card).appendChild(h(`<div data-k="${k}" style="display:grid;gap:6px">
       <label style="display:flex;gap:8px;align-items:center;font-weight:700"><input type="checkbox" data-on ${d.on[k] ? 'checked' : ''}> ${esc(d.labels[k])}${k === 'cert' ? ' <span class="hint" style="margin:0;font-weight:400">(회원증서 팝업의 "문자 보내기"를 눌렀을 때)</span>' : ''}</label>
       <textarea class="inp" data-tpl rows="5" style="font-family:inherit;min-height:120px;height:auto;line-height:1.6;padding:10px 12px">${esc(d.tpl[k])}</textarea>
-      <div class="hint" style="margin:0">넣을 수 있는 칸: ${esc(VARS[k])} · <a href="#" data-reset>처음 문구로</a></div></div>`));
+      <div class="hint" style="margin:0">넣을 수 있는 칸: ${esc(VARS[k])} · <a href="#" data-reset>처음 문구로</a></div>${k === 'funeralClose' ? `<div class="fld" style="margin:4px 0 0"><label>만족도 조사 링크 <span class="hint" style="margin:0">({설문링크} 자리에 들어감 · 네이버폼·구글폼 주소)</span></label><input class="inp" data-survey placeholder="https://naver.me/... 또는 https://forms.gle/..." value="${esc(d.surveyUrl || '')}"></div>` : ''}</div>`));
   });
   const cus = h(`<div style="display:grid;gap:10px;border-top:1px solid var(--line2);padding-top:16px"><b>저장해 두는 문구 <span class="hint" style="margin:0;font-weight:400">(연락처 옆 말풍선 버튼에서 골라 씁니다 · 고른 화면에서만 보이고 다른 화면과 섞이지 않습니다. 각 화면 문자 팝업의 ⚙에서도 관리할 수 있습니다)</span></b><div data-cus style="display:grid;gap:10px"></div><div><button type="button" class="btn btn-sm" data-add>+ 문구 추가</button></div><div class="hint" style="margin:0">넣을 수 있는 칸: {이름} {의전팀} {팀장} {상담번호} {장례접수번호}</div></div>`);
   const addRow = (c = { id: '', to: 'customer', title: '', text: '' }) => { const r = h(`<div data-row style="display:grid;grid-template-columns:150px 180px 1fr auto;gap:8px;align-items:start"><select class="sel" data-to title="이 문구를 쓸 곳">${Object.entries(MSG_TO).map(([k, v]) => `<option value="${k}" ${(c.to || 'customer') === k ? 'selected' : ''}>${v}</option>`).join('')}</select><input class="inp" data-t placeholder="문구 이름" value="${esc(c.title)}"><textarea class="inp" data-x style="min-height:80px;height:auto;line-height:1.6;padding:8px 10px;font-family:inherit">${esc(c.text)}</textarea><button type="button" class="btn btn-sm btn-d" data-del>삭제</button></div>`); r.dataset.id = c.id; $('[data-del]', r).onclick = () => r.remove(); $('[data-cus]', cus).appendChild(r); };
   (d.custom || []).forEach(addRow); $('[data-add]', cus).onclick = () => addRow();
   $('.card-b', card).appendChild(cus);
   $$('[data-reset]', card).forEach((a) => (a.onclick = (e) => { e.preventDefault(); const k = a.closest('[data-k]').dataset.k; $('[data-tpl]', a.closest('[data-k]')).value = d.defaults[k]; }));
-  const body = () => { const on = {}, tpl = {}; $$('[data-k]', card).forEach((x) => { on[x.dataset.k] = $('[data-on]', x).checked; tpl[x.dataset.k] = $('[data-tpl]', x).value; }); const custom = $$('[data-row]', card).map((r) => ({ id: r.dataset.id, to: $('[data-to]', r).value, title: $('[data-t]', r).value, text: $('[data-x]', r).value })); return { on, tpl, custom }; };
+  const body = () => { const on = {}, tpl = {}; const sv = $('[data-survey]', card); $$('[data-k]', card).forEach((x) => { on[x.dataset.k] = $('[data-on]', x).checked; tpl[x.dataset.k] = $('[data-tpl]', x).value; }); const custom = $$('[data-row]', card).map((r) => ({ id: r.dataset.id, to: $('[data-to]', r).value, title: $('[data-t]', r).value, text: $('[data-x]', r).value })); return { on, tpl, custom, ...(sv ? { surveyUrl: sv.value.trim() } : {}) }; };
   $('.card-h', card).append(
     btn('내 휴대폰으로 시험 보내기', '', async () => {
       const phone = prompt('시험 문자를 받을 휴대폰 번호'); if (!phone) return;
-      const kind = prompt('어떤 문자로 시험할까요? (가입 / 증서 / 접수 / 팀장 / 종료)', '가입') || '가입';
-      const k = { 가입: 'join', 증서: 'cert', 접수: 'funeralOpen', 팀장: 'funeralStaff', 종료: 'funeralClose' }[kind.trim()] || 'join';
+      const kind = prompt('어떤 문자로 시험할까요? (가입 / 증서 / 상담팀장 / 상담고객 / 장례팀장 / 만족도)', '가입') || '가입';
+      const k = { 가입: 'join', 증서: 'cert', 상담팀장: 'inqStaff', 상담고객: 'inqCustomer', 장례팀장: 'funeralStaff', 팀장: 'funeralStaff', 만족도: 'funeralClose', 종료: 'funeralClose' }[kind.trim()] || 'join';
       try { await api('/api/admin/custmsg', { method: 'PUT', body: body() }); await api('/api/admin/custmsg/test', { method: 'POST', body: { kind: k, phone } }); toast('시험 문자를 보냈습니다'); } catch (e) { toast(e.message, 1); }
     }),
     btn('저장', 'btn-p', async () => { try { await api('/api/admin/custmsg', { method: 'PUT', body: body() }); toast('저장했습니다'); } catch (e) { toast(e.message, 1); } }),

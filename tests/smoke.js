@@ -149,6 +149,32 @@ const lg = await call(`/api/admin/customers/${cu.body.id}/log`, { method: 'POST'
     const cmg = await call('/api/admin/custmsg'); assert.equal(cmg.status, 200); assert.equal(cmg.body.on.join, false, '자동 문자는 처음엔 꺼짐'); assert.ok(cmg.body.custom.length, '저장 문구 기본값');
     const cup = await call('/api/admin/custmsg', { method: 'PUT', body: JSON.stringify({ custom: [{ title: '새 문구', text: '안녕하세요 {이름}님' }] }) }); assert.equal(cup.body.custom[0].title, '새 문구');
     assert.equal((await call('/api/admin/custmsg/send', { method: 'POST', body: JSON.stringify({ phone: '010-****-1234', text: 'x' }) })).status, 400, '가린 번호로는 못 보냄');
+    // 상담 단계 의전팀장 배정 → 팀장·고객 문자 / 장례: 고객 접수 문자 없음 / 완납+완료 → 만족도 조사 1번
+    await call('/api/admin/custmsg', { method: 'PUT', body: JSON.stringify({ on: { inqStaff: true, inqCustomer: true, funeralStaff: true, funeralClose: true }, surveyUrl: 'https://forms.gle/test' }) });
+    assert.equal((await call('/api/admin/custmsg', { method: 'PUT', body: JSON.stringify({ surveyUrl: 'javascript:x' }) })).status, 400, '설문 링크는 https만');
+    const stf = await call('/api/admin/staff', { method: 'POST', body: JSON.stringify({ teamName: '배정테스트팀', name: '배팀장', phone: '010-7777-1111', status: '대기' }) });
+    const iq = await call('/api/admin/inquiries', { method: 'POST', body: JSON.stringify({ name: '배정고객', phone: '010-7777-2222', status: '접수', message: '문의' }) });
+    const logN = async (k) => (await call('/api/admin/notify')).body.log.filter((l) => String(l.kind).includes(k)).length;
+    const b1 = await logN('상담 배정');
+    await call('/api/admin/inquiries/' + iq.body.id, { method: 'PUT', body: JSON.stringify({ staffId: stf.body.id }) });
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal((await logN('상담 배정')) - b1, 2, '상담 배정 때 팀장·고객 2통');
+    await call('/api/admin/inquiries/' + iq.body.id, { method: 'PUT', body: JSON.stringify({ staffId: stf.body.id, manager: 'x' }) });
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal((await logN('상담 배정')) - b1, 2, '같은 팀장 다시 저장하면 안 보냄');
+    const fz = await call('/api/admin/funerals', { method: 'POST', body: JSON.stringify({ staffId: stf.body.id, chiefMourner: '배정고객', chiefPhone: '010-7777-2222', status: '진행중', payStatus: '미납' }) });
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(await logN('장례 접수 (상주'), 0, '장례 진행 때 고객 문자 없음');
+    assert.ok((await logN('장례 진행 (의전팀장')) >= 1, '장례 진행 때 팀장 문자');
+    const sv0 = await logN('만족도');
+    await call('/api/admin/funerals/' + fz.body.id, { method: 'PUT', body: JSON.stringify({ status: '완료' }) });
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal((await logN('만족도')) - sv0, 0, '완료만으로는 안 보냄 (완납 전)');
+    await call('/api/admin/funerals/' + fz.body.id, { method: 'PUT', body: JSON.stringify({ payStatus: '완납' }) });
+    await call('/api/admin/funerals/' + fz.body.id, { method: 'PUT', body: JSON.stringify({ memo: '다시 저장' }) });
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal((await logN('만족도')) - sv0, 1, '완납+완료 때 만족도 조사 1번만');
+    await call('/api/admin/custmsg', { method: 'PUT', body: JSON.stringify({ on: { inqStaff: false, inqCustomer: false, funeralStaff: false, funeralClose: false } }) });
     // 장례 준비 체크리스트 끄기 → 모든 페이지 공통 데이터에서 상단 띠·파일이 빠지고, 켜면 돌아옴
     const ck0 = (await call('/api/site')).body; assert.ok(ck0.settings.checklistUrl && ck0.banners.some((b) => /checklist/.test(b.buttonLink || '')), '체크리스트 켜짐');
     await call('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ checklistOn: false }) });

@@ -1052,7 +1052,7 @@ app.post('/api/admin/:col', auth, guard, (req, res) => {
     item.role = item.role === 'super' ? 'super' : 'staff';
     item.perms = (Array.isArray(body.perms) ? body.perms : []).filter((k) => ACCESS.ALL_PERMS.includes(k));
   }
-  const plainNew = col === 'funerals' ? plainOf(body) : null;
+  const plainNew = col === 'funerals' ? plainOf(body) : null; const bodyCopy = { ...body };
   if (col === 'members' && !item.no) item.no = nextMemberNo();
   if (col === 'customers' && !item.no) item.no = 'C' + String(db.customers.length + 1).padStart(5, '0');
   if (col === 'partners') { item.no = item.no || nextPartnerNo(); item.logs = []; item.status = item.status || '협의중'; }
@@ -1070,7 +1070,9 @@ app.post('/api/admin/:col', auth, guard, (req, res) => {
   db[col].unshift(item);
   if (col === 'funerals') syncFunState();
   save();
-  if (col === 'funerals' && custMsg && req.headers['x-import'] !== '1') try { custMsg.onFuneral(null, item, plainNew); } catch (e) { console.error('[고객 문자]', e.message); }
+  const viewR = (c, r) => (r && vault.SPEC[c] ? vault.view(req, c, r) : r); // 자동 문자: 금고가 열려 있으면 원문으로
+  if (col === 'funerals' && custMsg && req.headers['x-import'] !== '1') try { custMsg.onFuneral(null, item, plainNew, viewR); } catch (e) { console.error('[고객 문자]', e.message); }
+  if (col === 'inquiries' && custMsg && req.headers['x-import'] !== '1') try { custMsg.onInquiry(null, item, plainOf(bodyCopy), viewR); } catch (e) { console.error('[상담 배정 문자]', e.message); }
   res.json(out(col, item, req));
 });
 app.put('/api/admin/:col/:id', auth, guard, (req, res) => {
@@ -1095,12 +1097,15 @@ app.put('/api/admin/:col/:id', auth, guard, (req, res) => {
   if (col === 'funerals' && String(body.cardApprovalNo || '').startsWith('●')) delete body.cardApprovalNo;
   const prevSt = col === 'inquiries' ? db[col][i].status : null;
   const prevRec = col === 'funerals' ? { ...db[col][i] } : null, plainBody = col === 'funerals' ? plainOf(body) : null;
+  const prevInq = col === 'inquiries' ? { ...db[col][i] } : null, plainInq = col === 'inquiries' ? plainOf(body) : null;
   if (vault.SPEC[col]) { vault.applyUpdate(req, col, db[col][i], body); db[col][i].updatedAt = now(); }
   else db[col][i] = { ...db[col][i], ...body, updatedAt: now() };
   if (col === 'inquiries' && body.status && prevSt && body.status !== prevSt) db[col][i].logs = [{ at: now(), by: req.admin.name || req.admin.username, text: `상태 변경: ${prevSt} → ${body.status}` }, ...(db[col][i].logs || [])];
   if (col === 'funerals') syncFunState();
   save();
-  if (col === 'funerals' && custMsg && req.headers['x-import'] !== '1') try { custMsg.onFuneral(prevRec, db[col][i], plainBody); } catch (e) { console.error('[고객 문자]', e.message); }
+  const viewR = (c, r) => (r && vault.SPEC[c] ? vault.view(req, c, r) : r);
+  if (col === 'funerals' && custMsg && req.headers['x-import'] !== '1') try { custMsg.onFuneral(prevRec, db[col][i], plainBody, viewR); } catch (e) { console.error('[고객 문자]', e.message); }
+  if (col === 'inquiries' && custMsg && req.headers['x-import'] !== '1') try { custMsg.onInquiry(prevInq, db[col][i], plainInq, viewR); } catch (e) { console.error('[상담 배정 문자]', e.message); }
   res.json(out(col, db[col][i], req));
 });
 app.delete('/api/admin/:col/:id', auth, guard, (req, res) => {
