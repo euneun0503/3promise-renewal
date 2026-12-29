@@ -97,6 +97,17 @@ if (!Array.isArray(db.mainSections)) db.mainSections = buildSeed(hashPassword).m
 // 첫 화면 제목을 가리던 기본 팝업 위치 조정 (관리자가 바꾸지 않은 경우만)
 { const pp = db.popups.find((x) => x.id === 'pop_1' && Number(x.positionX) === 80 && Number(x.positionY) === 120); if (pp) { pp.positionX = 40; pp.positionY = 420; save(); } }
 // 헬스플러스 페이지 정리 (한 번만, 관리자가 바꾸지 않은 값만): 겹치는 머리·영문 소제목·혜택과 맞지 않는 할인 그림 빼기
+// 문구 통일 (한 번만): "지역별 협력 의전팀" → "전담 의전팀 출동" — 페이지·FAQ·첫 화면 문구 전체
+if (!db.dedicatedTeamWording) {
+  const fix = (v) => String(v)
+    .replace(/지방 사업장·지사 임직원도 지역별 협력 의전팀이 연락 후 2시간 안에 도착합니다/g, '지방 사업장·지사 임직원에게도 연락 후 2시간 안에 전담 의전팀이 출동합니다')
+    .replace(/지역별 협력 의전팀이 연락 후 2시간 이내 출동합니다/g, '연락 후 2시간 이내 전담 의전팀이 출동합니다')
+    .replace(/지역별 협력 의전팀이/g, '전담 의전팀이').replace(/지역별 협력 의전팀/g, '전담 의전팀 출동');
+  const walk = (o) => { if (!o || typeof o !== 'object') return; for (const k of Object.keys(o)) { const v = o[k]; if (typeof v === 'string' && v.includes('협력 의전팀')) o[k] = fix(v); else if (v && typeof v === 'object') walk(v); } };
+  ['pages', 'faqs', 'content', 'brochure', 'mainSections', 'settings', 'posts', 'menus', 'banners', 'popups'].forEach((k) => walk(db[k]));
+  db.dedicatedTeamWording = new Date().toISOString();
+  save();
+}
 if (!db.membershipTrim) {
   const mp = db.pages.find((x) => x.slug === 'membership' && x.template === 'membership');
   if (mp) {
