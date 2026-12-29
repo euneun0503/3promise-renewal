@@ -96,7 +96,7 @@ module.exports = function notifyModule({ app, auth, db, save, DATA_DIR }) {
     return j.token;
   }
   /** 메일링크가 돌려준 말을 쉬운 말로 */
-  const mlHint = (msg, st) => { const m = String(msg || ''); if (/automail|자동|template|템플릿/i.test(m)) return ' → 자동 문자 템플릿 ID(AU-숫자)를 메일링크 "자동메시징 목록"에서 다시 확인해 주세요.'; if (/sender|발신/i.test(m)) return ' → 1668-0331이 메일링크 "발신번호 관리"에 등록됐는지 확인해 주세요.'; if (/cash|잔액|포인트|충전/i.test(m)) return ' → 메일링크 캐시를 충전해 주세요.'; if (/ip|access/i.test(m)) return ' → 메일링크 REST API "접속 허용 IP"에 104.105.149.220을 넣어 주세요.'; if (st === 404) return ' → 메일링크 주소가 바뀐 것 같습니다. 담당 개발자에게 알려 주세요.'; return ''; };
+  const mlHint = (msg, st) => { const m = String(msg || ''); if (/status/i.test(m) && /automail|template/i.test(m)) return ' → ID는 맞지만 템플릿이 아직 "승인·사용" 상태가 아닙니다. 메일링크 자동메시징 목록에서 그 템플릿의 검수 요청 → 승인 → 사용(켜기)까지 마쳐 주세요.'; if (/automail|자동|template|템플릿/i.test(m)) return ' → 자동 문자 템플릿 ID(AU-숫자)를 메일링크 "자동메시징 목록"에서 다시 확인해 주세요.'; if (/sender|발신/i.test(m)) return ' → 1668-0331이 메일링크 "발신번호 관리"에 등록됐는지 확인해 주세요.'; if (/cash|잔액|포인트|충전/i.test(m)) return ' → 메일링크 캐시를 충전해 주세요.'; if (/ip|access/i.test(m)) return ' → 메일링크 REST API "접속 허용 IP"에 104.105.149.220을 넣어 주세요.'; if (st === 404) return ' → 메일링크 주소가 바뀐 것 같습니다. 담당 개발자에게 알려 주세요.'; return ''; };
   async function sendMaillink(to, text, subject, from) {
     const c = cfg();
     if (!/^AU-\d+$/.test(String(c.smsTemplateId || '').trim())) throw new Error('메일링크 자동 문자 템플릿 ID(AU-숫자)를 넣어 주세요.');
