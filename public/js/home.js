@@ -56,7 +56,7 @@
         <tr><td class="cat">${esc(pc.priceLabel || '금액')}</td>${ps.map((p, i) => `<td data-col="${i}"><b>${won(p.price)}원</b></td>`).join('')}</tr>
         ${ps.some((p) => p.memberPrice) ? `<tr><td class="cat">${esc(pc.memberPriceLabel || '플러스회원')}</td>${ps.map((p, i) => `<td data-col="${i}">${p.memberPrice ? `<b class="mem-price">${won(p.memberPrice)}원</b>` : '<span class="x">—</span>'}</td>`).join('')}</tr>` : ''}
         </tbody></table></div>
-        <p class="cmp-hint">※ 상품 이름을 눌러 켜고 끄면 고른 상품만 비교합니다. 표가 넓으면 옆으로 밀어 보세요.</p>
+        <div class="cmp-foot"><p class="cmp-hint">※ 상품 이름을 눌러 켜고 끄면 고른 상품만 비교합니다. 3개 이상 고르면 옆으로 밀어 보세요.</p><button type="button" class="btn btn-line btn-sm cmp-save" id="cmpSave">${icon('download')} 비교표 이미지 저장</button></div>
       </div>
       <p class="prod-note">${esc(pc.note)}</p>
       ${site.extras.length ? `<div class="extras" id="extras"><h3 class="reveal">${esc(pc.extrasTitle)}</h3><div class="table-wrap"><table class="tbl ext-tbl"><thead><tr><th>구분</th><th>품목</th><th>단위</th><th style="text-align:right">정찰가</th></tr></thead><tbody>
@@ -90,11 +90,14 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap">${cd.link ? `<a class="btn btn-dark btn-sm" href="${esc(cd.link)}">자세히 보기 ${icon('arrow')}</a>` : ''}${cd.button ? `<a class="btn btn-line btn-sm" href="#contact" data-type="${esc(cd.title)}">${esc(cd.button)}</a>` : ''}</div></div></div>`).join('')}</div>
     </div></section>`,
 
-    reviews: () => site.reviews.length ? `<section class="sec bg-white" id="reviews"><div class="wrap">
+    reviews: () => site.reviews.length ? `<section class="sec rev-sec" id="reviews"><div class="wrap">
       <div class="sec-head reveal"><p class="eyebrow">${esc(c.reviews.eyebrow)}</p><h2 class="sec-title">${esc(c.reviews.title)}</h2></div>
-      <div class="rev-grid">${site.reviews.slice(0, 6).map((r) => { const tag = r.link ? 'a' : 'div'; return `<${tag} class="rev reveal"${r.link ? ` href="${esc(r.link)}"` : ''}>${Number(r.rating) ? `<div class="stars">${'★'.repeat(Number(r.rating))}</div>` : ''}<h3>${esc(r.title)}</h3><p>${esc(r.content)}</p>
-        <div class="meta"><span>${esc([r.author, r.region].filter(Boolean).join(' · '))}</span><span>${esc(r.product || '')}</span></div></${tag}>`; }).join('')}</div>
-      ${site.boards.some((b) => b.slug === 'review') ? `<div class="rev-more reveal"><a class="btn btn-line" href="board.html?b=review">이용후기 전체 보기 ${icon('arrow')}</a></div>` : ''}
+      <div class="rev-slider reveal">
+        <button type="button" class="rev-arrow prev" aria-label="이전 후기">${icon('arrow')}</button>
+        <div class="rev-grid" tabindex="0" aria-label="이용후기 목록">${site.reviews.slice(0, 10).map((r) => { const tag = r.link ? 'a' : 'div'; return `<${tag} class="rev"${r.link ? ` href="${esc(r.link)}"` : ''}><h3>${esc(r.title)}</h3><p>${esc(r.content)}</p></${tag}>`; }).join('')}</div>
+        <button type="button" class="rev-arrow next" aria-label="다음 후기">${icon('arrow')}</button>
+      </div>
+      <div class="rev-more reveal"><a class="btn btn-line" href="board.html?b=review">이용후기 전체 보기 ${icon('arrow')}</a></div>
     </div></section>` : '',
 
     board: () => {
@@ -152,6 +155,16 @@
     const typ = e.target.closest('[data-type]');
   });
   addEventListener('keydown', (e) => e.key === 'Escape' && modal.classList.remove('on'));
+  // 이용후기: 화살표를 누르면 카드 하나씩 옆으로
+  const rg = $('.rev-grid');
+  if (rg) {
+    const step = () => { const c = rg.querySelector('.rev'); return c ? c.getBoundingClientRect().width + parseFloat(getComputedStyle(rg).columnGap || 20) : 300; };
+    const pv = $('.rev-arrow.prev'), nx = $('.rev-arrow.next');
+    const upd = () => { const max = rg.scrollWidth - rg.clientWidth - 2; pv.disabled = rg.scrollLeft <= 2; nx.disabled = rg.scrollLeft >= max; rg.parentElement.classList.toggle('static', max <= 0); };
+    pv.onclick = () => rg.scrollBy({ left: -step(), behavior: 'smooth' });
+    nx.onclick = () => rg.scrollBy({ left: step(), behavior: 'smooth' });
+    rg.addEventListener('scroll', () => requestAnimationFrame(upd), { passive: true }); addEventListener('resize', upd); upd();
+  }
   const cmp = $('#cmpBtn');
   if (cmp) {
     const box = $('#cmpTable');
@@ -163,6 +176,43 @@
     // 휴대폰: 처음에는 앞의 두 상품만 켜서 보기 쉽게
     if (window.matchMedia('(max-width: 760px)').matches) { box.querySelectorAll('.cmp-chip').forEach((b, i) => { if (i > 1) { b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); } }); }
     apply();
+    // 비교표 이미지(PNG) 저장: 지금 켜 둔 상품만 그림으로 그려서 저장
+    const save = $('#cmpSave');
+    if (save) save.onclick = async () => {
+      const tbl = box.querySelector('.cmp-tbl');
+      const cols = [...tbl.querySelectorAll('thead th')].filter((th) => !th.hidden);
+      const idx = cols.map((th) => th.cellIndex);
+      const rows = [...tbl.rows].map((tr) => idx.map((i) => (tr.cells[i] ? tr.cells[i].innerText.trim() : '')));
+      const S = 2, W0 = 120, CW = 210, PAD = 14, FONT = '"Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
+      const W = W0 + CW * (idx.length - 1) + 48;
+      const cv = document.createElement('canvas'), g = cv.getContext('2d');
+      const wrap = (t, w, f) => { g.font = f; const out = []; String(t).split('\n').forEach((para) => { let line = ''; for (const ch of para) { if (g.measureText(line + ch).width > w && line) { out.push(line); line = ch; } else line += ch; } out.push(line); }); return out; };
+      const fN = `500 14px ${FONT}`, fB = `700 14px ${FONT}`;
+      const layout = rows.map((r, ri) => { const cells = r.map((t, ci) => wrap(t, (ci ? CW : W0) - PAD * 2, ri === 0 || ci === 0 ? fB : fN)); return { cells, h: Math.max(...cells.map((c) => c.length)) * 21 + PAD * 2 }; });
+      const top = 96, H = top + layout.reduce((a, r) => a + r.h, 0) + 70;
+      cv.width = W * S; cv.height = H * S; g.scale(S, S);
+      g.fillStyle = '#fbf8f2'; g.fillRect(0, 0, W, H);
+      g.fillStyle = '#1b2425'; g.font = `700 22px ${FONT}`; g.fillText('3일의약속 상품 구성 비교', 24, 44);
+      g.fillStyle = '#7a756b'; g.font = `500 13px ${FONT}`; g.fillText('후불제상조 · 장례 후 정산 · 상담 1668-0331 · 24시간 장례접수 1668-0332', 24, 70);
+      let y = top;
+      layout.forEach((r, ri) => {
+        g.fillStyle = ri === 0 ? '#efe8dc' : ri % 2 ? '#ffffff' : '#fdfbf7'; g.fillRect(24, y, W - 48, r.h);
+        let x = 24;
+        r.cells.forEach((lines, ci) => { const cw = ci ? CW : W0; g.font = ri === 0 || ci === 0 ? fB : fN; g.fillStyle = ri > 0 && ci === 0 ? '#a8834f' : '#1b2425'; lines.forEach((ln, li) => g.fillText(ln, x + PAD, y + PAD + 15 + li * 21)); x += cw; });
+        g.strokeStyle = '#e4ddd0'; g.beginPath(); g.moveTo(24, y + r.h); g.lineTo(W - 24, y + r.h); g.stroke();
+        y += r.h;
+      });
+      g.fillStyle = '#7a756b'; g.font = `500 12px ${FONT}`; g.fillText('※ 장례식장 사용료·식대, 화장장·장지 비용은 시설에 직접 내는 비용으로 상품가에 포함되지 않습니다.', 24, y + 30);
+      g.fillText(location.host + ' · ' + new Date().toLocaleDateString('ko-KR') + ' 기준', 24, y + 50);
+      const blob = await new Promise((r) => cv.toBlob(r, 'image/png'));
+      const name = '3일의약속_상품비교.png';
+      const file = new File([blob], name, { type: 'image/png' });
+      const mobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+      if (mobile && navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: '3일의약속 상품 비교' }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+      const url = URL.createObjectURL(blob);
+      if (mobile && /KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\//i.test(navigator.userAgent)) { const w = window.open(); if (w) { w.document.write(`<title>${name}</title><body style="margin:0;background:#222"><p style="color:#fff;font:15px sans-serif;padding:12px">이미지를 길게 눌러 저장하세요</p><img src="${cv.toDataURL('image/png')}" style="width:100%"></body>`); return; } }
+      const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+    };
     cmp.onclick = () => { const on = box.style.display === 'none'; box.style.display = on ? 'block' : 'none'; cmp.textContent = on ? '비교표 닫기 －' : '상품 구성 한눈에 비교하기 ＋'; };
   }
 

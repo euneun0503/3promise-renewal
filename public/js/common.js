@@ -55,6 +55,7 @@ const ICON_PATHS = {
   chat: '<path d="M4 5h16v11H9l-5 4z"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   share: '<circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="M8.3 10.8l7.4-4.3M8.3 13.2l7.4 4.3"/>',
+  download: '<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>',
 };
 const icon = (n, extra = '') => `<svg class="ico ${extra}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICON_PATHS[n] || ICON_PATHS.check}</svg>`;
 

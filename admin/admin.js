@@ -1249,7 +1249,7 @@ const R = {
   },
   reviews: {
     col: 'reviews', title: '메인 후기 카드', copy: true, search: ['title', 'author', 'content'],
-    desc: '홈페이지 <b>첫 화면 "이용후기" 칸</b>에 보이는 짧은 후기 카드입니다 (최신순 6개). <b>이용후기 게시판의 글과는 따로 저장</b>되니, 게시판 글을 고쳐도 여기는 바뀌지 않습니다. 카드의 "연결 주소"에 게시판 글 주소를 넣으면 카드를 눌렀을 때 그 글로 갑니다. 실제 고객의 동의를 받은 후기만 게시하세요.',
+    desc: '홈페이지 <b>첫 화면 "이용후기" 칸</b>에 보이는 짧은 후기 카드입니다. <b>노출을 켠 후기 중 최신순 10개까지</b> 한 줄에 3개씩 보이고, 양옆 화살표로 하나씩 넘겨 봅니다. 카드에는 <b>제목과 내용만</b> 보입니다. <b>이용후기 게시판의 글과는 따로 저장</b>되니, 게시판 글을 고쳐도 여기는 바뀌지 않습니다. 카드의 "연결 주소"에 게시판 글 주소를 넣으면 카드를 눌렀을 때 그 글로 갑니다. 실제 고객의 동의를 받은 후기만 게시하세요.',
     columns: [{ label: '제목', render: (r) => `<div class="strong">${esc(r.title)}</div><div class="sub">${esc((r.content || '').slice(0, 50))}</div>` }, { label: '작성자', key: 'author' }, { label: '상품', key: 'product' }, { label: '날짜', key: 'date' }, { label: '노출', key: 'visible', toggle: true }],
     defaults: () => ({ visible: true, rating: 5, date: new Date().toISOString().slice(0, 10) }),
     fields: [{ key: 'title', label: '제목', type: 'text', required: true, full: true }, { key: 'content', label: '내용', type: 'textarea', rows: 5 }, { key: 'link', label: '연결 주소 (선택)', type: 'text', full: true, placeholder: 'board.html?b=review&id=… (이용후기 게시판 글 주소)', hint: '넣으면 카드를 눌렀을 때 그 글로 이동합니다' }, { key: 'author', label: '작성자 (예: 김○○ 님)', type: 'text' }, { key: 'region', label: '지역', type: 'text' }, { key: 'product', label: '이용 상품', type: 'select', options: () => ['', ...(CACHE.products || []).map((p) => p.name)] }, { key: 'rating', label: '별점', type: 'select', options: [5, 4, 3, 2, 1] }, { key: 'date', label: '날짜', type: 'date' }, { key: 'visible', label: '노출', type: 'switch' }],
