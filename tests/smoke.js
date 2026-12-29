@@ -31,6 +31,10 @@ const srv = app.listen(0, async () => {
     assert.ok(JSON.stringify(await (await sk('consult', { name: '김', phone: '123' })).json()).includes('다시 확인'), '잘못된 번호 안내');
     assert.ok(JSON.stringify(await (await sk('member', { name: '없는사람', phone: '010-0000-0001' })).json()).includes('찾지 못했습니다'), '가입 확인: 없음');
     assert.ok(JSON.stringify(await (await sk('products', {})).json()).includes('원'), '상품 안내');
+    app.locals.kakao.forceLive(false);
+    { const r = JSON.stringify(await (await sk('products', {})).json()); assert.ok(r.includes('견적 상담 전화') && !r.includes('webLink'), '새 사이트 연결 전: 페이지 버튼 숨김'); }
+    app.locals.kakao.forceLive(true);
+    { const r = JSON.stringify(await (await sk('products', {})).json()); assert.ok(r.includes('webLink'), '새 사이트 연결 후: 페이지 버튼 보임'); }
     const sku = (path, utterance, params = {}) => fetch(base + '/api/kakao/skill/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userRequest: { utterance, user: { id: 'u-' + path } }, action: { params } }) }).then((r) => r.json());
     const kmb = JSON.stringify(await sku('membership', '헬스플러스')); assert.ok(kmb.includes('헬스플러스 멤버십 안내') && kmb.includes('join.html'), '헬스플러스 안내');
     const kco = JSON.stringify(await sku('corporate', '기업 제휴')); assert.ok(kco.includes('기업 장례복지') && kco.includes('partner.html'), '기업 장례복지 안내');

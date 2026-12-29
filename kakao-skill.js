@@ -53,15 +53,39 @@ module.exports = function kakaoSkill({ app, db }) {
     const got = String(req.get('x-skill-key') || '');
     return got.length === want.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want));
   };
+  /* 새 사이트 연결 확인: www.3promise.com(홈페이지 주소)이 이 서버로 연결됐는지 10분마다 확인.
+     연결 전에는 새 사이트 페이지로 가는 버튼을 숨기고(옛 사이트에서 '페이지 없음' 방지),
+     연결되면 자동으로 버튼을 보여 줍니다. 전화 버튼과 글 답변은 언제나 나옵니다. */
+  const INSTANCE = crypto.randomBytes(12).toString('hex');
+  app.get('/api/kakao/instance', (req, res) => res.type('text/plain').set('Cache-Control', 'no-store').send(INSTANCE));
+  const site = () => String((db.settings || {}).siteUrl || '').replace(/\/$/, '');
+  const st = { site: null, at: 0, live: false, force: null };
+  const check = async () => {
+    const s = site();
+    if (st.force != null) return st.force;
+    if (!/^https?:\/\//.test(s)) return false;
+    if (st.site === s && Date.now() - st.at < 10 * 60e3) return st.live;
+    st.site = s; st.at = Date.now();
+    try { const r = await fetch(s + '/api/kakao/instance', { signal: AbortSignal.timeout(4000), redirect: 'follow' }); st.live = r.ok && (await r.text()).trim() === INSTANCE; }
+    catch { st.live = false; }
+    return st.live;
+  };
+  check().catch(() => {});
+  /** 새 사이트 페이지 버튼: 연결 전이면 null (버튼 숨김) */
+  const link = (label, path) => (st.live || st.force === true) && site() ? { label, action: 'webLink', webLinkUrl: site() + path } : null;
+  const tel = (label, n = '1668-0331') => ({ label, action: 'phone', phoneNumber: n });
+  /** 테스트용: true/false 고정, null 이면 자동 */
+  const forceLive = (v) => { st.force = v; };
+
   /** 스킬 주소 공통: 보안키 확인 · 사용자별 과다 요청 막기 · 오류도 챗봇 말풍선으로 */
   const skill = (path, fn) => app.post('/api/kakao/skill/' + path, async (req, res) => {
     if (!keyOk(req)) return res.status(403).json(reply('연결 설정이 맞지 않습니다. 1668-0331로 연락 주세요.'));
     const user = String(((req.body || {}).userRequest || {}).user?.id || req.ip).slice(0, 80);
     if (tooMany(path + ':' + user, 10, 10 * 60e3)) return res.json(reply('잠시 후 다시 시도해 주세요.\n급한 경우 24시간 장례접수 1668-0332로 전화해 주세요.'));
-    try { res.json(await fn(req.body || {}, user, req)); }
+    try { await check(); res.json(await fn(req.body || {}, user, req)); }
     catch (e) { console.error('[카카오 스킬]', path, e.message); res.json(reply('일시적인 오류가 있었습니다.\n1668-0331로 연락 주시면 바로 도와드리겠습니다.')); }
   });
-  return { skill, reply, param, tooMany };
+  return { skill, reply, param, tooMany, link, tel, forceLive, isLive: () => (st.force != null ? st.force : st.live) };
 };
 module.exports.reply = reply;
 module.exports.param = param;

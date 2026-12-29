@@ -538,9 +538,8 @@ kakao.skill('products', () => {
   const list = (db.products || []).filter((x) => x.visible !== false).sort((a, b) => (a.order || 0) - (b.order || 0)).slice(0, 6);
   if (!list.length) return kakao.reply('상품 안내를 준비 중입니다.\n※ 상담 1668-0331');
   const lines = list.map((x) => `• ${x.name} ${won(x.price)}${x.memberPrice && x.memberPrice < x.price ? ` (헬스플러스 회원 ${won(x.memberPrice)})` : ''}`);
-  const site = String(db.settings.siteUrl || '').replace(/\/$/, '');
   return kakao.reply(`3일의약속 상품 안내\n\n${lines.join('\n')}\n\n장례를 마친 뒤 사용한 항목만 정산합니다.`,
-    { buttons: site ? [{ label: '상품 자세히 보기', action: 'webLink', webLinkUrl: site + '/#products' }, { label: '견적 상담 전화', action: 'phone', phoneNumber: '1668-0331' }] : [{ label: '견적 상담 전화', action: 'phone', phoneNumber: '1668-0331' }] });
+    { buttons: [kakao.link('상품 자세히 보기', '/#products'), kakao.tel('견적 상담 전화')].filter(Boolean) });
 });
 
 /* 챗봇: 관리자에서 고친 페이지 내용을 그대로 읽어 답함 */
@@ -548,7 +547,7 @@ const kSite = () => String(db.settings.siteUrl || '').replace(/\/$/, '');
 const kPage = (slug) => (db.pages || []).find((x) => x.slug === slug && x.visible !== false);
 const kText = (h) => String(h || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 const kRows = (html) => [...String(html || '').matchAll(/<tr>([\s\S]*?)<\/tr>/gi)].map((m) => [...m[1].matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((c) => kText(c[1])));
-const kLink = (label, path) => (kSite() ? { label, action: 'webLink', webLinkUrl: kSite() + path } : null);
+const kLink = (label, path) => kakao.link(label, path);
 const kTel = (label, n = '1668-0331') => ({ label, action: 'phone', phoneNumber: n });
 const kPhone = (v) => { const d = String(v || '').replace(/[^0-9]/g, ''); return /^0\d{8,10}$/.test(d) ? d.replace(/^(\d{2,3})(\d{3,4})(\d{4})$/, '$1-$2-$3') : ''; };
 
