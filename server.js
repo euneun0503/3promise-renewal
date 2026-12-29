@@ -370,7 +370,7 @@ app.get('/api/site', (req, res) => {
   const d = today();
   const inPeriod = (x) => (!x.startDate || x.startDate <= d) && (!x.endDate || x.endDate >= d);
   const sortBy = (a, b) => (a.order ?? 0) - (b.order ?? 0);
-  const { kakaoRestKey, kakaoClientSecret, teamRates, retentionDays, ...pub } = db.settings;
+  const { kakaoRestKey, kakaoClientSecret, kakaoSkillKey, teamRates, retentionDays, ...pub } = db.settings;
   // 장례 준비 체크리스트를 끄면 모든 페이지에서 상단 띠·버튼·카드·다운로드가 함께 빠짐
   const ckOff = db.settings.checklistOn === false;
   res.json({
@@ -491,10 +491,15 @@ app.post('/api/inquiries', (req, res) => {
   const phone = String(b.phone || '').replace(/[^0-9-]/g, '').slice(0, 20);
   if (!name || phone.replace(/-/g, '').length < 9) return res.status(400).json({ error: '성함과 연락처를 확인해 주세요.' });
   if (!b.agree) return res.status(400).json({ error: '개인정보 수집·이용에 동의해 주세요.' });
+  const item = addInquiry({ ...b, name, phone });
+  res.json({ ok: true, no: item.no });
+});
+/** 상담 한 건 저장 (홈페이지 폼·카카오 챗봇 공통): 구분 정하기 → 암호화 저장 → 담당자 알림 */
+function addInquiry(b) {
   const item = {
     id: uid('inq_'),
     no: 'Q' + today().replace(/-/g, '') + '-' + String(db.inquiries.length + 1).padStart(4, '0'),
-    name, phone,
+    name: String(b.name || '').trim().slice(0, 30), phone: String(b.phone || '').replace(/[^0-9-]/g, '').slice(0, 20),
     type: String(b.type || '사전상담').slice(0, 20),
     product: String(b.product || '').slice(0, 50),
     region: String(b.region || '').slice(0, 50),
@@ -503,13 +508,39 @@ app.post('/api/inquiries', (req, res) => {
     status: '접수', manager: '', logs: [],
     createdAt: now(), updatedAt: now(),
   };
-  classifyInquiry(item, phone, b.category);
+  classifyInquiry(item, item.phone, b.category);
   const plain = { ...item }; // 담당자 알림에는 이름·연락처를 그대로 (저장은 암호화)
   vault.sealGeneric('inquiries', item);
   db.inquiries.unshift(item);
   save();
-  res.json({ ok: true, no: item.no });
   if (notifier) notifier.onInquiry(plain).catch((e) => console.error('[알림]', e.message));
+  return item;
+}
+
+/* ===== 카카오 챗봇 스킬: 상담 접수 · 상품 안내 (가입 확인은 membership.js) ===== */
+const kakao = require('./kakao-skill')({ app, db });
+app.locals.kakao = kakao;
+kakao.skill('consult', (b) => {
+  const { reply, param } = kakao;
+  const name = param(b, 'name', '이름', 'sys_person_name').replace(/\s/g, '').slice(0, 30);
+  const phone = param(b, 'phone', '연락처', '휴대폰', 'sys_phone').replace(/[^0-9]/g, '');
+  const region = param(b, 'region', '지역', 'sys_location').slice(0, 50);
+  const message = param(b, 'message', '문의', '내용').slice(0, 500) || String(b.userRequest?.utterance || '').slice(0, 200);
+  const urgent = /긴급|임종|돌아가|위독|지금/.test(param(b, 'type', '유형') + ' ' + message);
+  if (name.length < 2 || !/^0\d{8,10}$/.test(phone)) return reply('성함과 휴대폰 번호를 다시 확인해 주세요.\n예) 홍길동 / 010-1234-5678', { quick: ['상담 신청'] });
+  const p = phone.replace(/^(\d{3})(\d{3,4})(\d{4})$/, '$1-$2-$3');
+  const it = addInquiry({ name, phone: p, region, message, type: urgent ? '긴급접수' : '사전상담', source: '카카오 챗봇' });
+  return reply(`${name}님, 상담 신청이 접수되었습니다.\n접수번호 ${it.no}\n\n담당 의전팀장이 곧 연락드리겠습니다.\n급한 경우 아래 버튼으로 바로 전화해 주세요.`,
+    { buttons: [{ label: '24시간 장례접수', action: 'phone', phoneNumber: '1668-0332' }] });
+});
+kakao.skill('products', () => {
+  const won = (n) => Number(n || 0).toLocaleString('ko-KR') + '원';
+  const list = (db.products || []).filter((x) => x.visible !== false).sort((a, b) => (a.order || 0) - (b.order || 0)).slice(0, 6);
+  if (!list.length) return kakao.reply('상품 안내를 준비 중입니다.\n※ 상담 1668-0331');
+  const lines = list.map((x) => `• ${x.name}  ${won(x.price)}${x.memberPrice && x.memberPrice < x.price ? ` (헬스플러스 회원 ${won(x.memberPrice)})` : ''}`);
+  const site = String(db.settings.siteUrl || '').replace(/\/$/, '');
+  return kakao.reply(`3일의약속 상품 안내\n\n${lines.join('\n')}\n\n장례를 마친 뒤 사용한 항목만 정산합니다.`,
+    { buttons: site ? [{ label: '상품 자세히 보기', action: 'webLink', webLinkUrl: site + '/#products' }, { label: '견적 상담 전화', action: 'phone', phoneNumber: '1668-0331' }] : [{ label: '견적 상담 전화', action: 'phone', phoneNumber: '1668-0331' }] });
 });
 
 /* ===== 관리자 인증 ===== */

@@ -250,6 +250,24 @@ module.exports = function membershipModule({ app, auth, db, save, DATA_DIR, noti
   const maskT = (p) => String(p || '').replace(/(\d{2,3})-?(\d{3,4})-?(\d{4})/, '$1-****-$3');
   const mournersOf = (m) => (m.mourners || []).map((x) => ({ name: maskN(x.name), relation: x.relation || '', phone: maskT(x.phone) }));
   const checkView = (m, token) => ({ found: true, token, no: m.no || '', status: m.status || '', joinedAt: String(m.joinedAt || m.paidAt || m.createdAt || '').slice(0, 10), usedCount: Number(m.usedCount) || 0, mourners: m.mournersEnc ? (m.mournersMask || []) : mournersOf(m), mournerCount: Number(m.mournerCount) || (m.mourners || []).length });
+  /* 카카오 챗봇 스킬: 헬스플러스 가입 확인 (이름 + 휴대폰). 회원번호 일부·상태·가입일·사용 횟수만 알려 줌 */
+  if (app.locals.kakao) app.locals.kakao.skill('member', (b, user) => {
+    const { reply, param, tooMany: many } = app.locals.kakao;
+    const name = param(b, 'name', '이름', 'sys_person_name').replace(/\s/g, '').slice(0, 30);
+    const phone = onlyDigits(param(b, 'phone', '연락처', '휴대폰', 'sys_phone'));
+    if (name.length < 2 || !/^01[016789]\d{7,8}$/.test(phone)) return reply('성함과 휴대폰 번호를 다시 확인해 주세요.\n예) 홍길동 / 010-1234-5678', { quick: ['가입 확인'] });
+    if (many('kmember-ph:' + phone, 5, 10 * 60e3)) return reply('여러 번 시도해 잠시 막혔습니다. 10분 뒤 다시 해 주세요.');
+    const m = findMemberByPhone(phone);
+    const site = String((db.settings || {}).siteUrl || '').replace(/\/$/, '');
+    if (!m || !sameName(m, name) || ['해지', '탈퇴', '취소'].includes(m.status)) {
+      return reply('입력하신 정보로 가입된 헬스플러스 회원을 찾지 못했습니다.\n성함과 번호를 다시 확인하시거나 아래에서 가입해 주세요.', { buttons: [site ? { label: '헬스플러스 가입하기', action: 'webLink', webLinkUrl: site + '/join.html' } : null, { label: '상담 전화', action: 'phone', phoneNumber: '1668-0331' }].filter(Boolean) });
+    }
+    const v = checkView(m, '');
+    const no = String(v.no || ''), noMask = no.length > 4 ? no.slice(0, -4) + '****' : no;
+    const st = v.status === '정상' ? '정상 (이용 가능)' : v.status === '결제 전' ? '결제 전 (결제 후 이용 가능)' : v.status;
+    return reply(`${name.slice(0, 1)}○${name.slice(-1)}님은 헬스플러스 회원입니다.\n\n• 회원번호: ${noMask}\n• 상태: ${st}\n• 가입일: ${v.joinedAt}\n• 사용 횟수: ${v.usedCount}회\n\n회원증서 받기와 상주 연락처 등록은 아래 [가입 확인하기]에서 할 수 있습니다.`,
+      { buttons: [site ? { label: '가입 확인하기', action: 'webLink', webLinkUrl: site + '/join.html?check=1' } : null, { label: '상담 전화', action: 'phone', phoneNumber: '1668-0331' }].filter(Boolean) });
+  });
   app.post('/api/membership/check', (req, res) => {
     const name = clean(req.body?.name, 30), phone = onlyDigits(req.body?.phone);
     if (tooMany('ip:' + req.ip, 8, 10 * 60e3) || tooMany('ph:' + phone, 5, 10 * 60e3)) return res.status(429).json({ error: '여러 번 시도해 잠시 막혔습니다. 10분 뒤 다시 해 주세요.' });

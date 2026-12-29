@@ -24,10 +24,24 @@ const srv = app.listen(0, async () => {
     assert.equal((await call('/api/boards/notice')).status, 200);
     assert.equal((await call('/api/pages/privacy')).status, 200);
     const inq = await call('/api/inquiries', { method: 'POST', body: JSON.stringify({ name: '테스트', phone: '010-1234-5678', agree: true }) });
+    // 카카오 챗봇 스킬: 상담 접수 · 가입 확인 · 상품 안내 · 보안키
+    const sk = (path, params, headers = {}) => fetch(base + '/api/kakao/skill/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ userRequest: { utterance: '상담', user: { id: 'u-test' } }, action: { params } }) });
+    const kc = await (await sk('consult', { name: '카톡고객', phone: '010-5555-6666', region: '서울' })).json();
+    assert.equal(kc.version, '2.0'); assert.ok(JSON.stringify(kc).includes('접수되었습니다'), '카톡 상담 접수 답');
+    assert.ok(JSON.stringify(await (await sk('consult', { name: '김', phone: '123' })).json()).includes('다시 확인'), '잘못된 번호 안내');
+    assert.ok(JSON.stringify(await (await sk('member', { name: '없는사람', phone: '010-0000-0001' })).json()).includes('찾지 못했습니다'), '가입 확인: 없음');
+    assert.ok(JSON.stringify(await (await sk('products', {})).json()).includes('원'), '상품 안내');
+
     assert.ok(inq.body.ok);
     assert.equal((await call('/api/admin/dashboard')).status, 401);
     assert.equal((await call('/api/admin/geo')).status, 401);
     assert.equal((await call('/api/admin/login', { method: 'POST', body: JSON.stringify({ username: 'admin', password: 'admin1234' }) })).status, 200);
+    const kinq = (await call('/api/admin/inquiries')).body; assert.ok((Array.isArray(kinq) ? kinq : kinq.items || []).some((x) => x.source === '카카오 챗봇'), '카톡 상담이 상담신청에 저장');
+    await call('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ kakaoSkillKey: 'test-skill-key-123456' }) });
+    assert.equal((await sk('products', {})).status, 403, '보안키 없으면 거절');
+    assert.equal((await sk('products', {}, { 'X-Skill-Key': 'test-skill-key-123456' })).status, 200, '보안키 맞으면 응답');
+    assert.ok(!JSON.stringify(await (await fetch(base + '/api/site')).json()).includes('test-skill-key'), '보안키는 공개 설정에 안 나감');
+    await call('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ kakaoSkillKey: '' }) });
     for (const col of ['banners', 'popups', 'products', 'menus', 'boards', 'posts', 'pages', 'inquiries', 'customers', 'funerals']) assert.equal((await call('/api/admin/' + col)).status, 200, col);
     assert.equal((await call('/api/admin/dashboard')).status, 200);
     // 페이지를 숨기면 그 페이지로 가는 메뉴도 빠짐

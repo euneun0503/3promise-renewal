@@ -1,0 +1,59 @@
+/**
+ * 카카오 챗봇(카카오 i 오픈빌더) 스킬 연결
+ *  챗봇 블록이 우리 서버에 물어보고 그 결과로 답하게 하는 주소들입니다.
+ *   POST /api/kakao/skill/consult   카톡에서 상담 접수 → 관리자 "상담신청"에 저장 + 담당자 알림
+ *   POST /api/kakao/skill/member    헬스플러스 가입 확인 (이름 + 휴대폰)
+ *   POST /api/kakao/skill/products  상품·가격 안내 (관리자에서 바꾼 최신 값)
+ *  보안: 관리자 > 기본정보에 "카카오 스킬 보안키"를 넣으면, 오픈빌더 스킬 설정의 헤더
+ *        X-Skill-Key 값이 같을 때만 응답합니다. (키는 화면·공개 설정에 내보내지 않음)
+ */
+const crypto = require('crypto');
+
+/** 오픈빌더 응답(버전 2.0) 만들기 */
+function reply(text, opt = {}) {
+  const outputs = [{ simpleText: { text: String(text).slice(0, 1000) } }];
+  if (opt.buttons && opt.buttons.length) {
+    outputs[0] = { textCard: { text: String(text).slice(0, 400), buttons: opt.buttons.slice(0, 3) } };
+  }
+  const t = { outputs };
+  if (opt.quick && opt.quick.length) t.quickReplies = opt.quick.slice(0, 10).map((q) => (typeof q === 'string' ? { label: q, action: 'message', messageText: q } : q));
+  return { version: '2.0', template: t };
+}
+
+/** 스킬 요청에서 값 꺼내기: action.params → detailParams → 클라이언트 extra */
+function param(body, ...keys) {
+  const a = (body && body.action) || {};
+  for (const k of keys) {
+    const v = (a.params || {})[k];
+    if (v != null && v !== '') return typeof v === 'string' ? v : (v.value || JSON.stringify(v));
+    const d = (a.detailParams || {})[k];
+    if (d && d.value != null && d.value !== '') return String(d.value);
+    const e = (a.clientExtra || {})[k];
+    if (e != null && e !== '') return String(e);
+  }
+  return '';
+}
+
+module.exports = function kakaoSkill({ app, db }) {
+  const hits = new Map();
+  const tooMany = (key, n, ms) => { const t = Date.now(); const a = (hits.get(key) || []).filter((x) => x > t - ms); a.push(t); hits.set(key, a); return a.length > n; };
+  setInterval(() => { const t = Date.now(); for (const [k, a] of hits) if (!a.some((x) => x > t - 3600e3)) hits.delete(k); }, 600e3).unref();
+
+  const keyOk = (req) => {
+    const want = String((db.settings || {}).kakaoSkillKey || '');
+    if (!want) return true;
+    const got = String(req.get('x-skill-key') || '');
+    return got.length === want.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want));
+  };
+  /** 스킬 주소 공통: 보안키 확인 · 사용자별 과다 요청 막기 · 오류도 챗봇 말풍선으로 */
+  const skill = (path, fn) => app.post('/api/kakao/skill/' + path, async (req, res) => {
+    if (!keyOk(req)) return res.status(403).json(reply('연결 설정이 맞지 않습니다. 1668-0331로 연락 주세요.'));
+    const user = String(((req.body || {}).userRequest || {}).user?.id || req.ip).slice(0, 80);
+    if (tooMany(path + ':' + user, 10, 10 * 60e3)) return res.json(reply('잠시 후 다시 시도해 주세요.\n급한 경우 24시간 장례접수 1668-0332로 전화해 주세요.'));
+    try { res.json(await fn(req.body || {}, user, req)); }
+    catch (e) { console.error('[카카오 스킬]', path, e.message); res.json(reply('일시적인 오류가 있었습니다.\n1668-0331로 연락 주시면 바로 도와드리겠습니다.')); }
+  });
+  return { skill, reply, param, tooMany };
+};
+module.exports.reply = reply;
+module.exports.param = param;
