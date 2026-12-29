@@ -162,6 +162,12 @@ const lg = await call(`/api/admin/customers/${cu.body.id}/log`, { method: 'POST'
     await call('/api/admin/inquiries/' + iq.body.id, { method: 'PUT', body: JSON.stringify({ staffId: stf.body.id, manager: 'x' }) });
     await new Promise((r) => setTimeout(r, 200));
     assert.equal((await logN('상담 배정')) - b1, 2, '같은 팀장 다시 저장하면 안 보냄');
+    await call('/api/admin/custmsg', { method: 'PUT', body: JSON.stringify({ on: { inqChange: true, inqStaffOff: true } }) });
+    const stf2 = await call('/api/admin/staff', { method: 'POST', body: JSON.stringify({ teamName: '변경팀', name: '변팀장', phone: '010-7777-3333', status: '대기' }) });
+    const c0 = await logN('팀장 변경');
+    await call('/api/admin/inquiries/' + iq.body.id, { method: 'PUT', body: JSON.stringify({ staffId: stf2.body.id }) });
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal((await logN('팀장 변경')) - c0, 2, '팀장 바꾸면 고객 변경 안내 + 이전 팀장 해제');
     const fz = await call('/api/admin/funerals', { method: 'POST', body: JSON.stringify({ staffId: stf.body.id, chiefMourner: '배정고객', chiefPhone: '010-7777-2222', status: '진행중', payStatus: '미납' }) });
     await new Promise((r) => setTimeout(r, 200));
     assert.equal(await logN('장례 접수 (상주'), 0, '장례 진행 때 고객 문자 없음');

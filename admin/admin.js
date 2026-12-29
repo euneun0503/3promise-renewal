@@ -1837,6 +1837,26 @@ function inquiryDetail(r, reload) {
     toast('저장했습니다'); d.close(); reload();
   });
   const d = drawer(isNew ? '전화 상담 등록' : `상담 ${r.no}`, { footer: [btn('닫기', '', () => d.close()), save] });
+  // 담당 의전팀장: 고르고 바로 [배정 저장] (나머지 칸은 그대로)
+  if (!isNew) {
+    const box = $('[data-key="staffId"]', f.el), sel = box && $('select', box);
+    if (sel) {
+      const row = h('<div style="display:flex;gap:8px;align-items:center"></div>'); sel.replaceWith(row); row.appendChild(sel); sel.style.flex = '1';
+      const sb = btn(r.staffId ? '변경 저장' : '배정 저장', 'btn-p', async () => {
+        const v = sel.value; if (v === (r.staffId || '')) return toast('담당 의전팀장이 그대로입니다', 1);
+        const before = r.staffId;
+        if (before && !confirm('담당 의전팀장을 바꿀까요?\n새 팀장·고객·이전 팀장에게 변경 문자가 갑니다 (설정에서 켠 것만).')) return;
+        try {
+          await api('/api/admin/inquiries/' + r.id, { method: 'PUT', body: { staffId: v } });
+          const nm = (CACHE.staff || []).find((x) => x.id === v);
+          await api(`/api/admin/inquiries/${r.id}/log`, { method: 'POST', body: { text: v ? `담당 의전팀장 ${before ? '변경' : '배정'}: ${nm ? (nm.teamName ? nm.teamName + ' · ' : '') + nm.name : ''}` : '담당 의전팀장 배정 취소' } }).catch(() => {});
+          r.staffId = v; sb.textContent = v ? '변경 저장' : '배정 저장';
+          toast(v ? (before ? '담당 의전팀장을 바꿨습니다' : '담당 의전팀장을 배정했습니다') : '배정을 취소했습니다'); reload();
+        } catch (e) { toast(e.message, 1); }
+      });
+      sb.style.whiteSpace = 'nowrap'; row.appendChild(sb);
+    }
+  }
   if (!isNew) {
     const bar = h(`<div class="toolbar"><a class="btn" href="tel:${esc(r.phone)}">📞 전화걸기</a><span class="sp"></span></div>`);
     if (r.category === '법인제휴' || r.partnerId) bar.appendChild(btn(r.partnerId ? '제휴 법인 보기' : '제휴 법인 등록', '', async () => {
@@ -2922,8 +2942,8 @@ document.addEventListener('click', (e) => { const b = e.target.closest('[data-ms
 /* ===== 고객 안내 문자 (가입 · 장례 접수 · 종료 · 회원증서) ===== */
 SCREENS.custmsg = async (root) => {
   const d = await api('/api/admin/custmsg');
-  const VARS = { inqStaff: '{고객} {고객연락처} {지역} {유형} {문의내용} {접수번호} {의전팀} {팀장}', inqCustomer: '{고객} {의전팀} {팀장} {팀장연락처} {장례접수번호} {상담번호}', join: '{이름} {회원번호} {증서링크} {상담번호}', cert: '{이름} {회원번호} {증서링크} {상담번호}', funeralOpen: '{상주} {고인} {장례식장} {의전팀} {팀장} {팀장연락처} {장례접수번호} {상담번호}', funeralStaff: '{고인} {장례식장} {상주} {상주연락처} {장례기간} {접수번호}', funeralClose: '{상주} {고인} {설문링크} {상담번호}' };
-  root.innerHTML = `<div class="card" style="margin-bottom:12px"><div class="card-b" style="font-size:14px;line-height:1.8"><b>자동 문자 흐름</b><br>① <b>상담신청</b>에서 담당 의전팀장을 배정 → 그 <b>팀장</b>과 <b>고객</b>에게 문자<br>② <b>장례 진행</b>으로 넘어가면 → <b>의전팀장에게만</b> (고객에게는 보내지 않음)<br>③ 장례 <b>결제 완납 + 진행 완료</b>가 되면 → 상주에게 <b>만족도 조사</b> 문자 (한 번만)</div></div>\n  <p class="hint" style="margin:0 0 12px">상황이 생기면 고객·의전팀장에게 자동으로 문자가 나갑니다. 문자 업체·발신번호는 <a href="#/notify">상담 알림</a> 화면에서 정합니다 (지금: <b>${esc({ maillink: '메일링크', solapi: '솔라피', aligo: '알리고' }[d.provider] || '미설정')}</b>). 엑셀로 올린 기존 회원에게는 자동으로 나가지 않습니다.</p>`;
+  const VARS = { inqStaff: '{고객} {고객연락처} {지역} {유형} {문의내용} {접수번호} {의전팀} {팀장}', inqCustomer: '{고객} {의전팀} {팀장} {팀장연락처} {장례접수번호} {상담번호}', inqChange: '{고객} {의전팀} {팀장} {팀장연락처} {장례접수번호} {상담번호}', inqStaffOff: '{이전팀장} {고객} {접수번호} {상담번호}', join: '{이름} {회원번호} {증서링크} {상담번호}', cert: '{이름} {회원번호} {증서링크} {상담번호}', funeralOpen: '{상주} {고인} {장례식장} {의전팀} {팀장} {팀장연락처} {장례접수번호} {상담번호}', funeralStaff: '{고인} {장례식장} {상주} {상주연락처} {장례기간} {접수번호}', funeralClose: '{상주} {고인} {설문링크} {상담번호}' };
+  root.innerHTML = `<div class="card" style="margin-bottom:12px"><div class="card-b" style="font-size:14px;line-height:1.8"><b>자동 문자 흐름</b><br>① <b>상담신청</b>에서 담당 의전팀장을 배정 → 그 <b>팀장</b>과 <b>고객</b>에게 문자 · 팀장을 <b>바꾸면</b> 새 팀장·고객(변경 안내)·이전 팀장(배정 해제)에게 문자<br>② <b>장례 진행</b>으로 넘어가면 → <b>의전팀장에게만</b> (고객에게는 보내지 않음)<br>③ 장례 <b>결제 완납 + 진행 완료</b>가 되면 → 상주에게 <b>만족도 조사</b> 문자 (한 번만)</div></div>\n  <p class="hint" style="margin:0 0 12px">상황이 생기면 고객·의전팀장에게 자동으로 문자가 나갑니다. 문자 업체·발신번호는 <a href="#/notify">상담 알림</a> 화면에서 정합니다 (지금: <b>${esc({ maillink: '메일링크', solapi: '솔라피', aligo: '알리고' }[d.provider] || '미설정')}</b>). 엑셀로 올린 기존 회원에게는 자동으로 나가지 않습니다.</p>`;
   const card = h('<div class="card"><div class="card-b" style="display:grid;gap:18px"></div><div class="card-h" style="border-top:1px solid var(--line2);border-bottom:0;justify-content:flex-end;gap:8px"></div></div>');
   Object.keys(d.labels).forEach((k) => {
     $('.card-b', card).appendChild(h(`<div data-k="${k}" style="display:grid;gap:6px">
@@ -2940,8 +2960,8 @@ SCREENS.custmsg = async (root) => {
   $('.card-h', card).append(
     btn('내 휴대폰으로 시험 보내기', '', async () => {
       const phone = prompt('시험 문자를 받을 휴대폰 번호'); if (!phone) return;
-      const kind = prompt('어떤 문자로 시험할까요? (가입 / 증서 / 상담팀장 / 상담고객 / 장례팀장 / 만족도)', '가입') || '가입';
-      const k = { 가입: 'join', 증서: 'cert', 상담팀장: 'inqStaff', 상담고객: 'inqCustomer', 장례팀장: 'funeralStaff', 팀장: 'funeralStaff', 만족도: 'funeralClose', 종료: 'funeralClose' }[kind.trim()] || 'join';
+      const kind = prompt('어떤 문자로 시험할까요? (가입 / 증서 / 상담팀장 / 상담고객 / 변경고객 / 이전팀장 / 장례팀장 / 만족도)', '가입') || '가입';
+      const k = { 가입: 'join', 증서: 'cert', 상담팀장: 'inqStaff', 상담고객: 'inqCustomer', 변경고객: 'inqChange', 이전팀장: 'inqStaffOff', 장례팀장: 'funeralStaff', 팀장: 'funeralStaff', 만족도: 'funeralClose', 종료: 'funeralClose' }[kind.trim()] || 'join';
       try { await api('/api/admin/custmsg', { method: 'PUT', body: body() }); await api('/api/admin/custmsg/test', { method: 'POST', body: { kind: k, phone } }); toast('시험 문자를 보냈습니다'); } catch (e) { toast(e.message, 1); }
     }),
     btn('저장', 'btn-p', async () => { try { await api('/api/admin/custmsg', { method: 'PUT', body: body() }); toast('저장했습니다'); } catch (e) { toast(e.message, 1); } }),

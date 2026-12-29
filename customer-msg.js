@@ -18,10 +18,12 @@ const DEFAULT_TPL = {
   funeralClose: '[3일의약속] {상주}님, 장례를 잘 마치셨습니다. 그동안 애쓰셨습니다.\n더 나은 서비스를 위해 만족도 조사에 참여해 주시면 감사하겠습니다.\n{설문링크}\n문의 {상담번호}',
   inqStaff: '[3일의약속 상담 배정] {고객}님 {고객연락처}\n지역 {지역} · {유형}\n내용: {문의내용}\n접수번호 {접수번호}\n빠른 연락 부탁드립니다.',
   inqCustomer: '[3일의약속] {고객}님, 상담 신청이 접수되었습니다.\n담당 의전팀장: {팀장} {팀장연락처}\n곧 연락드리겠습니다.\n24시간 장례접수 {장례접수번호}',
+  inqChange: '[3일의약속] {고객}님, 담당 의전팀장이 변경되었습니다.\n새 담당: {팀장} {팀장연락처}\n곧 연락드리겠습니다.\n24시간 장례접수 {장례접수번호}',
+  inqStaffOff: '[3일의약속] {이전팀장} 팀장님, 상담 {접수번호} ({고객}님) 담당이 다른 팀장으로 변경되었습니다.\n문의 {상담번호}',
 };
 const OLD_CLOSE = '[3일의약속] {상주}님, 장례를 잘 마치셨습니다. 그동안 애쓰셨습니다.\n정산·사후 문의는 {상담번호}로 연락 주세요.';
 // 흐름: 상담 단계에서 의전팀장 배정 → 팀장·고객 둘 다 / 장례 진행 → 팀장에게만 / 결제 완납 + 장례 완료 → 고객에게 만족도 조사
-const LABEL = { join: '가입 완료 (회원에게)', cert: '회원증서 보내기', inqStaff: '상담 배정 (의전팀장에게)', inqCustomer: '상담 배정 (고객에게 · 담당 팀장 안내)', funeralStaff: '장례 진행 (의전팀장에게)', funeralClose: '완납 + 장례 완료 → 만족도 조사 (상주에게)' };
+const LABEL = { join: '가입 완료 (회원에게)', cert: '회원증서 보내기', inqStaff: '상담 배정 (의전팀장에게)', inqCustomer: '상담 배정 (고객에게 · 담당 팀장 안내)', inqChange: '팀장 변경 (고객에게 · 새 담당 안내)', inqStaffOff: '팀장 변경 (이전 팀장에게 · 배정 해제)', funeralStaff: '장례 진행 (의전팀장에게)', funeralClose: '완납 + 장례 완료 → 만족도 조사 (상주에게)' };
 
 module.exports = function customerMsg({ app, auth, db, save, DATA_DIR, notifier }) {
   /* 서버 열쇠(secret.key)로 잠깐 보관할 값 암호화 — 가입 환영 문자용 */
@@ -34,7 +36,7 @@ module.exports = function customerMsg({ app, auth, db, save, DATA_DIR, notifier 
 
   if (!db.custMsg || typeof db.custMsg !== 'object') db.custMsg = {};
   const C = db.custMsg;
-  C.on = { join: false, cert: true, inqStaff: false, inqCustomer: false, funeralStaff: false, funeralClose: false, ...(C.on || {}) };
+  C.on = { join: false, cert: true, inqStaff: false, inqCustomer: false, inqChange: false, inqStaffOff: false, funeralStaff: false, funeralClose: false, ...(C.on || {}) };
   C.on.funeralOpen = false; // 장례 진행 단계에서는 고객에게 보내지 않음
   C.tpl = { ...DEFAULT_TPL, ...(C.tpl || {}) };
   if (C.tpl.funeralClose === OLD_CLOSE) C.tpl.funeralClose = DEFAULT_TPL.funeralClose;
@@ -112,8 +114,12 @@ module.exports = function customerMsg({ app, auth, db, save, DATA_DIR, notifier 
     const staff = view('staff', (db.staff || []).find((x) => x.id === p.staffId) || {}) || {};
     const v = { 고객: p.name, 고객연락처: p.phone, 지역: p.region, 유형: [p.category, p.type].filter(Boolean).join(' '), 문의내용: String(p.message || '').replace(/\s+/g, ' ').slice(0, 60), 접수번호: p.no, 의전팀: staff.teamName || '', 팀장: staff.name || '', 팀장연락처: staff.phone || '' };
     const tag = p.no || '';
-    if (C.on.inqStaff) send('inqStaff', staff.phone, v, tag).catch((e) => console.error('[상담 배정 문자]', e.message));
-    if (C.on.inqCustomer) send('inqCustomer', p.phone, v, tag).catch((e) => console.error('[상담 배정 문자]', e.message));
+    const changed = !!(prev && prev.staffId);
+    const err = (e) => console.error('[상담 배정 문자]', e.message);
+    if (C.on.inqStaff) send('inqStaff', staff.phone, v, tag).catch(err); // 새 팀장
+    if (!changed && C.on.inqCustomer) send('inqCustomer', p.phone, v, tag).catch(err);
+    if (changed && C.on.inqChange) send('inqChange', p.phone, v, tag).catch(err); // 고객: 담당 변경 안내
+    if (changed && C.on.inqStaffOff) { const old = view('staff', (db.staff || []).find((x) => x.id === prev.staffId) || {}) || {}; if (old.phone) send('inqStaffOff', old.phone, { ...v, 이전팀장: old.name || '' }, tag).catch(err); }
   }
   function onFuneral(prev, cur, plain, view = (c, r) => r) {
     const p = { ...view('funerals', cur), ...(plain || {}) };
@@ -150,7 +156,7 @@ module.exports = function customerMsg({ app, auth, db, save, DATA_DIR, notifier 
   });
   app.post('/api/admin/custmsg/test', auth, async (req, res) => {
     const b = req.body || {}; const kind = LABEL[b.kind] ? b.kind : 'join';
-    const sample = { 이름: '홍길동', 회원번호: 'P270100001', 증서링크: `${base(req)}/cert.html?t=예시`, 상주: '홍길동', 상주연락처: '010-0000-0000', 고인: '홍○○', 장례식장: '○○병원 장례식장 1호', 장례기간: '2027-01-01 ~ 2027-01-03', 접수번호: 'F-TEST', 의전팀: '○○팀', 팀장: '김팀장', 팀장연락처: '010-0000-0000', 고객: '홍길동', 고객연락처: '010-0000-0000', 지역: '서울 강남구', 유형: '일반상담 사전상담', 문의내용: '장례 절차와 비용이 궁금합니다', 설문링크: C.surveyUrl || 'https://example.com/설문' };
+    const sample = { 이름: '홍길동', 회원번호: 'P270100001', 증서링크: `${base(req)}/cert.html?t=예시`, 상주: '홍길동', 상주연락처: '010-0000-0000', 고인: '홍○○', 장례식장: '○○병원 장례식장 1호', 장례기간: '2027-01-01 ~ 2027-01-03', 접수번호: 'F-TEST', 의전팀: '○○팀', 팀장: '김팀장', 팀장연락처: '010-0000-0000', 고객: '홍길동', 고객연락처: '010-0000-0000', 지역: '서울 강남구', 유형: '일반상담 사전상담', 문의내용: '장례 절차와 비용이 궁금합니다', 이전팀장: '박팀장', 설문링크: C.surveyUrl || 'https://example.com/설문' };
     try { await send(kind, b.phone, sample, '테스트 ' + req.admin.username); res.json({ ok: true }); } catch (e) { res.status(400).json({ error: e.message }); }
   });
 
