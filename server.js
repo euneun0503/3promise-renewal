@@ -537,10 +537,70 @@ kakao.skill('products', () => {
   const won = (n) => Number(n || 0).toLocaleString('ko-KR') + '원';
   const list = (db.products || []).filter((x) => x.visible !== false).sort((a, b) => (a.order || 0) - (b.order || 0)).slice(0, 6);
   if (!list.length) return kakao.reply('상품 안내를 준비 중입니다.\n※ 상담 1668-0331');
-  const lines = list.map((x) => `• ${x.name}  ${won(x.price)}${x.memberPrice && x.memberPrice < x.price ? ` (헬스플러스 회원 ${won(x.memberPrice)})` : ''}`);
+  const lines = list.map((x) => `• ${x.name} ${won(x.price)}${x.memberPrice && x.memberPrice < x.price ? ` (헬스플러스 회원 ${won(x.memberPrice)})` : ''}`);
   const site = String(db.settings.siteUrl || '').replace(/\/$/, '');
   return kakao.reply(`3일의약속 상품 안내\n\n${lines.join('\n')}\n\n장례를 마친 뒤 사용한 항목만 정산합니다.`,
     { buttons: site ? [{ label: '상품 자세히 보기', action: 'webLink', webLinkUrl: site + '/#products' }, { label: '견적 상담 전화', action: 'phone', phoneNumber: '1668-0331' }] : [{ label: '견적 상담 전화', action: 'phone', phoneNumber: '1668-0331' }] });
+});
+
+/* 챗봇: 관리자에서 고친 페이지 내용을 그대로 읽어 답함 */
+const kSite = () => String(db.settings.siteUrl || '').replace(/\/$/, '');
+const kPage = (slug) => (db.pages || []).find((x) => x.slug === slug && x.visible !== false);
+const kText = (h) => String(h || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+const kRows = (html) => [...String(html || '').matchAll(/<tr>([\s\S]*?)<\/tr>/gi)].map((m) => [...m[1].matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((c) => kText(c[1])));
+const kLink = (label, path) => (kSite() ? { label, action: 'webLink', webLinkUrl: kSite() + path } : null);
+const kTel = (label, n = '1668-0331') => ({ label, action: 'phone', phoneNumber: n });
+const kPhone = (v) => { const d = String(v || '').replace(/[^0-9]/g, ''); return /^0\d{8,10}$/.test(d) ? d.replace(/^(\d{2,3})(\d{3,4})(\d{4})$/, '$1-$2-$3') : ''; };
+
+kakao.skill('membership', () => {
+  const pg = kPage('membership') || {}, fee = Number((db.membership || {}).fee || 0);
+  const items = (pg.guides || []).filter((g) => g && g.title).slice(0, 4).map((g) => `• ${g.title}: ${String(g.text || '').split('\n').filter(Boolean).join(', ')}`);
+  const head = fee ? `단 1회 ${fee.toLocaleString('ko-KR')}원 납부로 혜택을 받는 멤버십입니다.` : String(pg.subtitle || '헬스조선 플러스 멤버십입니다.');
+  return kakao.reply(`헬스플러스 멤버십 안내\n\n${head}\n\n${items.join('\n')}\n\n가족·지인 상관없이 4명까지 장례 할인을 받을 수 있습니다.`,
+    { cardText: '가입과 가입 확인은 아래에서 할 수 있습니다.', buttons: [kLink('가입하기', '/join.html'), kLink('가입 확인하기', '/join.html?check=1'), kTel('상담 전화')].filter(Boolean) });
+});
+kakao.skill('corporate', () => {
+  const pg = kPage('corporate') || {};
+  const why = kRows(pg.content).filter((r) => r.length === 2 && r[0] && r[0] !== '방식').slice(0, 4).map((r) => `• ${r[0]}: ${r[1].split('.')[0]}`);
+  return kakao.reply(`기업 장례복지 (B2B 제휴) 안내\n\n${pg.subtitle || '가입비·연회비 없이 협약만으로 임직원과 가족의 장례를 지원합니다.'}\n\n${why.join('\n')}`,
+    { cardText: '제휴 문의나 소개서는 아래에서 보실 수 있습니다.', buttons: [kTel('기업 제휴 문의'), kLink('자세히 보기', '/page.html?p=corporate'), kLink('제휴사 직원 전용', '/partner.html')].filter(Boolean) });
+});
+kakao.skill('corporate-apply', (b) => {
+  const { reply, param } = kakao;
+  const company = param(b, 'company', '회사', '회사명').trim().slice(0, 60);
+  const name = param(b, 'name', '이름', 'sys_person_name').replace(/\s/g, '').slice(0, 30);
+  const phone = kPhone(param(b, 'phone', '연락처', '휴대폰', 'sys_phone'));
+  const message = param(b, 'message', '문의', '내용').slice(0, 500);
+  if (company.length < 2 || name.length < 2 || !phone) return reply('회사명, 담당자 성함, 연락처를 다시 확인해 주세요.\n예) ㈜OO산업 / 홍길동 / 010-1234-5678', { quick: ['기업 제휴 문의'] });
+  const it = addInquiry({ name, phone, type: '법인제휴', message: `[회사] ${company}${message ? '\n' + message : ''}`, source: '카카오 챗봇' });
+  return reply(`${company} 제휴 문의가 접수되었습니다.\n접수번호 ${it.no}\n\n담당자가 영업일 기준 1일 안에 연락드리겠습니다.`, { buttons: [kTel('기업 제휴 문의')] });
+});
+const JANGJI_AREA = [['서울', /서울/], ['경기', /경기/], ['인천', /인천/], ['충청·대전·세종', /충청|충남|충북|대전|세종/], ['광주·전라', /광주|전라|전남|전북/], ['울산·부산·경상', /울산|부산|대구|경상|경남|경북/], ['강원', /강원/], ['제주', /제주/]];
+kakao.skill('jangji', (b) => {
+  const pg = kPage('jangji') || {};
+  const rows = kRows(pg.content).filter((r) => r.length >= 5 && r[0] !== '권역');
+  const said = String(b.userRequest?.utterance || '') + ' ' + kakao.param(b, 'region', '지역', 'sys_location');
+  const area = JANGJI_AREA.find(([, re]) => re.test(said));
+  const has = JANGJI_AREA.filter(([, re]) => rows.some((r) => re.test(r[0])));
+  const quick = has.map(([n]) => ({ label: n, action: 'message', messageText: `${n.split('·')[0]} 장지` }));
+  if (!area) return kakao.reply('장지 안내\n\n어느 지역의 장지를 찾으시나요?\n아래에서 지역을 골라 주세요.\n\n※ 봉안당·자연장·수목장 방식 비교와 답사 동행도 도와드립니다.', { quick: quick.length ? quick : undefined, buttons: [kTel('장지 상담 전화')] });
+  const hit = rows.filter((r) => area[1].test(r[0]));
+  const site = kLink('장지 안내 자세히', '/page.html?p=jangji');
+  if (!hit.length) return kakao.reply(`${area[0]} 지역 장지\n\n이 지역은 예산과 방식에 맞춰 공설·사설 장지를 따로 찾아 안내해 드립니다.\n전화 주시면 바로 알아봐 드리겠습니다.`, { buttons: [kTel('장지 상담 전화'), site].filter(Boolean), quick });
+  const lines = hit.slice(0, 6).map((r) => `• ${r[1]}\n  ${r[3]} / ${r[4]}`);
+  return kakao.reply(`${area[0]} 추천 장지 (공설·국립)\n\n${lines.join('\n\n')}\n\n※ 이용 자격·사용료·잔여 기수는 시설마다 다르고 수시로 바뀝니다. 상담 때 최신 정보로 다시 확인해 드립니다.`,
+    { cardText: '방식 비교·답사 동행은 장지 상담으로 도와드립니다.', buttons: [kTel('장지 상담 전화'), site].filter(Boolean), quick });
+});
+kakao.skill('jangji-apply', (b) => {
+  const { reply, param } = kakao;
+  const name = param(b, 'name', '이름', 'sys_person_name').replace(/\s/g, '').slice(0, 30);
+  const phone = kPhone(param(b, 'phone', '연락처', '휴대폰', 'sys_phone'));
+  const region = param(b, 'region', '지역', 'sys_location').slice(0, 50);
+  const method = param(b, 'method', '방식').slice(0, 30);
+  const message = param(b, 'message', '문의', '내용').slice(0, 500);
+  if (name.length < 2 || !phone) return reply('성함과 휴대폰 번호를 다시 확인해 주세요.\n예) 홍길동 / 010-1234-5678', { quick: ['장지 상담 신청'] });
+  const it = addInquiry({ name, phone, region, type: '장지상담', message: [method && `[희망 방식] ${method}`, message].filter(Boolean).join('\n'), source: '카카오 챗봇' });
+  return reply(`${name}님, 장지 상담이 접수되었습니다.\n접수번호 ${it.no}\n\n장지 담당자가 곧 연락드리겠습니다.`, { buttons: [kTel('장지 상담 전화')] });
 });
 
 /* ===== 관리자 인증 ===== */

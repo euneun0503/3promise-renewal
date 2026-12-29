@@ -31,12 +31,23 @@ const srv = app.listen(0, async () => {
     assert.ok(JSON.stringify(await (await sk('consult', { name: '김', phone: '123' })).json()).includes('다시 확인'), '잘못된 번호 안내');
     assert.ok(JSON.stringify(await (await sk('member', { name: '없는사람', phone: '010-0000-0001' })).json()).includes('찾지 못했습니다'), '가입 확인: 없음');
     assert.ok(JSON.stringify(await (await sk('products', {})).json()).includes('원'), '상품 안내');
+    const sku = (path, utterance, params = {}) => fetch(base + '/api/kakao/skill/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userRequest: { utterance, user: { id: 'u-' + path } }, action: { params } }) }).then((r) => r.json());
+    const kmb = JSON.stringify(await sku('membership', '헬스플러스')); assert.ok(kmb.includes('헬스플러스 멤버십 안내') && kmb.includes('join.html'), '헬스플러스 안내');
+    const kco = JSON.stringify(await sku('corporate', '기업 제휴')); assert.ok(kco.includes('기업 장례복지') && kco.includes('partner.html'), '기업 장례복지 안내');
+    const kj0 = await sku('jangji', '장지 알려줘'); assert.ok(kj0.template.quickReplies.some((q) => q.messageText === '서울 장지'), '장지: 지역 고르기');
+    const kj1 = JSON.stringify(await sku('jangji', '서울 장지')); assert.ok(kj1.includes('용미리') && !kj1.includes('평온의숲'), '장지: 서울만');
+    const kj2 = await sku('jangji', '경기 장지'); assert.ok(JSON.stringify(kj2).includes('평온의숲') && kj2.template.outputs.every((o) => !o.textCard || o.textCard.text.length <= 400), '장지: 경기 · 카드 400자 이하');
+    assert.ok(JSON.stringify(await sku('jangji', '강원 장지')).includes('따로 찾아'), '장지: 표에 없는 지역');
+    assert.ok(JSON.stringify(await sku('corporate-apply', '제휴', { company: '㈜챗봇산업', name: '박담당', phone: '010-7777-8888' })).includes('제휴 문의가 접수'), '제휴 문의 접수');
+    assert.ok(JSON.stringify(await sku('corporate-apply', '제휴', { company: '', name: '박', phone: '1' })).includes('다시 확인'), '제휴 문의 잘못된 값');
+    assert.ok(JSON.stringify(await sku('jangji-apply', '장지 상담', { name: '장지고객', phone: '010-2222-3333', region: '경기', method: '수목장' })).includes('장지 상담이 접수'), '장지 상담 접수');
 
     assert.ok(inq.body.ok);
     assert.equal((await call('/api/admin/dashboard')).status, 401);
     assert.equal((await call('/api/admin/geo')).status, 401);
     assert.equal((await call('/api/admin/login', { method: 'POST', body: JSON.stringify({ username: 'admin', password: 'admin1234' }) })).status, 200);
     const kinq = (await call('/api/admin/inquiries')).body; assert.ok((Array.isArray(kinq) ? kinq : kinq.items || []).some((x) => x.source === '카카오 챗봇'), '카톡 상담이 상담신청에 저장');
+    { const ks = (Array.isArray(kinq) ? kinq : kinq.items || []).filter((x) => x.source === '카카오 챗봇'); assert.ok(ks.some((x) => x.category === '법인제휴'), '카톡 제휴 문의 = 법인제휴'); assert.ok(ks.some((x) => x.type === '장지상담'), '카톡 장지 상담 = 장지상담'); }
     await call('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ kakaoSkillKey: 'test-skill-key-123456' }) });
     assert.equal((await sk('products', {})).status, 403, '보안키 없으면 거절');
     assert.equal((await sk('products', {}, { 'X-Skill-Key': 'test-skill-key-123456' })).status, 200, '보안키 맞으면 응답');

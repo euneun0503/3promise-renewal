@@ -4,6 +4,11 @@
  *   POST /api/kakao/skill/consult   카톡에서 상담 접수 → 관리자 "상담신청"에 저장 + 담당자 알림
  *   POST /api/kakao/skill/member    헬스플러스 가입 확인 (이름 + 휴대폰)
  *   POST /api/kakao/skill/products  상품·가격 안내 (관리자에서 바꾼 최신 값)
+ *   POST /api/kakao/skill/membership    헬스플러스 멤버십 안내 (가입비·혜택)
+ *   POST /api/kakao/skill/corporate     기업 장례복지(B2B 제휴) 안내
+ *   POST /api/kakao/skill/corporate-apply  기업 제휴 문의 접수 → 상담신청 (구분: 법인제휴)
+ *   POST /api/kakao/skill/jangji        지역별 추천 장지 안내 (장지 페이지 표에서)
+ *   POST /api/kakao/skill/jangji-apply  장지 상담 접수 → 상담신청 (유형: 장지상담)
  *  보안: 관리자 > 기본정보에 "카카오 스킬 보안키"를 넣으면, 오픈빌더 스킬 설정의 헤더
  *        X-Skill-Key 값이 같을 때만 응답합니다. (키는 화면·공개 설정에 내보내지 않음)
  */
@@ -11,9 +16,12 @@ const crypto = require('crypto');
 
 /** 오픈빌더 응답(버전 2.0) 만들기 */
 function reply(text, opt = {}) {
-  const outputs = [{ simpleText: { text: String(text).slice(0, 1000) } }];
+  text = String(text);
+  const outputs = [{ simpleText: { text: text.slice(0, 1000) } }];
   if (opt.buttons && opt.buttons.length) {
-    outputs[0] = { textCard: { text: String(text).slice(0, 400), buttons: opt.buttons.slice(0, 3) } };
+    // 버튼 카드는 글자 400자까지: 길면 글 말풍선 + 짧은 버튼 카드로 나눠 보냄
+    if (text.length <= 400) outputs[0] = { textCard: { text, buttons: opt.buttons.slice(0, 3) } };
+    else outputs.push({ textCard: { text: String(opt.cardText || '아래 버튼으로 바로 연결됩니다.').slice(0, 400), buttons: opt.buttons.slice(0, 3) } });
   }
   const t = { outputs };
   if (opt.quick && opt.quick.length) t.quickReplies = opt.quick.slice(0, 10).map((q) => (typeof q === 'string' ? { label: q, action: 'message', messageText: q } : q));
