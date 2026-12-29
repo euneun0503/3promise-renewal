@@ -177,6 +177,7 @@
     if (window.matchMedia('(max-width: 760px)').matches) { box.querySelectorAll('.cmp-chip').forEach((b, i) => { if (i > 1) { b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); } }); }
     apply();
     // 비교표 이미지(PNG) 저장: 지금 켜 둔 상품만 그림으로 그려서 저장
+    window.SITE_SETTINGS = s;
     const save = $('#cmpSave');
     if (save) save.onclick = async () => {
       const tbl = box.querySelector('.cmp-tbl');
@@ -189,11 +190,11 @@
       const wrap = (t, w, f) => { g.font = f; const out = []; String(t).split('\n').forEach((para) => { let line = ''; for (const ch of para) { if (g.measureText(line + ch).width > w && line) { out.push(line); line = ch; } else line += ch; } out.push(line); }); return out; };
       const fN = `500 14px ${FONT}`, fB = `700 14px ${FONT}`;
       const layout = rows.map((r, ri) => { const cells = r.map((t, ci) => wrap(t, (ci ? CW : W0) - PAD * 2, ri === 0 || ci === 0 ? fB : fN)); return { cells, h: Math.max(...cells.map((c) => c.length)) * 21 + PAD * 2 }; });
-      const top = 96, H = top + layout.reduce((a, r) => a + r.h, 0) + 70;
+      const top = 96, H = top + layout.reduce((a, r) => a + r.h, 0) + 160;
       cv.width = W * S; cv.height = H * S; g.scale(S, S);
       g.fillStyle = '#fbf8f2'; g.fillRect(0, 0, W, H);
       g.fillStyle = '#1b2425'; g.font = `700 22px ${FONT}`; g.fillText('3일의약속 상품 구성 비교', 24, 44);
-      g.fillStyle = '#7a756b'; g.font = `500 13px ${FONT}`; g.fillText('후불제상조 · 장례 후 정산 · 상담 1668-0331 · 24시간 장례접수 1668-0332', 24, 70);
+      g.fillStyle = '#7a756b'; g.font = `500 13px ${FONT}`; g.fillText('후불제상조 · 가입비·선납금 없이 장례 후 정산', 24, 70);
       let y = top;
       layout.forEach((r, ri) => {
         g.fillStyle = ri === 0 ? '#efe8dc' : ri % 2 ? '#ffffff' : '#fdfbf7'; g.fillRect(24, y, W - 48, r.h);
@@ -204,6 +205,12 @@
       });
       g.fillStyle = '#7a756b'; g.font = `500 12px ${FONT}`; g.fillText('※ 장례식장 사용료·식대, 화장장·장지 비용은 시설에 직접 내는 비용으로 상품가에 포함되지 않습니다.', 24, y + 30);
       g.fillText(location.host + ' · ' + new Date().toLocaleDateString('ko-KR') + ' 기준', 24, y + 50);
+      // 전화번호 띠: 장례상담 · 24시간 장례접수
+      const pc1 = (window.SITE_SETTINGS || {}).phoneConsult || '1668-0331', pc2 = (window.SITE_SETTINGS || {}).phoneEmergency || '1668-0332';
+      const by = y + 68, bh = 64; g.fillStyle = '#1b2425'; g.fillRect(24, by, W - 48, bh);
+      const half = (W - 48) / 2;
+      [[`장례상담`, pc1], [`24시간 장례접수`, pc2]].forEach(([lb, num], i) => { const x0 = 24 + half * i + 24; g.fillStyle = i ? '#e2c48f' : '#cfc8bb'; g.font = `600 13px ${FONT}`; g.fillText(lb, x0, by + 26); g.fillStyle = '#ffffff'; g.font = `800 22px ${FONT}`; g.fillText(num, x0, by + 51); });
+      g.strokeStyle = 'rgba(255,255,255,.2)'; g.beginPath(); g.moveTo(24 + half, by + 14); g.lineTo(24 + half, by + bh - 14); g.stroke();
       const blob = await new Promise((r) => cv.toBlob(r, 'image/png'));
       const name = '3일의약속_상품비교.png';
       const file = new File([blob], name, { type: 'image/png' });
