@@ -108,6 +108,13 @@ if (!db.dedicatedTeamWording) {
   db.dedicatedTeamWording = new Date().toISOString();
   save();
 }
+// 3대 약속: 사진 카드형용 큰 제목 기본값 (한 번만, 비어 있을 때만)
+if (!db.promiseHeadline) {
+  const H = { '후불 정산': '가입비나\n선결제 없이 후결제', '투명한 정찰제': '사용 항목만 정산,\n추가금 없음', '투명한 가격': '사용 항목만 정산,\n추가금 없음', '언론사의 상조': '조선미디어그룹의\n검증된 시스템' };
+  ((db.content && db.content.promise && db.content.promise.items) || []).forEach((it) => { if (!it.headline && H[it.title]) it.headline = H[it.title]; if (it.title === '투명한 정찰제') it.title = '투명한 가격'; });
+  db.promiseHeadline = new Date().toISOString();
+  save();
+}
 if (!db.membershipTrim) {
   const mp = db.pages.find((x) => x.slug === 'membership' && x.template === 'membership');
   if (mp) {

@@ -11,7 +11,12 @@
   const R = {
     promise: () => `<section class="sec" id="promise"><div class="wrap">
       <div class="promise-head reveal"><div><p class="eyebrow">${esc(c.promise.eyebrow)}</p><h2 class="sec-title">${esc(c.promise.title)}</h2></div></div>
-      <div class="promise-grid">${(c.promise.items || []).map((it, i) => `<div class="item reveal"><div class="ic">${icon(it.icon)}</div><h3>${esc(it.title)}</h3><p>${esc(it.desc)}</p></div>`).join('')}</div>
+      ${(c.promise.items || []).some((it) => it.image)
+        ? `<div class="promise-cards">${(c.promise.items || []).map((it) => `<article class="pcard reveal">
+            <div class="pc-img"${it.image ? ` style="background-image:url('${esc(asset(it.image))}')"` : ''}>${it.image ? '' : `<span class="ic">${icon(it.icon)}</span>`}</div>
+            <div class="pc-body">${it.title ? `<span class="pc-tag">${esc(it.title)}</span>` : ''}<h3>${esc(it.headline || it.title).replace(/\n/g, '<br>')}</h3>${it.desc ? `<p>${esc(it.desc).replace(/\n/g, '<br>')}</p>` : ''}</div>
+          </article>`).join('')}</div>`
+        : `<div class="promise-grid">${(c.promise.items || []).map((it) => `<div class="item reveal"><div class="ic">${icon(it.icon)}</div><h3>${esc(it.title)}</h3><p>${esc(it.desc)}</p></div>`).join('')}</div>`}
     </div></section>`,
 
     intro: () => `<section class="sec bg-white" id="intro"><div class="wrap intro">
@@ -44,14 +49,18 @@
         <button class="btn ${p.recommended ? 'btn-accent' : 'btn-line'}" data-prod="${p.id}">구성 자세히 보기</button>
       </article>`).join('')}</div>
       <div class="compare-toggle"><button class="btn btn-line btn-sm" id="cmpBtn">상품 구성 한눈에 비교하기 ＋</button></div>
-      <div class="table-wrap" id="cmpTable" style="display:none"><table class="tbl"><thead><tr><th>구분</th>${ps.map((p) => `<th>${esc(p.name)}</th>`).join('')}</tr></thead><tbody>
-        ${cats.map((cat) => `<tr><td class="cat">${esc(cat)}</td>${ps.map((p) => { const it = comps(p).find((x) => compKey(x) === cat); return `<td>${it ? esc(it.spec || '포함') : '<span class="x">—</span>'}</td>`; }).join('')}</tr>`).join('')}
-        <tr><td class="cat">${esc(pc.priceLabel || '금액')}</td>${ps.map((p) => `<td><b>${won(p.price)}원</b></td>`).join('')}</tr>
-        ${ps.some((p) => p.memberPrice) ? `<tr><td class="cat">${esc(pc.memberPriceLabel || '플러스회원')}</td>${ps.map((p) => `<td>${p.memberPrice ? `<b class="mem-price">${won(p.memberPrice)}원</b>` : '<span class="x">—</span>'}</td>`).join('')}</tr>` : ''}
-      </tbody></table></div>
+      <div class="cmp-box" id="cmpTable" style="display:none">
+        <div class="cmp-pick" role="group" aria-label="비교할 상품 고르기"><span class="lbl">비교할 상품</span>${ps.map((p, i) => `<button type="button" class="cmp-chip on" data-col="${i}" aria-pressed="true"><i></i>${esc(p.name)}</button>`).join('')}</div>
+        <div class="table-wrap cmp-wrap"><table class="tbl cmp-tbl"><thead><tr><th class="cat">구분</th>${ps.map((p, i) => `<th data-col="${i}">${esc(p.name)}</th>`).join('')}</tr></thead><tbody>
+        ${cats.map((cat) => `<tr><td class="cat">${esc(cat)}</td>${ps.map((p, i) => { const it = comps(p).find((x) => compKey(x) === cat); return `<td data-col="${i}">${it ? esc(it.spec || '포함') : '<span class="x">—</span>'}</td>`; }).join('')}</tr>`).join('')}
+        <tr><td class="cat">${esc(pc.priceLabel || '금액')}</td>${ps.map((p, i) => `<td data-col="${i}"><b>${won(p.price)}원</b></td>`).join('')}</tr>
+        ${ps.some((p) => p.memberPrice) ? `<tr><td class="cat">${esc(pc.memberPriceLabel || '플러스회원')}</td>${ps.map((p, i) => `<td data-col="${i}">${p.memberPrice ? `<b class="mem-price">${won(p.memberPrice)}원</b>` : '<span class="x">—</span>'}</td>`).join('')}</tr>` : ''}
+        </tbody></table></div>
+        <p class="cmp-hint">※ 상품 이름을 눌러 켜고 끄면 고른 상품만 비교합니다. 표가 넓으면 옆으로 밀어 보세요.</p>
+      </div>
       <p class="prod-note">${esc(pc.note)}</p>
-      ${site.extras.length ? `<div class="extras" id="extras"><h3 class="reveal">${esc(pc.extrasTitle)}</h3><div class="table-wrap"><table class="tbl"><thead><tr><th>구분</th><th>품목</th><th>단위</th><th style="text-align:right">정찰가</th></tr></thead><tbody>
-        ${site.extras.map((x, xi) => `<tr${xi >= 5 ? ' class="more-row"' : ''}><td class="cat">${esc(x.category)}</td><td>${esc(x.name)}</td><td>${esc(x.unit)}</td><td class="price">${won(x.price)}원</td></tr>`).join('')}
+      ${site.extras.length ? `<div class="extras" id="extras"><h3 class="reveal">${esc(pc.extrasTitle)}</h3><div class="table-wrap"><table class="tbl ext-tbl"><thead><tr><th>구분</th><th>품목</th><th>단위</th><th style="text-align:right">정찰가</th></tr></thead><tbody>
+        ${site.extras.map((x, xi) => `<tr${xi >= 5 ? ' class="more-row"' : ''}><td class="cat">${esc(x.category)}</td><td class="nm">${esc(x.name)}</td><td class="un">${esc(x.unit)}</td><td class="price">${won(x.price)}원</td></tr>`).join('')}
       </tbody></table></div>${site.extras.length > 5 ? `<button type="button" class="btn btn-line btn-sm extras-more" onclick="this.closest('.extras').classList.add('open');this.remove()">추가 품목 ${site.extras.length - 5}개 더 보기</button>` : ''}</div>` : ''}
     </div></section>`;
     },
@@ -144,7 +153,18 @@
   });
   addEventListener('keydown', (e) => e.key === 'Escape' && modal.classList.remove('on'));
   const cmp = $('#cmpBtn');
-  if (cmp) cmp.onclick = () => { const t = $('#cmpTable'); const on = t.style.display === 'none'; t.style.display = on ? 'block' : 'none'; cmp.textContent = on ? '비교표 닫기 －' : '상품 구성 한눈에 비교하기 ＋'; };
+  if (cmp) {
+    const box = $('#cmpTable');
+    const apply = () => { const off = new Set([...box.querySelectorAll('.cmp-chip:not(.on)')].map((b) => b.dataset.col)); box.querySelectorAll('[data-col]').forEach((el) => { if (!el.classList.contains('cmp-chip')) el.hidden = off.has(el.dataset.col); }); box.classList.toggle('few', box.querySelectorAll('.cmp-chip.on').length <= 2); };
+    box.querySelectorAll('.cmp-chip').forEach((b) => b.onclick = () => {
+      if (b.classList.contains('on') && box.querySelectorAll('.cmp-chip.on').length === 1) return; // 최소 1개는 남김
+      b.classList.toggle('on'); b.setAttribute('aria-pressed', b.classList.contains('on')); apply();
+    });
+    // 휴대폰: 처음에는 앞의 두 상품만 켜서 보기 쉽게
+    if (window.matchMedia('(max-width: 760px)').matches) { box.querySelectorAll('.cmp-chip').forEach((b, i) => { if (i > 1) { b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); } }); }
+    apply();
+    cmp.onclick = () => { const on = box.style.display === 'none'; box.style.display = on ? 'block' : 'none'; cmp.textContent = on ? '비교표 닫기 －' : '상품 구성 한눈에 비교하기 ＋'; };
+  }
 
   // 상담 폼
   const submit = async (form, source) => {
