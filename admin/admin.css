@@ -695,3 +695,14 @@ a.dg-stat:hover { background: var(--bg); }
 .par-end .pe-cat { opacity: .82; font-size: 13px; } .par-end .pe-date { opacity: .85; font-variant-numeric: tabular-nums; }
 .par-end em { font-style: normal; font-weight: 800; background: #fff; color: #8f6d3e; border-radius: 999px; padding: 2px 10px; font-size: 12.5px; white-space: nowrap; }
 .par-end em.hot { background: #fde7e3; color: #b3261e; }
+
+/* ── 디자인 검수 반영 (2026-12-31) ── */
+/* 최근 1시간: 소식이 없을 때는 한 줄로 낮게 (목록을 위로 끌어올림) */
+.tl-card:has(.tl-empty) { padding-top: 14px; padding-bottom: 14px; }
+.tl-card:has(.tl-empty) .tl-track { display: none; }
+.tl-card:has(.tl-empty) .tl-h { margin-bottom: 4px; }
+.tl-card:has(.tl-empty) .tl-empty { margin: 0; opacity: .9; }
+/* 목록 줄의 삭제: 평소엔 조용히, 마우스를 올리면 빨갛게 (실수로 누르는 일 줄이기) */
+td.acts .btn-d { border-color: var(--line); color: var(--muted, #7a756b); background: transparent; }
+td.acts .btn-d:hover, td.acts .btn-d:focus-visible { border-color: var(--bad); color: var(--bad); background: #fff5f4; }
+.vault-chip .ico-lk { vertical-align: -2px; margin-right: 2px; }

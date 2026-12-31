@@ -4,6 +4,7 @@
   try { site = await bootSite(); } catch (e) { document.body.innerHTML = '<p style="padding:40px">사이트 정보를 불러오지 못했습니다.</p>'; return; }
   const c = site.content;
   const s = site.settings;
+  const nb = (t) => String(t).replace(/(\S)○(\S)/g, '$1\u2060○\u2060$2'); // 홍○동처럼 가린 이름이 줄 끝에서 쪼개지지 않게
   if (!document.body.dataset.geoRendered) document.title = s.seoTitle || s.siteName;
 
   renderHero(site);
@@ -94,7 +95,7 @@
       <div class="sec-head reveal"><p class="eyebrow">${esc(c.reviews.eyebrow)}</p><h2 class="sec-title">${esc(c.reviews.title)}</h2></div>
       <div class="rev-slider reveal">
         <button type="button" class="rev-arrow prev" aria-label="이전 후기">${icon('arrow')}</button>
-        <div class="rev-grid" tabindex="0" aria-label="이용후기 목록">${site.reviews.slice(0, 10).map((r) => { const tag = r.link ? 'a' : 'div'; return `<${tag} class="rev"${r.link ? ` href="${esc(r.link)}"` : ''}><h3>${esc(r.title)}</h3><p>${esc(r.content)}</p></${tag}>`; }).join('')}</div>
+        <div class="rev-grid" tabindex="0" aria-label="이용후기 목록">${site.reviews.slice(0, 10).map((r) => { const tag = r.link ? 'a' : 'div'; return `<${tag} class="rev"${r.link ? ` href="${esc(r.link)}"` : ''}><h3>${nb(esc(r.title))}</h3><p>${esc(r.content)}</p></${tag}>`; }).join('')}</div>
         <button type="button" class="rev-arrow next" aria-label="다음 후기">${icon('arrow')}</button>
       </div>
       <div class="rev-more reveal"><a class="btn btn-line" href="board.html?b=review">이용후기 전체 보기 ${icon('arrow')}</a></div>

@@ -1263,3 +1263,20 @@ body:has(.consult-modal) .mbar, body:has(.consult-modal) .float { display: none;
 .float a.kakao { background: #fee500; color: #191919; box-shadow: 0 8px 18px -10px rgba(0,0,0,.45); }
 .mbar a.mb-kakao { background: var(--ink) !important; color: #fff !important; }
 .mbar a.mb-kakao svg { color: #fee500; }
+
+/* ── 디자인 검수 반영 (2026-12-31) ── */
+.rev h3, .blist a .t { word-break: keep-all; }
+@media (max-width: 760px) {
+  /* 이용후기 화살표: 카드 글자를 가리지 않게 슬라이드 아래 가운데로 */
+  .rev-slider { padding-bottom: 54px; }
+  .rev-arrow { top: auto; bottom: 0; transform: none; background: rgba(27,36,37,.72); }
+  .rev-arrow.prev { left: calc(50% - 46px); } .rev-arrow.next { right: calc(50% - 46px); }
+  .rev-arrow:disabled { opacity: .28; pointer-events: none; }
+  .rev-more { margin-top: 22px; }
+  /* 3대 약속 사진 카드: 휴대폰에서 덜 길게 */
+  .pcard .pc-img { aspect-ratio: 16 / 8; }
+  .pcard .pc-body { padding: 22px 22px 26px; }
+  .pcard h3 { font-size: calc(22px * var(--fs) * var(--fs-h)); margin: 14px 0 8px; }
+  /* 이용후기 게시판 목록: 제목을 두 줄까지 */
+  .blist a .t { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.5; }
+}

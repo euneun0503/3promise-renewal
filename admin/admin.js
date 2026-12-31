@@ -1265,7 +1265,7 @@ const R = {
     col: 'members', title: '헬스플러스 회원', csv: true, wide: true, search: ['nameMask', 'phoneMask', 'no', 'memo'], searchLabel: '회원번호, 가린 이름(김○○), 휴대폰 뒷자리, 메모',
     desc: '홈페이지 회원가입(가입비 결제)으로 들어온 헬스플러스 멤버십 회원입니다. 결제 설정 전 신청은 "결제 전"으로 들어오니 결제 안내 후 상태를 "정상"으로 바꿔 주세요. 회원 정보는 해지 후 5년 보관(약관 기준)이며, 90일 자동 파기 대상이 아닙니다.',
     filters: [{ key: 'status', label: '상태', options: ['정상', '결제 전', '해지', '환불'] }],
-    columns: [{ label: '상태', render: (r) => pill(r.status, { 정상: 'ok', '결제 전': 'warn', 해지: 'bad', 환불: 'bad' }) + (r.seen === false ? ' <span class="pill bad" title="아직 열어 보지 않은 새 가입">신규</span>' : '') }, { label: '회원번호', key: 'no' }, { label: '이름', render: (r) => `<span class="strong">${esc(maskN(r.nameMask || ''))}</span>${r.encrypted ? ' <span title="암호화 보관" style="opacity:.6">🔒</span>' : ''}` }, { label: '휴대폰', render: (r) => `<span style="white-space:nowrap">${esc(r.phoneMask || '')} <button type="button" class="btn btn-xs msg-ic" data-ra="msg" title="문자·카톡 보내기" aria-label="문자·카톡 보내기"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.5-4.8A8 8 0 1 1 21 12z"/></svg></button></span>` }, { label: '가입비', num: true, render: (r) => won(r.fee) + '원' }, { label: '결제', render: (r) => r.paidAt ? `${esc(r.cardName || r.payMethod || '')}<div class="sub">${dt(r.paidAt)}</div>` : '<span class="sub">-</span>' }, { label: '사용 구좌', render: (r) => `${Number(r.usedCount) || 0} / 4` }, { label: '가입일', render: (r) => day(r.createdAt) }],
+    columns: [{ label: '상태', render: (r) => pill(r.status, { 정상: 'ok', '결제 전': 'warn', 해지: 'bad', 환불: 'bad' }) + (r.seen === false ? ' <span class="pill bad" title="아직 열어 보지 않은 새 가입">신규</span>' : '') }, { label: '회원번호', key: 'no' }, { label: '이름', render: (r) => `<span class="strong">${esc(maskN(r.nameMask || ''))}</span>${r.encrypted ? ' <span title="암호화 보관" style="opacity:.6">' + ICO_LOCK + '</span>' : ''}` }, { label: '휴대폰', render: (r) => `<span style="white-space:nowrap">${esc(r.phoneMask || '')} <button type="button" class="btn btn-xs msg-ic" data-ra="msg" title="문자·카톡 보내기" aria-label="문자·카톡 보내기"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.5-4.8A8 8 0 1 1 21 12z"/></svg></button></span>` }, { label: '가입비', num: true, render: (r) => won(r.fee) + '원' }, { label: '결제', render: (r) => r.paidAt ? `${esc(r.cardName || r.payMethod || '')}<div class="sub">${dt(r.paidAt)}</div>` : '<span class="sub">-</span>' }, { label: '사용 구좌', render: (r) => `${Number(r.usedCount) || 0} / 4` }, { label: '가입일', render: (r) => day(r.createdAt) }],
     defaults: () => ({ status: '정상', fee: 100000, usedCount: 0 }),
     top: (slot, reload) => vaultBar(slot, reload),
     tools: [{ label: '엑셀 업로드', fn: (reload) => memberXlsxUp(reload) }],
@@ -1294,7 +1294,7 @@ const R = {
         { key: 'birth', label: '생년월일', type: 'text', placeholder: '1960-01-01' }, { key: 'gender', label: '성별', type: 'select', options: ['', '남', '여'] },
         { key: 'email', label: '이메일', type: 'text', full: true }, { key: 'zip', label: '우편번호', type: 'text' }, { key: 'address', label: '주소', type: 'text' }, { key: 'addressDetail', label: '상세주소', type: 'text', full: true },
       ] : [
-        { key: 'piiLocked', label: '개인정보 (암호화 보관)', type: 'readonly', html: true, full: true, render: () => `🔒 <b>${esc(d.nameMask || '')}</b> · ${esc(d.phoneMask || '')} — 이름·연락처·생년월일·주소·이메일은 목록 위 <b>"휴대폰 인증하고 보기"</b>를 한 뒤 다시 열면 보이고 고칠 수 있습니다.` },
+        { key: 'piiLocked', label: '개인정보 (암호화 보관)', type: 'readonly', html: true, full: true, render: () => `${ICO_LOCK} <b>${esc(d.nameMask || '')}</b> · ${esc(d.phoneMask || '')} — 이름·연락처·생년월일·주소·이메일은 목록 위 <b>"휴대폰 인증하고 보기"</b>를 한 뒤 다시 열면 보이고 고칠 수 있습니다.` },
       ]),
       { key: 'marketing', label: '마케팅 활용 동의', type: 'switch', text: '동의' },
       { type: 'section', label: '멤버십 이용 (1인 4구좌)' },
@@ -1482,7 +1482,7 @@ async function boot() {
   document.body.innerHTML = `<div class="app"><aside class="side"><div class="brand"><b>3일의약속</b><small>ADMIN</small><a class="site-link" href="${(window.BASE || '') + '/index.html'}" target="_blank" rel="noopener">${icon('ext')} 홈페이지 보기</a></div>
     ${NAV.map(([g, all]) => [g, all.filter(([k]) => ACCESS.can(ME, k))]).filter(([, items]) => items.length).map(([g, items]) => { const sec = secOf(g); const head = sec && sec !== lastSec ? `<div class="nav-sec">${sec}</div>` : ''; lastSec = sec || lastSec; return head + grpHtml(g, items); }).join('')}
     <div class="grp grp-end"><a href="#" id="logout">${icon('out')} 로그아웃</a></div></aside>`
-    + `<div class="main"><div class="topbar"><button class="mbtn">${icon('bars')}</button><h2 id="ttl"></h2><span class="sp"></span><span class="who">${esc(ME.name || ME.username)} (${ME.role === 'super' ? '마스터' : '관리자'})</span></div><div class="content" id="content"></div></div></div>`;
+    + `<div class="main"><div class="topbar"><button class="mbtn">${icon('bars')}</button><h2 id="ttl"></h2><span class="sp"></span><span class="who">${((n, r) => esc(n) + (n === r ? '' : ` <small>(${r})</small>`))(ME.name || ME.username, ME.role === 'super' ? '마스터' : '관리자')}</span></div><div class="content" id="content"></div></div></div>`;
   initNavFold();
   $('#logout').onclick = async (e) => { e.preventDefault(); stopUsbWatch(); try { await api('/api/admin/vault/end', { method: 'POST', body: { reason: '로그아웃' } }); } catch {} await api('/api/admin/logout', { method: 'POST' }); showLogin(); };
   if (vaultUser()) vaultRefresh();
@@ -2527,6 +2527,7 @@ SCREENS.brochure = async (root) => {
 };
 
 const BRO_NAME = '임직원 기업 복지 서비스_3일의약속_1668-0331';
+const ICO_LOCK = '<svg class="ico-lk" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>', ICO_UNLOCK = '<svg class="ico-lk" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg>';
 /* 관리자 접속 보안 (마스터): VPN 허용 주소 · 자동 로그아웃 안내 */
 SCREENS.access = async (root) => {
   const s = await api('/api/admin/access');
@@ -2985,10 +2986,10 @@ function paintVaultChip() {
   let chip = $('.vault-chip', bar);
   if (!chip) { chip = h('<button type="button" class="vault-chip"></button>'); $('.who', bar).before(chip); chip.onclick = () => (vaultOpen() ? vaultMenu() : VAULT.setup ? openVaultDialog() : ACCESS.isMaster(ME) ? (location.hash = '#/vault') : toast('마스터가 회원정보 금고를 먼저 설정해야 합니다', 1)); }
   clearInterval(vaultTick);
-  if (!VAULT.setup) { chip.className = 'vault-chip off'; chip.innerHTML = '🔓 개인정보 암호화 꺼짐'; return; }
-  if (!vaultOpen()) { chip.className = 'vault-chip locked'; chip.innerHTML = VAULT.vaultMode === 'login' ? '🔒 개인정보 잠김 · <b>휴대폰 인증으로 열기</b>' : '🔒 개인정보 잠김 · <b>열쇠로 열기</b>'; return; }
+  if (!VAULT.setup) { chip.className = 'vault-chip off'; chip.innerHTML = ICO_UNLOCK + ' 개인정보 암호화 꺼짐'; return; }
+  if (!vaultOpen()) { chip.className = 'vault-chip locked'; chip.innerHTML = VAULT.vaultMode === 'login' ? ICO_LOCK + ' 개인정보 잠김 · <b>휴대폰 인증으로 열기</b>' : ICO_LOCK + ' 개인정보 잠김 · <b>열쇠로 열기</b>'; return; }
   chip.className = 'vault-chip open';
-  const tick = () => { const ms = (VAULT.mode === 'usb' ? VAULT.hard : VAULT.until) - Date.now(); if (ms <= 0) return vaultLocked('시간이 지나'); chip.innerHTML = `🔓 개인정보 열림 · ${VAULT.mode === 'usb' ? 'USB 꽂힘' : VAULT.mode === 'login' ? '2단계 인증 로그인' : mmss(ms) + ' 남음'}`; };
+  const tick = () => { const ms = (VAULT.mode === 'usb' ? VAULT.hard : VAULT.until) - Date.now(); if (ms <= 0) return vaultLocked('시간이 지나'); chip.innerHTML = `${ICO_UNLOCK} 개인정보 열림 · ${VAULT.mode === 'usb' ? 'USB 꽂힘' : VAULT.mode === 'login' ? '2단계 인증 로그인' : mmss(ms) + ' 남음'}`; };
   tick(); vaultTick = setInterval(tick, 1000);
 }
 function vaultMenu() {
